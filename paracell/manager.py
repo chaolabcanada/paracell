@@ -8,6 +8,7 @@ import os
 import glob
 import uuid
 import sqlite3
+import warnings
 from abc import ABC, abstractmethod
 
 from paradata import Cell, FOV, Well, Plate
@@ -73,6 +74,12 @@ class FOVManager:
         
         # Create cell objects from outlines
         for i, outline in enumerate(outlines):
+            # check if outline is valid
+            if len(outline) == 0 or outline is None:
+                warnings.warn(f"Warning - outline {i} from FOV {fov.prefix} is empty. Skipping... {outline}")
+                continue
+
+            # create cell based on outline
             cell = Cell(outline)
             cell.update_mask(i, outline, fov.get_channel().shape)
             cell.set_parent_fov(fov)
