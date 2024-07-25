@@ -1,2 +1,2 @@
 import paracell.improcess.ops
-import paracell.improcess.visualize
+import paracell.improcess.manipulation

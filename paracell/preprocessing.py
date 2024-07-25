@@ -11,6 +11,11 @@ Goal is to run preprocessing on FOVs before any analysis.
 Will save preprocessed images to disk for later use."""
 
 class PreprocessingStep(ABC):
+    """Requires:
+    - input_dtype
+    - output_dtype
+    
+    """
     @abstractmethod
     def __call__(self, fov: FOV) -> np.ndarray:
         pass
@@ -33,7 +38,8 @@ class PyBasicIllumCorr(PreprocessingStep):
         pass
 
     def load(self, parent_path: str):
-        # load all images
+        # load fitted PyBasic model from pkl
+        self._corr = np.load(parent_path, allow_pickle=True)
 
         # create basic 
         
