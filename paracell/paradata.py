@@ -2,6 +2,7 @@ import uuid
 from uuid import UUID
 import datetime
 import os
+import gc
 import glob
 from collections import OrderedDict
 from typing import List
@@ -11,13 +12,12 @@ import pandas as pd
 import asyncio
 import warnings
 import json
+import copy
 from improcess import ops
 
 
 class Cell:
-    def __init__(
-        self, outline: np.ndarray = None, cell_uuid: uuid.UUID = None
-    ):
+    def __init__(self, outline: np.ndarray = None, cell_uuid: uuid.UUID = None):
         if cell_uuid is None:
             self._uuid = uuid.uuid4()
         else:
@@ -25,7 +25,7 @@ class Cell:
 
         self._outline = outline
         self._outline_idx = None
-        
+
         self._data = {}
         self.fov = None
         self._bbox = None
@@ -70,6 +70,12 @@ class Cell:
         """
         return self._outline_idx
 
+    def deallocate(self):
+        """Delete memory-intensive image attributes of the cell."""
+        del self._outline
+        del self._bbox
+        del self._mask
+
     def update_mask(self, outline_idx: int, outline: list, shape: tuple) -> None:
         """Update outline, mask and bbox of cell.
 
@@ -80,7 +86,7 @@ class Cell:
         Returns:
             None
         """
-        self._outline_idx = outline_idx        
+        self._outline_idx = outline_idx
         self._outline = outline
         self._bbox = ops.compute_bbox(outline)
         self._mask = ops.get_cell_fill(
@@ -222,6 +228,18 @@ class FOV:
     def seg_path(self):
         return self._seg_path
 
+    @property
+    def csv_path(self):
+        return self._csv_path
+
+    def deallocate(self):
+        """Deallocate all channels and cells from memory."""
+        self.channels = OrderedDict()
+
+        del self._cells
+
+        gc.collect()
+
     def set_seg_path(self, seg_path: str) -> None:
         """Set segmentation output path of the FOV.
 
@@ -231,6 +249,14 @@ class FOV:
             seg_path (str): Path to segmentation file.
         """
         self._seg_path = seg_path
+
+    def set_csv_path(self, csv_path: str) -> None:
+        """Set CSV output path of the FOV.
+
+        Args:
+            csv_path (str): Path to CSV file.
+        """
+        self._csv_path = csv_path
 
     def add_outline_pair(self, cell: Cell, outline: np.ndarray) -> None:
         if cell.uuid not in self._outlines.keys():
@@ -340,7 +366,11 @@ class FOV:
         return len(self.channels) > 0
 
     def load_channels(
-        self, parent_path: str, divider: str, suffixes: List[str], ext: str = ".tif"
+        self,
+        parent_path: str,
+        divider: str = "--3D Decon_",
+        suffixes: List[str] = ["DAPI", "Cyan", "FITC", "Cy3", "Cy5"],
+        ext: str = ".tif",
     ) -> None:
         """Loads channels into memory as numpy arrays.
 
@@ -356,18 +386,21 @@ class FOV:
 
         # Each channel is a separate TIF file
         for suffix in suffixes:
-            channel_path = os.path.join(parent_path, f"{self.prefix}{divider}{suffix}{ext}")
+            channel_path = os.path.join(
+                parent_path, f"{self.prefix}{divider}{suffix}{ext}"
+            )
 
             if os.path.exists(channel_path):
-                im = cv2.imread(channel_path, cv2.IMREAD_GRAYSCALE)
-                
-                # check image shape
+                # Read as is (unchanged - unsigned 16-bit integer)
+                im = cv2.imread(channel_path, cv2.IMREAD_UNCHANGED)
+
+                # Ensure channels have same shape
                 if self._shape is None:
                     self._shape = im.shape
                 else:
                     if self._shape != im.shape:
                         raise ValueError("Channel images must have the same shape.")
-                
+
                 self.channels[suffix] = im
             else:
                 warnings.warn(f"Channel {suffix} not found at {channel_path}")
@@ -376,7 +409,7 @@ class FOV:
         """Get channel image of the FOV from the channel name.
 
         Args:
-            channel_name (str, optional): Name of the channel to be retrieved. 
+            channel_name (str, optional): Name of the channel to be retrieved.
             Defaults to "" (will select the first channel in the OrderedDict).
 
         Returns:
@@ -411,14 +444,12 @@ class FOV:
 
         Args:
             path (str): Target path to export CSV to.
-            feature_sets (list, optional): List of feature sets (prefixes) to include in CSV file. 
-            
+            feature_sets (list, optional): List of feature sets (prefixes) to include in CSV file.
+
             Defaults to [] (will export all feature sets, irrespective of prefix).
         """
         if path == "":
             path = f"{path}_{self.prefix}.csv"
-
-        
 
         if len(feature_sets) == 0:
             df = self.cells_to_df()
@@ -427,7 +458,7 @@ class FOV:
             for prefix in feature_sets:
                 df = self.cells_to_df(select_prefix=prefix)
                 df.to_csv(path, index=False)
-        
+
         # after done saving, set the path
         self._csv_path = path
 
@@ -468,7 +499,7 @@ class FOV:
         self._imdata_path = fpath
 
         fov_dict = self.get_metadata_dict()
-        
+
         # Export image-level data
         if export_imdata:
             for k, v in self._data.items():
@@ -480,14 +511,17 @@ class FOV:
 
 
 class Well:
-    def __init__(self, name: str, loc: str, well_uuid: str = None, parent_plate=None):
+    def __init__(
+        self, name: str, loc: str, well_uuid: uuid.UUID = None, parent_plate=None
+    ):
         if well_uuid is None:
             self._uuid = uuid.uuid4()
         else:
-            self._uuid = uuid.UUID(well_uuid)
+            self._uuid = well_uuid
         self.name = name
         self.loc = loc
         self._fovs = []
+        self._fov_dicts = []
         self._parent = parent_plate  # Plate
 
     def __repr__(self):
@@ -553,6 +587,14 @@ class Well:
         else:
             warnings.warn("FOV already exists in well. Skipping addition.")
 
+    def add_fov_metadata(self, fov: FOV) -> None:
+        """Add FOV metadata to well.
+
+        Args:
+            fov (FOV): FOV object.
+        """
+        self._fov_dicts.append(fov.get_metadata_dict())
+
     def to_dict(self) -> dict:
         """Export well data to dictionary format. Precursor to pandas DataFrame.
 
@@ -567,16 +609,15 @@ class Well:
         well_dict["METADATA__Location"] = self.loc
 
         # add FOVs
-        well_dict["FOVs"] = []
-
-        for fov in self._fovs:
-            fov_dict = fov.get_metadata_dict()
-            well_dict["FOVs"].append(fov_dict)
+        well_dict["FOVs"] = sorted(self._fov_dicts, key=lambda x: x["METADATA__Prefix"])
 
         return well_dict
 
+
 class Plate:
-    def __init__(self, name: str, path: str, plate_uuid: UUID = None, output_dir: str = ""):
+    def __init__(
+        self, name: str, path: str, plate_uuid: UUID = None, output_dir: str = ""
+    ):
         if plate_uuid is None:
             self._uuid = uuid.uuid4()
         else:
@@ -657,7 +698,7 @@ class Plate:
 
     def remove_well(self, well_uuid) -> None:
         """Remove well from plate (by UUID).
-        
+
         Args:
             well_uuid (uuid.UUID): UUID of the well to be removed.
 
@@ -693,6 +734,7 @@ class Plate:
         # Export dict to JSON format
         with open(fpath, "w") as f:
             json.dump(plate_dict, f, indent=4)
+
 
 """
 Database design

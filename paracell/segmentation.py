@@ -3,6 +3,7 @@ from typing import List
 import warnings
 import os
 import logging
+from datetime import datetime
 
 import numpy as np
 import torch
@@ -55,7 +56,60 @@ class DefaultCellposeSegmentor(Segmentor):
     def is_loaded(self) -> bool:
         return self._model is not None
 
+    def bulk_segment_fovs(self, label: str, fovs: List[FOV], parent_path: str, divider: str = "--3D Decon_", suffixes: list = ["Cyan", "DAPI"]):
+        load_tstart = datetime.now()
+        seg_inputs = []
+        for fov in fovs:
+            # load channels
+            fov.load_channels(parent_path=parent_path, divider=divider, suffixes=suffixes)
+
+            # create seg input
+            seg_input = np.dstack([
+                fov.get_channel(self.seg_chan1),
+                fov.get_channel(self.seg_chan2),
+                np.zeros_like(fov.channels[self.seg_chan1])
+            ])
+
+            seg_inputs.append(seg_input)
+        load_tend = datetime.now()
+        load_tdelta = load_tend - load_tstart
+        print(f"[{label}] Loaded {len(fovs)} FOVs in {load_tdelta}")
+
+        seg_tstart = datetime.now()
+        masks, flows, styles = self._model.eval(
+            seg_inputs,
+            channels=[0, 1],
+            diameter=85,
+            batch_size=512
+        )
+        seg_tend = datetime.now()
+        seg_tdelta = seg_tend - seg_tstart
+        print(f"[{label}] Segmented {len(fovs)} FOVs in {seg_tdelta}")
+
+        output_tstart = datetime.now()
+        out_paths = [self.get_seg_path(fov).replace("_seg.npy", "") for fov in fovs]
+
+        for seg_input, mask, flow, out_path in zip(seg_inputs, masks, flows, out_paths):
+            # Save to segmentation path
+            io.masks_flows_to_seg(
+                images=seg_input,
+                masks=mask,
+                flows=flow,
+                file_names=out_path,
+                channels=None,
+                diams=None
+            )
+        output_tend = datetime.now()
+        output_tdelta = output_tend - output_tstart
+        print(f"[{label}] Saved {len(fovs)} FOVs in {output_tdelta}")
+
+        del seg_inputs, masks, flows, styles, out_paths
+
+
     def segment_fov(self, fov: FOV) -> List[np.ndarray]:
+        # Get current time for logging
+        tstart = datetime.now()
+
         # Stack into 3 channel image, with red = seg_chan1, blue = seg_chan2, green = empty
         seg_input = np.dstack(
             [
@@ -66,13 +120,16 @@ class DefaultCellposeSegmentor(Segmentor):
         )
 
         # Use Cellpose model to run segmentation on FOV images
-        masks, flows, styles = self._model.eval(seg_input, channels=[0, 1], diameter=85) # masks, flows, styles
+        masks, flows, styles = self._model.eval(
+            seg_input,
+            channels=[0, 1],
+            diameter=85,
+            batch_size=256
+        ) # masks, flows, styles
 
         outlines = utils.outlines_list(masks)
 
         out_path = self.get_seg_path(fov).replace("_seg.npy", "")
-
-        print(f"Segmented FOV {fov._uuid}, saving segmentation to {out_path}")
 
         # Save to segmentation path
         io.masks_flows_to_seg(
@@ -83,6 +140,11 @@ class DefaultCellposeSegmentor(Segmentor):
             channels=None,
             diams=None
         )
+        
+        tend = datetime.now()
+        tdelta = tend - tstart
+        
+        print(f"Segmented FOV {fov._uuid}, saved segmentation to {out_path} ({tdelta})")
 
         return outlines
 
