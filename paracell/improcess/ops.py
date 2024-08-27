@@ -1,5 +1,6 @@
 # general
 from collections import OrderedDict
+import warnings
 import numpy as np
 import cv2
 from skimage import filters, util
@@ -60,7 +61,7 @@ def colour_image(image: np.ndarray, colour: tuple):
     
     return image * colour
 
-def get_composite(*composite_items) -> np.ndarray:
+def get_composite(composite_items: list) -> np.ndarray:
     """
     Intended for adding multiple single-coloured images together.
     """
@@ -175,7 +176,7 @@ def crop_and_multiply(crop: tuple, image1: np.ndarray, image2: np.ndarray) -> np
 
     return cropped
 
-def cropped_img(coords: tuple, img: np.ndarray) -> np.ndarray:
+def cropped_img(img: np.ndarray, coords: tuple) -> np.ndarray:
     """
     Crop image to the specified coords.
 
@@ -189,6 +190,22 @@ def cropped_img(coords: tuple, img: np.ndarray) -> np.ndarray:
     x1, y1, x2, y2 = coords
 
     return img[y1:y2, x1:x2]
+
+def get_masked_img(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    if img.shape != mask.shape:
+        raise ValueError(f"Input shapes are not the same! Image {img.shape}, mask: {mask.shape}")
+    
+    if mask.dtype != bool:
+        raise TypeError("Mask is not binary!")
+
+    # Element-wise multiplication
+    masked_img = np.multiply(img, mask)
+
+    if masked_img.dtype != img.dtype:
+        raise ValueError("Broadcasted")
+
+    return masked_img
+
 
 def get_cropped_cell_chan_imgs(coords: tuple, fov_dict: dict) -> dict:
     """Get cropped cell channel images in dict format.
@@ -269,7 +286,7 @@ def centre_paste(to_paste: np.ndarray, canvas: np.ndarray, mode="static", inplac
     elif mode == "dynamic":
         # Get larger dimension of width/height from the original image and add one
         dim_size = max(to_paste.shape[:2]) + 1
-        canvas = np.zeros((dim_size, dim_size, 3))
+        canvas = np.zeros((dim_size, dim_size, 3), dtype=canvas.dtype)
 
 
     cX, cY = canvas.shape[1] // 2, canvas.shape[0] // 2
