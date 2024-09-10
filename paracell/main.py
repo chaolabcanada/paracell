@@ -12,6 +12,8 @@ import segmentation
 import improcess
 import analysis
 import paracell_io as pclio
+from paracell.analyze import dfe, crop, vision
+from paracell.improcess import illumination
 
 def analyze_fov(well: paradata.Well, fov: paradata.FOV, segmentor, analyses, test_dir, channels, output_dir):
     tstart = datetime.now()
@@ -23,15 +25,17 @@ def analyze_fov(well: paradata.Well, fov: paradata.FOV, segmentor, analyses, tes
 
     manager.FOVManager.construct_cells(
         fov=fov,
-        segmentor=segmentor,
-        parallel=False
+        segmentor=segmentor
     )
 
     for cell in fov.cells:
         cell: paradata.Cell
+        # Load cell image
+        cell.update_seg(cell._outline_idx)
+        
         for curr_analysis in analyses:
             curr_analysis.analyze_cell(cell, fov)
-        cell.deallocate()
+        # cell.deallocate()
     
     tdelta = datetime.now() - tstart
     print(f"Completed analysis on {len(fov.cells)} cells in FOV {fov.prefix} (time elapsed: {tdelta}).")
@@ -46,20 +50,47 @@ def analyze_fov(well: paradata.Well, fov: paradata.FOV, segmentor, analyses, tes
 def main():
     t_start = datetime.now()
 
-    FROM_SCRATCH = False
-    TEST_DIR = "/mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO5/Screen_001/processed"
-    OUTPUT_DIR = "/mnt/FNX/paracell2_outputs/CDH1_KO5"
+    FROM_SCRATCH = True
+    TEST_DIR = "/mnt/DQX/microscopy_data_raw/APC_Images/APC_KO1_Batch3_July_22_24/Screen_001/processed/"
+    OUTPUT_DIR = "/mnt/FNX/paracell2_outputs/APC_latest/"
     CHANNELS = ["DAPI", "Cyan", "Cy3", "Cy5", "FITC"]
-    PARALLEL = True
-    SEG_MODE = "bulk"
+    PARALLEL = False
+    SEG_MODE = "bulk" # bulk or serial
     ANALYZE_FOVS = True
-    START_WITH = 24
+    START_WITH = 0 # well 1 = A1
+    MODEL_PATH = "/mnt/FNX/paracell2_outputs/Sandbox/models/14_07_2024-20-48-36_CDH1_KO5_3CHAN_95.pt"
+    N_WORKERS = 12
 
-    # Create OUTPUT_DIR if not exist
+    # illumination correction integration
+    ILLUMCOR = True
+    ILLUMCOR_MODEL_PATH = os.path.join(TEST_DIR, "illumcor_model.npy")
+    ILLUMCOR_PATH = "/mnt/FNX/paracell2_outputs/CDH1_KO6/intermediate_outputs/" # intermediate directory for illumination correction and segmentation
+
+
+    os.makedirs(ILLUMCOR_PATH, exist_ok=True)
+
+    # Fit and save illumination correction
+    illumcor = illumination.BaSiCPyWrapper(
+        model_path=ILLUMCOR_MODEL_PATH,
+        input_path=TEST_DIR,
+        output_path=ILLUMCOR_PATH,
+        channels=CHANNELS,
+        n_workers=N_WORKERS
+    )
+    
+    # Fit to all channels; save corrected images to INTERMEDIATE_DIR; save illumcor functions to INTERMEDIATE_DIR
+    illumcor.fit_transform_all()
+    illumcor.save(os.path.join(ILLUMCOR_PATH, "illumcor_funcs.npy"))
+
+    # Set input directory to ILLUMCOR_PATH if processed images are to be loaded
+    if ILLUMCOR and ILLUMCOR_PATH:
+        # analysis will now load images from ILLUMCOR_PATH instead of raw images
+        TEST_DIR = ILLUMCOR_PATH
+
+    # Create OUTPUT_DIR if it doesn't exist
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
     # Load plate, either from scratch (dir) or from specified JSON file
-
     if FROM_SCRATCH:
         plate = manager.PlateFactory.from_dir(
             "Testing", TEST_DIR, divider="--", pattern="*3D Decon*.tif"
@@ -68,6 +99,7 @@ def main():
         plate = pclio.PlateDeserializer.from_json(os.path.join(OUTPUT_DIR, "plate.json"))
         
     plate.set_output_dir(OUTPUT_DIR)
+    plate.to_json(os.path.join(OUTPUT_DIR, "plate.json")) # initial save
 
     print(plate)
     print(plate.wells)
@@ -77,14 +109,17 @@ def main():
     print("s")
 
     # load segmentor
-    segmentor = segmentation.DefaultCellposeSegmentor(
-        seg_chan1="Cyan",
-        seg_chan2="DAPI",
-        output_path=OUTPUT_DIR
+    segmentor = segmentation.ThreeChannelCellposeSegmentor(
+        model_path=MODEL_PATH,
+        seg_chan1="FITC",
+        seg_chan2="Cyan",
+        seg_chan3="DAPI",
+        output_path=OUTPUT_DIR,
+        override=True
     )
 
-    analyses = [analysis.BasicImageFeatureAnalysis()]
-
+    analyses = [analysis.BasicImageFeatureAnalysis(), analysis.MorphologyAnalysis(), dfe.DINOV2FeatureExtractor(), dfe.RGBDINOv2FeatureExtractor(), vision.TextureAnalysis()]
+    # Segment and analyze wells
     for i, well in enumerate(tqdm(plate.wells, desc="Wells")):
         well: paradata.Well
         if (i + 1) < START_WITH:
@@ -116,12 +151,12 @@ def main():
                             divider="--3D Decon_",
                             suffixes=CHANNELS
                         )
-                        outlines = segmentor.get_seg_masks(fov)
+                        masks, outlines = segmentor.get_seg_outputs(fov)
 
         if ANALYZE_FOVS:
             # Analyze FOV in parallel
             if PARALLEL:
-                fov_metadata_dicts = Parallel(n_jobs=16)(
+                fov_metadata_dicts = Parallel(n_jobs=N_WORKERS, backend='loky')(
                     delayed(analyze_fov)(well, fov, segmentor, analyses, TEST_DIR, CHANNELS, OUTPUT_DIR)
                     for fov in well.fovs
                 )

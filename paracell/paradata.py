@@ -14,22 +14,24 @@ import warnings
 import json
 import copy
 from improcess import ops
+from improcess import manipulation as manip
+from torch import Value
 
 
 class Cell:
-    def __init__(self, outline: np.ndarray = None, cell_uuid: uuid.UUID = None):
+    def __init__(self, outline_idx: int = None, cell_uuid: uuid.UUID = None):
         if cell_uuid is None:
             self._uuid = uuid.uuid4()
         else:
             self._uuid = cell_uuid
 
-        self._outline = outline
-        self._outline_idx = None
+        self._outline_idx = outline_idx
 
         self._data = {}
         self.fov = None
         self._bbox = None
         self._mask = None
+        self._outline = None
 
     def __getitem__(self, item):
         return self._data[item]
@@ -73,28 +75,31 @@ class Cell:
     def deallocate(self):
         """Delete memory-intensive image attributes of the cell."""
         del self._outline
-        del self._bbox
         del self._mask
 
-    def update_mask(self, outline_idx: int, outline: list, shape: tuple) -> None:
-        """Update outline, mask and bbox of cell.
+    def update_seg(self, outline_idx: int) -> None:
+        """Load outline, mask and bbox of cell for analysis.
 
         Args:
-            outline (list): Outline of cell - Cellpose format (coordinates) of outline.
-            shape (tuple): Shape of original FOV image (to get cell fill).
+            outline_idx (int): Index of the outline in the FOV.
 
         Returns:
             None
         """
+        self.fov: FOV
+
         self._outline_idx = outline_idx
-        self._outline = outline
-        self._bbox = ops.compute_bbox(outline)
-        self._mask = ops.get_cell_fill(
-            outline, shape=shape
-        )  # get first channel as mock image
+        
+        dtype = bool
+        
+        # get mask & outline from fov - outline_idx
+        # pixel values - 1 = cell 1, 2 = cell 2, ... 0 = background
+        self._mask = manip.get_mask(self.fov.masks, outline_idx, dtype=dtype)
+        self._outline = manip.get_outline(self.fov.outlines, outline_idx, dtype=dtype)
+        self._bbox = manip.get_bbox(self._mask)
 
     def set_outline_idx(self, idx: int) -> None:
-        """Set the outline index of the cell.
+        """Set the outline index of the cell within the FOV.
 
         Args:
             idx (int): Index of the outline in the FOV.
@@ -174,7 +179,6 @@ class FOV:
 
     Consists of 5 channels.
     """
-
     def __init__(self, prefix: str, fov_uuid: uuid.UUID = None):
         if fov_uuid == None:
             self._uuid = uuid.uuid4()
@@ -182,17 +186,26 @@ class FOV:
             self._uuid = fov_uuid
 
         self.prefix = prefix  # relative file name of FOV (excluding channels)
-        self.channels = (
-            OrderedDict()
-        )  # { channel_name (str): channel_img (np.ndarray) }
+        self.channels = OrderedDict()  # { channel_name (str): channel_img (np.ndarray) }
+
+        self.processed_channels = OrderedDict()
+
         self._cells: List[Cell] = []
-        self._outlines = OrderedDict()  # { cell_UUID (str): outline_img (np.ndarray) }
+        self._outlines = None # np.ndarray
+        
         self._data = {}  # image-level statistics can be stored here
         self._parent = None  # parent well
+        self._parent_path = None # parent path (where images are stored)
         self._shape = None  # shape of the FOV image
         self._csv_path = None
         self._imdata_path = None
         self._seg_path = None
+        self._dtype = None
+        self._masks = None
+
+        # bulk computation
+        self._cell_outlines = OrderedDict() # { outline_idx (int): outline_img (np.ndarray) }
+        self._cell_masks = OrderedDict() # { outline_idx (int): mask_img (np.ndarray)}
 
     def __repr__(self):
         """Return string representation of cell."""
@@ -232,9 +245,42 @@ class FOV:
     def csv_path(self):
         return self._csv_path
 
+    @property
+    def masks(self):
+        return self._masks
+
+    @property
+    def outlines(self):
+        return self._outlines
+
+    @property
+    def dtype(self):
+        if self._dtype:
+            return self._dtype
+        else:
+            self._dtype = self.get_channel().dtype
+            return self._dtype
+
+    def update_dtype(self, dtype: np.dtype):
+        if dtype:
+            self._dtype = dtype
+        else:
+            self._dtype = self.get_channel().dtype
+
+    def set_masks(self, arr: np.ndarray):
+        """Set masks image for the FOV. Masks are binary images where each cell is a different intensity.
+        Cell 1 = 1, Cell 2 = 2, ... 0 = background."""
+        self._masks = arr
+
+    def set_outlines(self, arr: np.ndarray):
+        """Set outlines image for the FOV. Outlines are binary images where each cell outline is a different intensity.
+        Cell 1 = 1, Cell 2 = 2, ... 0 = background."""
+        self._outlines = arr
+
     def deallocate(self):
         """Deallocate all channels and cells from memory."""
         self.channels = OrderedDict()
+        self.processed_channels = OrderedDict()
 
         del self._cells
 
@@ -258,14 +304,14 @@ class FOV:
         """
         self._csv_path = csv_path
 
-    def add_outline_pair(self, cell: Cell, outline: np.ndarray) -> None:
+    def add_cell_outline_pair(self, cell: Cell, outline: np.ndarray) -> None:
         if cell.uuid not in self._outlines.keys():
-            self._outlines[cell.uuid] = outline
+            self._cell_outlines[cell.uuid] = outline
         else:
             warnings.warn("Outline already exists in FOV. Skipping addition.")
 
     def get_outline_from_cell(self, cell: Cell):
-        return self._outlines[cell.uuid]
+        return self._cell_outlines[cell.uuid]
 
     def get_outline_from_uuid(self, cell_uuid: uuid.UUID) -> np.ndarray:
         """Get outline from cell UUID.
@@ -276,7 +322,7 @@ class FOV:
         Returns:
             np.ndarray: Array of coordinates of the cell outline.
         """
-        return self._outlines[cell_uuid]
+        return self._cell_outlines[cell_uuid]
 
     def add_cell(self, cell: Cell) -> None:
         """Add cell to the FOV.
@@ -312,7 +358,12 @@ class FOV:
         Returns:
             Cell: Cell with the specified index.
         """
-        return self._cells[idx]
+        for cell in self._cells:
+            if cell.outline_idx == idx:
+                return cell
+        
+        warnings.warn(f"Cell with index {idx} not found in FOV.")
+        return None
 
     def add_statistic(self, stat: str, val: float) -> None:
         """Add image-level statistic of the FOV.
@@ -323,6 +374,10 @@ class FOV:
         """
         self._data[stat] = val
 
+    @property
+    def parent_path(self):
+        return self._parent_path
+
     def set_parent_path(self, path: str) -> None:
         """Sets the parent path of the FOV.
 
@@ -332,11 +387,11 @@ class FOV:
         Raises:
             FileNotFoundError: Error occurs if no files are found matching the parent path + prefix.
         """
-        self.parent_path = path  # Set parent path from plate or other source
+        self._parent_path = path  # Set parent path from plate or other source
 
         # Check that there are files matching parent path + prefix
         # If not, raise an error
-        matching = glob.glob(f"{path}{self.prefix}*")
+        matching = glob.glob(os.path.join(path, f"{self.prefix}*"))
 
         if len(matching) == 0:
             raise FileNotFoundError(f"No files found matching {path}{self.prefix}*")
@@ -365,9 +420,52 @@ class FOV:
         """
         return len(self.channels) > 0
 
+    def add_processed_channel(self, plabel: str, channel: str, arr: np.ndarray, overwrite: bool = False):
+        """Add processed channel to FOV processed_channels dict (for analysis).
+
+        Args:
+            plabel (str): Processed channel type.
+            channel (str): Name of original channel
+            arr (np.ndarray): Array to be set as the processed channel.
+            overwrite (bool): Whether or not to overwrite existing processed channel if it exists.
+        """
+        if channel not in self.channels.keys():
+            raise ValueError("Must be an existing channel.")
+        
+        pchannel_name = f"{plabel}__{channel}"
+
+        if pchannel_name in self.processed_channels.keys():
+            if overwrite:
+                warnings.warn(f"{pchannel_name} already in list of processed channels for {self.prefix} (UUID = {self._uuid})! Overwriting.")
+            else:
+                warnings.warn(f"{pchannel_name} already in list of processed channels for {self.prefix} (UUID = {self._uuid})! Skipping.")
+                return
+        self.processed_channels[pchannel_name] = arr            
+
+    def get_processed_channel(self, plabel: str, channel: str) -> np.ndarray:
+        """Get existing processed channel from processed_channels dict.
+
+        Args:
+            plabel (str): _description_
+            channel (str): _description_
+
+        Returns:
+            np.ndarray: _description_
+        """      
+        pchannel_name = f"{plabel}__{channel}"
+
+        if channel not in self.channels.keys():
+            raise ValueError(f"{channel} not found in FOV!")
+        elif pchannel_name not in self.processed_channels.keys():
+            raise ValueError(f"{channel} loaded but {pchannel_name} not found in FOV!")
+        else:
+            return self.processed_channels[pchannel_name]
+        
+
+
     def load_channels(
         self,
-        parent_path: str,
+        parent_path: str = "",
         divider: str = "--3D Decon_",
         suffixes: List[str] = ["DAPI", "Cyan", "FITC", "Cy3", "Cy5"],
         ext: str = ".tif",
@@ -383,6 +481,12 @@ class FOV:
             divider (str): Divider between prefix and suffix.
             suffixes (List[str]): List of channel suffixes that will be loaded.
         """
+        dtypes = []
+
+        if parent_path == "" and self._parent_path:
+            parent_path = self._parent_path
+        elif parent_path == "":
+            raise ValueError("Parent path not set.")
 
         # Each channel is a separate TIF file
         for suffix in suffixes:
@@ -394,6 +498,15 @@ class FOV:
                 # Read as is (unchanged - unsigned 16-bit integer)
                 im = cv2.imread(channel_path, cv2.IMREAD_UNCHANGED)
 
+                # Add dtypes
+                curr_dtype = im.dtype
+
+                # Ensure all channels have same dtype
+                if len(dtypes) > 0 and curr_dtype not in dtypes:
+                    raise ValueError("Channel images must have the same dtype.")
+                else:
+                    dtypes.append(curr_dtype)
+                
                 # Ensure channels have same shape
                 if self._shape is None:
                     self._shape = im.shape
@@ -473,6 +586,7 @@ class FOV:
         # Export metadata
         fov_dict["METADATA__UUID"] = self._uuid.hex
         fov_dict["METADATA__Prefix"] = self.prefix
+        fov_dict["METADATA__ParentPath"] = self._parent_path
         fov_dict["METADATA__ImageLevelOutputPath"] = self._imdata_path
         fov_dict["METADATA__CSVOutputPath"] = self._csv_path
         fov_dict["METADATA__SegOutputPath"] = self._seg_path
@@ -512,7 +626,7 @@ class FOV:
 
 class Well:
     def __init__(
-        self, name: str, loc: str, well_uuid: uuid.UUID = None, parent_plate=None
+        self, name: str, loc: int, well_uuid: uuid.UUID = None, parent_plate=None
     ):
         if well_uuid is None:
             self._uuid = uuid.uuid4()

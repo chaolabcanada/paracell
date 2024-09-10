@@ -11,7 +11,7 @@ import numpy as np
 from paradata import Plate, Well, FOV, Cell
 import segmentation
 from paracell.manager import PlateFactory, WellManager, FOVManager
-
+from paracell.improcess import manipulation as manip
 
 class Deserializer(ABC):
     @classmethod
@@ -58,6 +58,7 @@ class CellDeserializer(Deserializer):
 
         cell = Cell(cell_uuid=cell_uuid)
         cell.set_parent_fov(parent)
+        cell.set_outline_idx(cell_dict["METADATA__OutlineIdx"])
 
         # Add statistics to cell
         for k, v in cell_dict.items():
@@ -72,7 +73,17 @@ class CellDeserializer(Deserializer):
 
 class FOVDeserializer(Deserializer):
     @classmethod
-    def from_dict(cls, fov_dict, segmentor: segmentation.Segmentor = None) -> FOV:
+    def from_dict(cls, fov_dict: dict, segmentor: segmentation.Segmentor = None) -> FOV:
+        """Deserialize FOV object from dictionary.
+
+        Args:
+            fov_dict (dict): Dict containing FOV metadata
+            segmentor (segmentation.Segmentor, optional): Segmentor used to segment FOV. Defaults to None.
+                If None, only metadata is loaded. Cells are not loaded.
+
+        Returns:
+            FOV: FOV object.
+        """
         fov = FOV(
             prefix=fov_dict["METADATA__Prefix"],
             fov_uuid=uuid.UUID(hex=fov_dict["METADATA__UUID"]),
@@ -83,14 +94,25 @@ class FOVDeserializer(Deserializer):
         fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
 
         if segmentor:
-            return cls.read_cells(fov, fov_dict, segmentor)
+            return cls.read_cells(fov, segmentor)
 
         return fov
 
     @classmethod
-    def read_cells(cls, fov: FOV, segmentor: segmentation.Segmentor):
+    def read_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> FOV:
+        """Read FOV CSV containing cell info and load them into the FOV.
+
+        Args:
+            fov (FOV): FOV object to load cells into
+            segmentor (segmentation.Segmentor): Segmentor used to segment FOV
+
+        Returns:
+            FOV: FOV object with cells loaded into it.
+        """
         # Load segmentation data into FOV object
-        fov_outlines = segmentor.seg_masks_from_file(fov.seg_path)
+        masks, outlines = segmentor.get_seg_outputs(fov)
+        fov.set_masks(masks)
+        fov.set_outlines(outlines)
 
         # Read cell CSV and load them into the FOV
         cell_csv_path = fov.csv_path
@@ -103,7 +125,7 @@ class FOVDeserializer(Deserializer):
                 .to_dict(orient="records")
             )
         except:
-            warnings.warn("Could not read cell CSV file. Skipping cell loading.")
+            warnings.warn(f"Could not read cell CSV file at {cell_csv_path}. Skipping cell loading.")
             return fov
 
         # Iterate through the rows of the cell dataframe
@@ -117,21 +139,23 @@ class FOVDeserializer(Deserializer):
 
             # Construct Cell object and outlines
             curr_cell: Cell = CellDeserializer.from_dict(cell_dict, parent=fov)
-            curr_outline_idx = cell_dict["METADATA__OutlineIdx"]
-            curr_outline = fov_outlines[curr_outline_idx]
 
-            # Set cell outline idx and outline
-            curr_cell.update_mask(curr_outline_idx, curr_outline, fov.shape)
-            curr_cell.set_parent_fov(fov)
+            # Load outlines for the cell
             fov.add_cell(curr_cell)
-
-            # Add cell and outline to FOV outline dictionary
-            fov.add_outline_pair(cell=curr_cell, outline=curr_outline)
         
         return fov
 
     @classmethod
-    def from_json(cls, fpath, segmentor):
+    def from_json(cls, fpath: str, segmentor: segmentation.Segmentor) -> FOV:
+        """Deserialize FOV object from JSON output.
+
+        Args:
+            fpath (str): File path to JSON file
+            segmentor (segmentation.Segmentor): Segmentor used to segment FOV
+
+        Returns:
+            FOV object.
+        """
         with open(fpath, "r") as json_file:
             obj_dict = json.load(json_file)
 
@@ -142,11 +166,20 @@ class WellDeserializer(Deserializer):
     @classmethod
     def from_json(cls, fpath):
         raise NotImplementedError(
-            "WellDeserializer does not support JSON deserialization."
+            "WellDeserializer does not support JSON deserialization because well JSONs are not outputted."
         )
 
     @classmethod
-    def from_dict(cls, well_dict, parent=None) -> Well:
+    def from_dict(cls, well_dict: dict, parent: Plate = None) -> Well:
+        """Creates Well object from metadata dictionary.
+
+        Args:
+            well_dict (dict): Dictionary containing metadata for well
+            parent (Plate, optional): Parent plate. Defaults to None.
+
+        Returns:
+            Well: Well object.
+        """
         well = Well(
             name=well_dict["METADATA__Name"],
             loc=well_dict["METADATA__Location"],
@@ -196,7 +229,7 @@ class PlateDeserializer(Deserializer):
 
         for i, well_name in enumerate(well_names):
             well = Well(
-                name=well_name, loc=i + 1, well_uuid="unknown", parent_plate=plate
+                name=well_name, loc=i+1, well_uuid="unknown", parent_plate=plate
             )
 
             fov_paths = sorted(glob.glob(os.path.join(path, f"{well_name}*_imdata.json")))

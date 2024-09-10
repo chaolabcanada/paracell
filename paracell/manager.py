@@ -12,6 +12,7 @@ import warnings
 from abc import ABC, abstractmethod
 
 from paradata import Cell, FOV, Well, Plate
+import paracell.improcess.manipulation as manip
 import segmentation
 
 class FOVManager:
@@ -55,40 +56,32 @@ class FOVManager:
         return fov
 
     @classmethod
-    def construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor, parallel: bool = False):
+    def construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> None:
         """Construct cells for a given FOV (perform segmentation and create cell objects.)
 
         Args:
-            fov (FOV): FOV object to segment.
-            segmentor (segmentation.Segmentor): Segmentation model to pass in.
-            parallel (bool, optional): Use multithreading to segment cells in parallel? Defaults to False.
+            fov (FOV): FOV object to segment
+            segmentor (segmentation.Segmentor): Segmentation model to pass in
 
         Returns:
             None
         """
-        if parallel:
-            raise(NotImplementedError("Parallel segmentation not implemented yet."))
+        # Get masks file (different intensity pixel for each mask)
+        masks, outlines = segmentor.get_seg_outputs(fov)
 
-        # Get segmented cell masks
-        outlines = segmentor.get_seg_masks(fov)
+        fov.set_masks(masks)
+        fov.set_outlines(outlines)
         
-        # Create cell objects from outlines
-        for i, outline in enumerate(outlines):
-            # check if outline is valid
-            if len(outline) == 0 or outline is None:
-                warnings.warn(f"Warning - outline {i} from FOV {fov.prefix} is empty. Skipping... {outline}")
-                continue
+        # Create cell objects from masks
+        cell_idxs: list = manip.get_cell_indices(masks)
 
-            # create cell based on outline
-            cell = Cell(outline)
-            cell.update_mask(i, outline, fov.get_channel().shape)
+        # Iterate through indices and create cell objects
+        for idx in cell_idxs:
+            cell = Cell(idx)
+            cell.set_outline_idx(idx)
             cell.set_parent_fov(fov)
+            
             fov.add_cell(cell)
-            fov.add_outline_pair(cell, outline)
-
-        return None
-    
-
 
 class WellManager:
     @classmethod

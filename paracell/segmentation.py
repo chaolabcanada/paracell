@@ -10,13 +10,14 @@ import torch
 
 from cellpose import models, utils, io, plot
 from paradata import Cell, FOV, Well, Plate
+import paracell.improcess.manipulation as manip
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
 class Segmentor(ABC):
     @abstractmethod
-    def get_seg_masks(self, fov: FOV) -> List[np.ndarray]:
+    def get_seg_outputs(self, fov: FOV) -> tuple:
         pass
     
     @abstractmethod
@@ -25,7 +26,7 @@ class Segmentor(ABC):
 
     @classmethod
     @abstractmethod
-    def seg_masks_from_file(self, seg_path: str) -> List[np.ndarray]:
+    def seg_outputs_from_file(self, seg_path: str) -> tuple:
         pass
     
     @classmethod
@@ -34,21 +35,24 @@ class Segmentor(ABC):
         pass
 
 class DefaultCellposeSegmentor(Segmentor):
-    def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI", output_path: str = "", override=False):
+    def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI", output_path: str = "", diameter: int = 100, override=False):
         """Class for segmenting cells using Cellpose model.
 
         Args:
-            params (dict, optional): Parameters of the model. Defaults to {}.
+            params (dict, optional): Parameters of the model - kwargs. Defaults to {}.
             seg_chan1 (str, optional): Membrane (primary) channel for segmentation. Defaults to "Cyan".
             seg_chan2 (str, optional): Nuclear (secondary) channel for segmentation. Defaults to "DAPI".
             override (bool, optional): Override existing file masks or not. True will always resegment the FOV, False will use existing masks if they exist. Defaults to False.
         """
-        if params != {}:
-            warnings.warn("DefaultCellposeSegmentor does not accept parameters. Write another segmentor class if you want to pass in parameters!")
+        self.params = params
+        warnings.warn(f"Got the following kwargs for eval: {self.params}. DefaultCellposeSegmentor does not check for valid parameters. Please ensure that the parameters are valid for the model.")
 
         self._model = models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
         self.seg_chan1 = seg_chan1
         self.seg_chan2 = seg_chan2
+        self.suffixes = [seg_chan1, seg_chan2]
+        self.channels = [0, 1] # r, g
+        self.channel_axis = None
         self.outlines = None # previous outlines
         self.override = override
         self.output_path = output_path
@@ -56,21 +60,43 @@ class DefaultCellposeSegmentor(Segmentor):
     def is_loaded(self) -> bool:
         return self._model is not None
 
+    def get_seg_input(self, fov: FOV) -> np.ndarray:
+        """Get segmentation input for FOV.
+
+        Args:
+            fov (FOV): FOV to get segmentation input for.
+
+        Returns:
+            np.ndarray: Segmentation input for FOV.
+        """
+        seg_input = np.dstack([
+            fov.get_channel(self.seg_chan1),
+            fov.get_channel(self.seg_chan2),
+            np.zeros_like(fov.channels[self.seg_chan1])
+        ])
+
+        return seg_input
+
     def bulk_segment_fovs(self, label: str, fovs: List[FOV], parent_path: str, divider: str = "--3D Decon_", suffixes: list = ["Cyan", "DAPI"]):
+        """Get segmentation masks for a list of FOVs.
+
+        Args:
+            label (str): Label for logging purposes.
+            fovs (List[FOV]): List of FOVs to segment.
+            parent_path (str): Parent path for FOVs.
+            divider (str, optional): Divider for loading channel paths. Defaults to "--3D Decon_".
+            suffixes (list, optional): Channels to load. Defaults to ["Cyan", "DAPI"].
+        """
         load_tstart = datetime.now()
         seg_inputs = []
         for fov in fovs:
             # load channels
-            fov.load_channels(parent_path=parent_path, divider=divider, suffixes=suffixes)
+            fov.load_channels(parent_path=parent_path, divider=divider, suffixes=self.suffixes)
 
             # create seg input
-            seg_input = np.dstack([
-                fov.get_channel(self.seg_chan1),
-                fov.get_channel(self.seg_chan2),
-                np.zeros_like(fov.channels[self.seg_chan1])
-            ])
-
+            seg_input = self.get_seg_input(fov)
             seg_inputs.append(seg_input)
+
         load_tend = datetime.now()
         load_tdelta = load_tend - load_tstart
         print(f"[{label}] Loaded {len(fovs)} FOVs in {load_tdelta}")
@@ -78,10 +104,14 @@ class DefaultCellposeSegmentor(Segmentor):
         seg_tstart = datetime.now()
         masks, flows, styles = self._model.eval(
             seg_inputs,
-            channels=[0, 1],
-            diameter=85,
-            batch_size=512
+            channels=self.channels,
+            diameter=100,
+            batch_size=8,
+            channel_axis=self.channel_axis,
+            normalize=True,
+            **self.params
         )
+
         seg_tend = datetime.now()
         seg_tdelta = seg_tend - seg_tstart
         print(f"[{label}] Segmented {len(fovs)} FOVs in {seg_tdelta}")
@@ -106,28 +136,36 @@ class DefaultCellposeSegmentor(Segmentor):
         del seg_inputs, masks, flows, styles, out_paths
 
 
-    def segment_fov(self, fov: FOV) -> List[np.ndarray]:
+    def segment_fov(self, fov: FOV, include_outlines_list: bool = False) -> tuple:
+        """Segment FOV (not from disk, perform inference) using Cellpose model.
+
+        Args:
+            fov (FOV): FOV object to be segmented.
+            include_outlines_list (bool, optional): Whether or not to compute outlines list. Takes additional computational power. Defaults to False.
+        Returns:
+            tuple: masks, outlines, outlines_list (if requested)
+        """
         # Get current time for logging
         tstart = datetime.now()
 
         # Stack into 3 channel image, with red = seg_chan1, blue = seg_chan2, green = empty
-        seg_input = np.dstack(
-            [
-                fov.get_channel(self.seg_chan1),
-                fov.get_channel(self.seg_chan2),
-                np.zeros_like(fov.channels[self.seg_chan1])
-            ]
-        )
+        seg_input = self.get_seg_input(fov)
 
         # Use Cellpose model to run segmentation on FOV images
         masks, flows, styles = self._model.eval(
             seg_input,
-            channels=[0, 1],
-            diameter=85,
-            batch_size=256
+            channels=self.channels,
+            diameter=100,
+            batch_size=8,
+            channel_axis=self.channel_axis,
+            normalize=True,
+            **self.params
         ) # masks, flows, styles
 
-        outlines = utils.outlines_list(masks)
+        outlines = manip.masks_to_outlines(masks)
+        
+        if include_outlines_list:
+            outlines_list = utils.outlines_list(masks)
 
         out_path = self.get_seg_path(fov).replace("_seg.npy", "")
 
@@ -146,36 +184,42 @@ class DefaultCellposeSegmentor(Segmentor):
         
         print(f"Segmented FOV {fov._uuid}, saved segmentation to {out_path} ({tdelta})")
 
-        return outlines
+        if include_outlines_list:
+            return masks, outlines, outlines_list
+        else:
+            return masks, outlines
 
-    def get_seg_masks(self, fov: FOV) -> List[np.ndarray]:
-        """Segment cells in FOV using Cellpose model.
+    def get_seg_outputs(self, fov: FOV, include_outlines_list: bool = False) -> tuple:
+        """Get segmentation masks and outlines for a FOV.
 
         Args:
-            fov (FOV): FOV to be segmented
-            seg_chan1 (str): Name of primary PM channel for segmentation.
-            seg_chan2 (str): Name of secondary (nuclear) channel for segmentation.
+            fov (FOV): FOV to be segmented by the model.
 
         Returns:
-            List[np.ndarray]: List of segmentation outlines for each cell in FOV.
+            tuple: Returns outputs of segmentation - masks, outlines and outlines_list if specified.
         """
-        # Ensure that the channels are loaded
-        if not fov.is_channels_loaded():
-            raise ValueError("Channels must be loaded before segmentation can be performed.")
-        
+        # Load outputs from file if available and not overridden
         if not self.override:
             seg_path = self.get_seg_path(fov)
             if os.path.isfile(seg_path):
-                self.outlines = self.seg_masks_from_file(seg_path)
+                outlines, masks = self.seg_outputs_from_file(seg_path, include_outlines_list=include_outlines_list)
 
-                return self.outlines
-            
-        self.outlines = self.segment_fov(fov)
+                return outlines, masks
+        
+        # Ensure that the channels are loaded if we must perform segmentation
+        if not fov.is_channels_loaded():
+            raise ValueError("Channels must be loaded before segmentation can be performed.")
 
-        if self.outlines is None:
-            raise ValueError("Segmentation failed. Please check the input channels and try again.")
+        # Segment FOV - return outlines and masks (only occurs if not loaded from file)
+        masks, outlines = self.segment_fov(fov, include_outlines_list=False)
 
-        return self.outlines
+        # Get outlines list if requested
+        if include_outlines_list:
+            outlines_list = utils.outlines_list(masks)
+
+            return masks, outlines, outlines_list
+        else:
+            return masks, outlines
 
     @classmethod
     def get_dat(cls, seg_path: str) -> dict:
@@ -183,7 +227,19 @@ class DefaultCellposeSegmentor(Segmentor):
 
         return dat
 
-    def seg_masks_from_file(self, seg_path: str) -> List[np.ndarray]:
+    def seg_outputs_from_file(self, seg_path: str, include_outlines_list=False) -> tuple:
+        dat = self.get_dat(seg_path)
+
+        masks = dat['masks']
+        outlines = dat['outlines']
+        if include_outlines_list:
+            outlines_list = utils.outlines_list(masks)
+
+            return masks, outlines, outlines_list
+        else:
+            return masks, outlines
+
+    def seg_outlines_list_from_file(self, seg_path: str) -> List[np.ndarray]:
         dat = self.get_dat(seg_path)
         outlines = utils.outlines_list(dat['masks'])
 
@@ -224,3 +280,45 @@ class DefaultCellposeSegmentor(Segmentor):
 
         fov.set_seg_path(seg_path)
         return seg_path
+
+class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
+    def __init__(self, model_path: str, params: dict = {}, seg_chan1: str = "FITC", seg_chan2: str = "Cyan", seg_chan3: str = "DAPI", output_path: str = "", channel_axis: int = -1, override=False):
+        """Class for segmenting cells using Cellpose model.
+
+        Args:
+            params (dict, optional): Parameters of the model. Defaults to {}.
+            seg_chan1 (str, optional): Primary channel for segmentation. Defaults to "Cyan".
+            seg_chan2 (str, optional): Secondary channel for segmentation. Defaults to "DAPI".
+            seg_chan3 (str, optional): Tertiary channel for segmentation. Defaults to "FITC".
+            override (bool, optional): Override existing file masks or not. True will always resegment the FOV, False will use existing masks if they exist. Defaults to False.
+        """
+        self.params = params
+        warnings.warn(f"Got the following kwargs for eval: {self.params}. ThreeChannelCellposeSegmentor does not check for valid parameters. Please ensure that the parameters are valid for the model.")
+
+        self._model = models.CellposeModel(gpu=True, pretrained_model=model_path, device=torch.device('cuda'), diam_mean=100, nchan=3)
+        self.seg_chan1 = seg_chan1
+        self.seg_chan2 = seg_chan2
+        self.seg_chan3 = seg_chan3
+        self.suffixes = [seg_chan1, seg_chan2, seg_chan3]
+        self.channels = None # Cellpose takes None for 3 channels
+        self.channel_axis = channel_axis
+        self.outlines = None # previous outlines
+        self.override = override
+        self.output_path = output_path
+
+    def get_seg_input(self, fov: FOV) -> np.ndarray:
+        """Get segmentation input for FOV.
+
+        Args:
+            fov (FOV): FOV to get segmentation input for.
+
+        Returns:
+            np.ndarray: Segmentation input for FOV.
+        """
+        seg_input = np.dstack([
+            fov.get_channel(self.seg_chan1),
+            fov.get_channel(self.seg_chan2),
+            fov.get_channel(self.seg_chan3)
+        ])
+
+        return seg_input
