@@ -1,10 +1,72 @@
+from typing import List, Optional
 import cv2
 import numpy as np
+import random
 import matplotlib.pyplot as plt
-from paracell.paradata import FOV
+from mpl_toolkits.axes_grid1 import ImageGrid
+import matplotlib.patches as mpatches
+from paracell.paradata import FOV, Cell
 from paracell.improcess import manipulation as manip
 from paracell.improcess import ops
 from paracell.improcess.ops import RGBColor
+
+def get_cell_gallery(cells: List[Cell], n: Optional[int] = None):
+    # Shuffle to get diverse selection
+    random.Random(0).shuffle(cells)
+
+    if n is not None:
+        if n > len(cells):
+            raise ValueError(f"n={n} exceeds the number of cells in the list")
+        else:
+            cells = cells[:n]
+    
+    # Get merged cell images for each cell
+    channels = list(cells[0].get_parent().channels.keys())
+    colours = [RGBColor.RED, RGBColor.GREEN, RGBColor.BLUE, RGBColor.MAGENTA, RGBColor.CYAN][:len(channels)]
+    cell_images = []
+
+    for cell in cells:
+        curr_fov = cell.get_parent()
+        curr_fov.load_channels(suffixes=channels)
+        cell_im_chans = []
+        for channel, colour in zip(channels, colours):
+            cell_chan_im = ops.cropped_img(curr_fov.get_channel(channel), cell.bbox)
+
+            # Get square crop of image
+            sqcrop_cell_chan_im = ops.centre_paste(cell_chan_im, cell_chan_im, mode="dynamic")
+            
+            curr_im = ops.colour_image(
+                cv2.normalize(sqcrop_cell_chan_im, None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX).astype(np.uint8),
+                colour.value
+            )
+            cell_im_chans.append(curr_im)
+        
+        cell_images.append(ops.get_composite(cell_im_chans))
+    
+        
+    # Get closest square grid size
+    grid_size = int(np.floor(np.sqrt(len(cells))))
+
+    fig = plt.figure(figsize=(grid_size, grid_size))
+                 
+    grid = ImageGrid(
+        fig,
+        111,
+        nrows_ncols=(10, 10),
+        axes_pad=0.1,
+    )
+
+    # Show all images in the grid
+    for ax, im in zip(grid, cell_images):
+        ax.imshow(im)
+        ax.axis('off')
+    
+    # Add legend to final plot (RGBColor.ENUM.name: channel)
+    patches = [mpatches.Patch(color=colours[i].value, label=f"{colours[i].name}") for i in range(len(colours))]
+    plt.legend(handles=patches, bbox_to_anchor=(1.05, 1), loc=2, borderaxespad=0.)
+
+    plt.show()
+
 
 def get_merged_fov_image(fov: FOV) -> np.ndarray:
     # ensure that fov channels are loaded

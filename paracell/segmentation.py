@@ -60,6 +60,15 @@ class DefaultCellposeSegmentor(Segmentor):
     def is_loaded(self) -> bool:
         return self._model is not None
 
+    def initialize(self):
+        self._model = models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
+    
+    def deallocate(self):
+        self._model = None
+    
+    def set_override(self, override: bool) -> None:
+        self.override = override
+
     def get_seg_input(self, fov: FOV) -> np.ndarray:
         """Get segmentation input for FOV.
 
@@ -202,7 +211,12 @@ class DefaultCellposeSegmentor(Segmentor):
         if not self.override:
             seg_path = self.get_seg_path(fov)
             if os.path.isfile(seg_path):
+
+                load_t0 = datetime.now()
                 outlines, masks = self.seg_outputs_from_file(seg_path, include_outlines_list=include_outlines_list)
+                load_t1 = datetime.now()
+
+                print(f"[Paracell] Loaded segmentation masks from {seg_path} in {load_t1 - load_t0}")
 
                 return outlines, masks
         
@@ -292,10 +306,16 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
             seg_chan3 (str, optional): Tertiary channel for segmentation. Defaults to "FITC".
             override (bool, optional): Override existing file masks or not. True will always resegment the FOV, False will use existing masks if they exist. Defaults to False.
         """
-        self.params = params
+        eval_params = {
+            'flow_threshold': 0.7,
+            'cellprob_threshold': -3,
+        }
+        
+        self.params = eval_params
         warnings.warn(f"Got the following kwargs for eval: {self.params}. ThreeChannelCellposeSegmentor does not check for valid parameters. Please ensure that the parameters are valid for the model.")
 
         self._model = models.CellposeModel(gpu=True, pretrained_model=model_path, device=torch.device('cuda'), diam_mean=100, nchan=3)
+        self.model_path = model_path
         self.seg_chan1 = seg_chan1
         self.seg_chan2 = seg_chan2
         self.seg_chan3 = seg_chan3
@@ -322,3 +342,6 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
         ])
 
         return seg_input
+
+    def initialize(self):
+        self._model = models.CellposeModel(gpu=True, pretrained_model=self.model_path, device=torch.device('cuda'), diam_mean=100, nchan=3)
