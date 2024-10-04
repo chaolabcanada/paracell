@@ -1,3 +1,4 @@
+import logging
 import uuid
 from uuid import UUID
 import datetime
@@ -5,7 +6,7 @@ import os
 import gc
 import glob
 from collections import OrderedDict
-from typing import List
+from typing import List, Union, Optional
 import cv2
 import numpy as np
 import pandas as pd
@@ -17,14 +18,17 @@ from improcess import ops
 from improcess import manipulation as manip
 from torch import Value
 
+logger = logging.getLogger(__name__)
 
 class Cell:
-    def __init__(self, outline_idx: int = None, cell_uuid: uuid.UUID = None):
+    def __init__(self, outline_idx: Optional[int] = None, cell_uuid: Optional[uuid.UUID] = None):
         if cell_uuid is None:
             self._uuid = uuid.uuid4()
         else:
             self._uuid = cell_uuid
 
+        if outline_idx is None:
+            warnings.warn(f"Outline index not set for cell {self._uuid}.")
         self._outline_idx = outline_idx
 
         self._data = {}
@@ -77,7 +81,7 @@ class Cell:
         del self._outline
         del self._mask
 
-    def update_seg(self, outline_idx: int) -> None:
+    def update_seg(self, outline_idx: Optional[int]) -> None:
         """Load outline, mask and bbox of cell for analysis.
 
         Args:
@@ -88,7 +92,10 @@ class Cell:
         """
         self.fov: FOV
 
-        self._outline_idx = outline_idx
+        if self._outline_idx is None:
+            self._outline_idx = outline_idx
+        else:
+            outline_idx = self._outline_idx # use existing outline_idx if it exists
         
         dtype = bool
         
@@ -225,7 +232,7 @@ class FOV:
         return self._data
 
     @property
-    def cells(self) -> list:
+    def cells(self) -> List[Cell]:
         """Get list of cell objects in the FOV.
 
         Returns:
@@ -332,7 +339,7 @@ class FOV:
         """
         self._cells.append(cell)
 
-    def get_cell(self, cell_uuid: uuid.UUID) -> Cell:
+    def get_cell(self, cell_uuid: Union[uuid.UUID, str]) -> Cell:
         """Get cell by UUID.
 
         Args:
@@ -341,6 +348,10 @@ class FOV:
         Returns:
             Cell: Cell object with the specified UUID.
         """
+        if type(cell_uuid) is str:
+            warnings.warn("cell_uuid is a string. Converting to UUID.")
+            cell_uuid = uuid.UUID(cell_uuid)
+
         for cell in self._cells:
             if cell._uuid == cell_uuid:
                 return cell
@@ -376,9 +387,18 @@ class FOV:
 
     @property
     def parent_path(self):
+        # infer from imdata_path if not set
+        if self._parent_path == None:
+            if self._imdata_path:
+                logger.info(f"Parent path not set for FOV {self.prefix} ({self._uuid}). Inferring from imdata path.")
+                return os.path.dirname(self._imdata_path)
+            else:
+                warnings.warn(f"Parent path not set for FOV {self.prefix} ({self._uuid}).")
+                return None
+
         return self._parent_path
 
-    def set_parent_path(self, path: str) -> None:
+    def set_parent_path(self, path: Optional[str]) -> None:
         """Sets the parent path of the FOV.
 
         Args:
@@ -387,6 +407,9 @@ class FOV:
         Raises:
             FileNotFoundError: Error occurs if no files are found matching the parent path + prefix.
         """
+        if path is None:
+            return
+
         self._parent_path = path  # Set parent path from plate or other source
 
         # Check that there are files matching parent path + prefix
@@ -460,8 +483,20 @@ class FOV:
             raise ValueError(f"{channel} loaded but {pchannel_name} not found in FOV!")
         else:
             return self.processed_channels[pchannel_name]
-        
 
+    def is_processed_channel(self, plabel: str, channel: str) -> bool:
+        """Check if processed channel exists in processed_channels dict.
+
+        Args:
+            plabel (str): _description_
+            channel (str): _description_
+
+        Returns:
+            bool: _description_
+        """
+        pchannel_name = f"{plabel}__{channel}"
+
+        return pchannel_name in self.processed_channels.keys()
 
     def load_channels(
         self,
@@ -483,8 +518,8 @@ class FOV:
         """
         dtypes = []
 
-        if parent_path == "" and self._parent_path:
-            parent_path = self._parent_path
+        if parent_path == "" and self.parent_path: # can infer from parent path
+            parent_path = self.parent_path
         elif parent_path == "":
             raise ValueError("Parent path not set.")
 
@@ -667,7 +702,7 @@ class Well:
         self._parent = parent  # Plate
 
     @property
-    def fovs(self) -> list:
+    def fovs(self) -> List[FOV]:
         """Get FOVs in the well.
 
         Returns:
@@ -700,6 +735,14 @@ class Well:
             self._fovs.append(fov)
         else:
             warnings.warn("FOV already exists in well. Skipping addition.")
+
+    def add_fov_metadata_dict(self, fov_dict: dict) -> None:
+        """Add FOV metadata to well.
+
+        Args:
+            fov_dict (dict): Dictionary containing FOV metadata.
+        """
+        self._fov_dicts.append
 
     def add_fov_metadata(self, fov: FOV) -> None:
         """Add FOV metadata to well.
@@ -780,7 +823,7 @@ class Plate:
         self._output_dir = output_dir
 
     @property
-    def wells(self) -> list:
+    def wells(self) -> List[Well]:
         """Get list of wells in the plate.
 
         Returns:

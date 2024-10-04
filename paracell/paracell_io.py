@@ -56,9 +56,9 @@ class CellDeserializer(Deserializer):
         """
         cell_uuid = uuid.UUID(cell_dict["METADATA__UUID"])
 
-        cell = Cell(cell_uuid=cell_uuid)
+        cell_outline_idx = cell_dict["METADATA__OutlineIdx"]
+        cell = Cell(outline_idx=cell_outline_idx, cell_uuid=cell_uuid)
         cell.set_parent_fov(parent)
-        cell.set_outline_idx(cell_dict["METADATA__OutlineIdx"])
 
         # Add statistics to cell
         for k, v in cell_dict.items():
@@ -90,6 +90,7 @@ class FOVDeserializer(Deserializer):
         )
 
         # Set metadata
+        fov.set_parent_path(fov_dict["METADATA__ParentPath"])
         fov.set_seg_path(fov_dict["METADATA__SegOutputPath"])
         fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
 
