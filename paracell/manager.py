@@ -3,9 +3,10 @@ Manage plate configurations prior to data extraction.
 
 Author: @floppase
 """
-
 import os
 import glob
+import datetime
+from typing import List
 import uuid
 import sqlite3
 import warnings
@@ -13,6 +14,7 @@ from abc import ABC, abstractmethod
 
 from paradata import Cell, FOV, Well, Plate
 import paracell.improcess.manipulation as manip
+import analysis
 import segmentation
 
 class FOVManager:
@@ -33,8 +35,6 @@ class FOVManager:
         prefix = fov_path.split(divider)[0]
 
         return prefix
-
-    pass
 
     @classmethod
     def from_path(cls, fpath: str, divider: str) -> FOV:
@@ -67,6 +67,8 @@ class FOVManager:
             None
         """
         # Get masks file (different intensity pixel for each mask)
+
+        print(f"Getting seg outputs for {fov.prefix} - seg_path: {fov.seg_path}")
         masks, outlines = segmentor.get_seg_outputs(fov)
 
         fov.set_masks(masks)
@@ -113,6 +115,7 @@ class WellManager:
 
                 fov = FOV(prefix)
                 fov.set_parent(well)
+                fov.set_parent_path(parent_path)
                 well.add_fov(fov)
 
         if len(well.fovs) > 0:
@@ -120,6 +123,56 @@ class WellManager:
         else:
             raise (ValueError("No FOVs found in well"))
             return False
+
+    def analyze_fov(well: Well, fov: FOV, segmentor: segmentation.Segmentor, analyses: List[analysis.Analysis], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
+        """Analyze a single FOV.
+
+        Args:
+            well (paradata.Well): Well that the FOV belongs to.
+            fov (paradata.FOV): FOV to analyze.
+            segmentor (segmentation.Segmentor): Segmentor object to use.
+            analyses (List[analysis.Analysis]): Analyses to perform on the FOV.
+            test_dir (str): Parent path of the FOV (path where raw images are located and will be loaded from).
+            channels (List[str]): Channels to load and analyze.
+            output_dir (str): Directory where analysis outputs will be saved.
+            output_files (bool): If True, output files will be saved to disk. Defaults to True.
+
+        Returns:
+            dict: Metadata dictionary for the FOV - can be appended to the well's metadata.
+        """
+        tstart = datetime.datetime.now()
+        
+        fov.load_channels(
+            parent_path=test_dir,
+            divider="--3D Decon_",
+            suffixes=channels
+        )
+
+        FOVManager.construct_cells(
+            fov=fov,
+            segmentor=segmentor
+        )
+
+        for cell in fov.cells:
+            cell: Cell
+            # Load cell image
+            cell.update_seg(cell._outline_idx)
+            
+            for curr_analysis in analyses:
+                curr_analysis.analyze_cell(cell, fov)
+            # cell.deallocate()
+        
+        tdelta = datetime.datetime.now() - tstart
+        print(f"Completed analysis on {len(fov.cells)} cells in FOV {fov.prefix} (time elapsed: {tdelta}).")
+
+        if output_files:
+            fov.to_csv(os.path.join(output_dir, f"{fov.prefix}_cells.csv"))
+            fov.to_json(os.path.join(output_dir, f"{fov.prefix}_imdata.json"))
+        
+        fov_metadata_dict = fov.get_metadata_dict()
+        fov.deallocate()
+
+        return fov_metadata_dict
 
 
 class PlateFactory:

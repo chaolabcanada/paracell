@@ -57,7 +57,7 @@ def colour_image(image: np.ndarray, colour: tuple):
 
     # Create colour with shape
 
-    colour = np.asarray(colour).reshape((1, 1, -1))
+    colour = np.asarray(colour, dtype=image.dtype).reshape((1, 1, -1))
     
     return image * colour
 
@@ -286,11 +286,22 @@ def centre_paste(to_paste: np.ndarray, canvas: np.ndarray, mode="static", inplac
     elif mode == "dynamic":
         # Get larger dimension of width/height from the original image and add one
         dim_size = max(to_paste.shape[:2]) + 1
-        canvas = np.zeros((dim_size, dim_size, 3), dtype=canvas.dtype)
+        if to_paste.ndim == 3:
+            canvas = np.zeros((dim_size, dim_size, 3), dtype=canvas.dtype)
+        elif to_paste.ndim == 2:
+            canvas = np.zeros((dim_size, dim_size), dtype=canvas.dtype)
+        else:
+            raise ValueError("Image may not be in the correct format. Should be H x W x C.")
 
 
     cX, cY = canvas.shape[1] // 2, canvas.shape[0] // 2
-    h, w, _ = to_paste.shape
+    if to_paste.ndim == 2:
+        h, w = to_paste.shape[0], to_paste.shape[1]
+    elif to_paste.ndim == 3:
+        if np.argmin(to_paste.shape) != 2:
+            warnings.warn("Image may not in the correct format. Should be H x W x C.")
+
+        h, w, _ = to_paste.shape
 
     # Paste to_paste in the middle of canvas
     x1 = cX - w // 2

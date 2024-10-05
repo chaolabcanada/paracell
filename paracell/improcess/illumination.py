@@ -112,10 +112,11 @@ def norm_dtype_convert(arr: np.ndarray, target_dtype: np.dtype) -> np.ndarray:
     return target_im
 
 class BaSiCPyWrapper():
-    def __init__(self, input_path: str, output_path: str, channels: List[str], model_path: str = "", ext: str = ".tif", n_workers=-1):
+    def __init__(self, input_path: str, output_path: str, channels: List[str], model_path: str = "", ext: str = ".tif", overwrite: bool = False, n_workers=-1):
         self.input_path = input_path
         self.output_path = output_path
         self.channels = channels
+        self.overwrite = overwrite
 
         if os.path.exists(model_path):
             self.illumcor_funcs = np.load(model_path, allow_pickle=True).item()
@@ -197,6 +198,9 @@ class BaSiCPyWrapper():
         
         return self
 
+    def is_loaded(self) -> bool:
+        return len(self.illumcor_funcs.keys()) > 0
+
     def transform(self, target_chan: str, target_im: np.ndarray) -> np.ndarray:
         """Transform and save target image to 
 
@@ -223,8 +227,16 @@ class BaSiCPyWrapper():
             target_im_path (str): Path to target image to transform.
         """
         # load target im
-        im = cv2.imread(target_im_path, cv2.IMREAD_UNCHANGED)
         save_path = os.path.join(self.output_path, f"{os.path.basename(target_im_path)}")
+
+        print(f"Processing {target_im_path}... attempting to process and save to {save_path}")
+
+        # check if save path exists, if it does, skip
+        if os.path.exists(save_path) and self.overwrite == False:
+            print(f"Skipping {save_path} as it already exists.")
+            return
+
+        im = cv2.imread(target_im_path, cv2.IMREAD_UNCHANGED)
 
         # perform image correction
         im_final = self.transform(target_chan, im)
@@ -278,3 +290,13 @@ class BaSiCPyWrapper():
         """
         for channel in self.channels:
             self.fit_transform_channel(channel)
+
+    def transform_all(self) -> None:
+        """Transform all images in the input folder using the fitted BaSiCPy functions.
+        """
+        for channel in self.channels:
+            # check if channel is fitted
+            if channel not in self.illumcor_funcs.keys():
+                raise ValueError(f"Channel {channel} not yet fitted. Fit model before illumination correction!")
+
+            self.fit_transform_channel(channel, fit=False)

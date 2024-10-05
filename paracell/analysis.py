@@ -45,6 +45,7 @@ class MorphologyAnalysis(CellAnalysisMixin):
         # calculate area
         cell.add_statistic("MORPHOLOGY__Area", np.sum(cell._mask))
         cell.add_statistic("MORPHOLOGY__Perimeter", np.sum(cell._outline))
+        cell.add_statistic
 
 class BasicImageFeatureAnalysis(ImageAnalysisMixin, CellAnalysisMixin):
     @classmethod

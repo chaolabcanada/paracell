@@ -1,0 +1,23 @@
+plate_name: CDH1_KO5_latest
+image_dir: /mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO5/Screen_001/processed/
+output_dir: /mnt/FNX/paracell2_outputs/CDH1_KO5_latest/
+channels:
+  - DAPI
+  - Cyan
+  - Cy3
+  - Cy5
+  - FITC
+is_new_plate: true
+start_with: 1
+analyze_fovs: true
+parallel: false
+n_workers: 8
+segmentation_config:
+  seg_chans: 2
+  seg_model_path: /mnt/FNX/paracell2_outputs/Sandbox/models/14_07_2024-20-48-36_CDH1_KO5_3CHAN_95.pt
+  seg_mode: bulk
+  seg_override: false
+illumination_correction_config:
+  use_illumcor: true
+  illumcor_model_path: default
+  illumcor_path: default
