@@ -2,6 +2,7 @@ from typing import List, Optional
 import os
 import glob
 import sys
+import inspect
 import cProfile
 import joblib
 from joblib import Parallel, delayed
@@ -21,7 +22,7 @@ import paracell.manager as manager
 import paracell.paracell_io as pclio
 import paracell.segmentation as segmentation
 import paracell.improcess as improcess
-import paracell.analysis as analysis
+from paracell.analysis import get_cell_analysis_classes
 from paracell.analyze import dfe, crop, vision
 from paracell.improcess import illumination
 
@@ -59,7 +60,7 @@ class ParacellConfig():
     illumination_correction_config: IlluminationCorrectionConfig
 
 
-def run_analysis(plate_name: str, image_dir: str, output_dir: str, channels: Optional[List[str]] = None, is_new_plate: bool = True, start_with: int = 0, analyze_fovs: bool = True, parallel: bool = False, n_workers: int = 12, seg_chans: int = 2, seg_model_path: Optional[str] = "", seg_mode: str = True, seg_override: bool = False, use_illumcor: bool = True, illumcor_model_path: Optional[str] = None, illumcor_path: Optional[str] = None, qc: bool = False):
+def run_analysis(plate_name: str, image_dir: str, output_dir: str, channels: Optional[List[str]] = None, is_new_plate: bool = True, start_with: int = 0, analyze_fovs: bool = True, parallel: bool = False, n_workers: int = 12, seg_chans: int = 2, seg_model_path: Optional[str] = "", seg_mode: str = True, seg_override: bool = False, use_illumcor: bool = True, illumcor_model_path: Optional[str] = None, illumcor_path: Optional[str] = None, qc: bool = False, analysis_prefixes: Optional[List[str]] = None):
     """Main function for running Paracell2 pipeline.
 
     Args:
@@ -79,6 +80,7 @@ def run_analysis(plate_name: str, image_dir: str, output_dir: str, channels: Opt
         use_illumcor (bool): Whether to use illumination correction.
         illumcor_model_path (Optional[str]): Path for illumination correction model
         illumcor_path (Optional[str]): Path where intermediate outputs for illumination correction and segmentation will be saved.
+        analysis_prefixes (Optional[List[str]]): List of the prefixes of the analyses to be performed.
     """
     t_start = datetime.datetime.now()
 
@@ -101,19 +103,17 @@ def run_analysis(plate_name: str, image_dir: str, output_dir: str, channels: Opt
         n_workers=n_workers
     )
     
-    # Fit to all channels; save corrected images to INTERMEDIATE_DIR; save illumcor functions to INTERMEDIATE_DIR
-    if illumcor.is_loaded():
-        print(f"illumcor model loaded. Transforming all channels...")
-        illumcor.transform_all()
-    else:
-        print(f"illumcor model not loaded. Fitting to all channels...")
-        illumcor.fit_transform_all()
-    
-    illumcor.save(os.path.join(illumcor_path, "illumcor_funcs.npy"))
+    if use_illumcor:
+        # Fit to all channels; save corrected images to INTERMEDIATE_DIR; save illumcor functions to INTERMEDIATE_DIR
+        if illumcor.is_loaded():
+            print(f"illumcor model loaded. Transforming all channels...")
+            illumcor.transform_all()
+        else:
+            print(f"illumcor model not loaded. Fitting to all channels...")
+            illumcor.fit_transform_all()
 
-    # Set input directory to illumcor_path if processed images are to be loaded
-    if use_illumcor and illumcor_path:
-        # analysis will now load images from illumcor_path instead of raw images
+        illumcor.save(os.path.join(illumcor_path, "illumcor_funcs.npy"))
+
         image_dir = illumcor_path
 
     # Create output_dir if it doesn't exist
@@ -146,11 +146,9 @@ def run_analysis(plate_name: str, image_dir: str, output_dir: str, channels: Opt
     else:
         segmentor = segmentation.DefaultCellposeSegmentor(output_path=output_dir, override=seg_override)
 
-    if qc:
-        analyses = [analysis.BasicImageFeatureAnalysis()]
-    else:
-        analyses = [analysis.BasicImageFeatureAnalysis(), analysis.MorphologyAnalysis(), vision.TextureAnalysis(), dfe.DINOV2FeatureExtractor(), dfe.RGBDINOv2FeatureExtractor()]
-    
+    # Get the classes in vision and dfe for the prefixes, and instantiate them. 
+    analyses = [feature_extractor() for feature_extractor in get_cell_analysis_classes([vision, dfe], analysis_prefixes)]
+
     print(f"[INFO] Current analyses to be used... {','.join([analysis.__repr__() for analysis in analyses])}")
     time.sleep(5)
     
@@ -285,7 +283,7 @@ def clear(config_path: str, illumcor: bool = False, seg: bool = False, outputs: 
 
 
 @app.command("run-no-config")
-def analyze(plate_name: str, image_dir: str, output_dir: str, channels: List[str], is_new_plate: bool = True, start_with: int = 0, analyze_fovs: bool = True, parallel: bool = False, n_workers: int = 12, seg_chans: int = 2, seg_model_path: str = "", seg_mode: str = "bulk", seg_override: bool = False, use_illumcor: bool = True, illumcor_model_path: Optional[str] = None, illumcor_path: Optional[str] = None, qc: bool = False):
+def analyze(plate_name: str, image_dir: str, output_dir: str, channels: List[str], is_new_plate: bool = True, start_with: int = 0, analyze_fovs: bool = True, parallel: bool = False, n_workers: int = 12, seg_chans: int = 2, seg_model_path: str = "", seg_mode: str = "bulk", seg_override: bool = False, use_illumcor: bool = True, illumcor_model_path: Optional[str] = None, illumcor_path: Optional[str] = None, qc: bool = False, analysis_prefixes: List[str] = None):
     run_analysis(
         plate_name=plate_name,
         image_dir=image_dir,
@@ -303,7 +301,8 @@ def analyze(plate_name: str, image_dir: str, output_dir: str, channels: List[str
         use_illumcor=use_illumcor,
         illumcor_model_path=illumcor_model_path,
         illumcor_path=illumcor_path,
-        qc=qc
+        qc=qc,
+        analysis_prefixes=analysis_prefixes
     )
 
 @app.command("run")
@@ -345,7 +344,8 @@ def analyze_from_config(config_path: str, qc: bool = False):
         use_illumcor=config.illumination_correction_config.use_illumcor,
         illumcor_model_path=config.illumination_correction_config.illumcor_model_path,
         illumcor_path=config.illumination_correction_config.illumcor_path,
-        qc=qc
+        qc=qc,
+        analysis_prefixes=config.analysis_prefixes
     )
 
 if __name__ == "__main__":

@@ -1,16 +1,20 @@
-from typing import List, Optional
+from typing import List, Optional, Dict
 import cv2
 import numpy as np
 import random
+import string
+import itertools
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1 import ImageGrid
 import matplotlib.patches as mpatches
+import matplotlib.patheffects as pe
+from matplotlib.colors import Normalize
 from paracell.paradata import FOV, Cell
 from paracell.improcess import manipulation as manip
 from paracell.improcess import ops
 from paracell.improcess.ops import RGBColor
 
-def get_cell_gallery(cells: List[Cell], n: Optional[int] = None):
+def get_cell_gallery(cells: List[Cell], n: Optional[int] = None, chan_colors: Optional[Dict[str, RGBColor]] = None):
     # Shuffle to get diverse selection
     random.Random(0).shuffle(cells)
 
@@ -20,16 +24,22 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None):
         else:
             cells = cells[:n]
     
+    # default channel colours
+    if chan_colors is None:
+        chan_colors = {
+            "FITC": RGBColor.RED,
+            "DAPI": RGBColor.BLUE,
+            "Cyan": RGBColor.GREEN
+        }
+
     # Get merged cell images for each cell
-    channels = list(cells[0].get_parent().channels.keys())
-    colours = [RGBColor.RED, RGBColor.GREEN, RGBColor.BLUE, RGBColor.MAGENTA, RGBColor.CYAN][:len(channels)]
     cell_images = []
 
     for cell in cells:
         curr_fov = cell.get_parent()
-        curr_fov.load_channels(suffixes=channels)
+        curr_fov.load_channels(suffixes=list(chan_colors.keys()))
         cell_im_chans = []
-        for channel, colour in zip(channels, colours):
+        for channel, colour in chan_colors.items():
             cell_chan_im = ops.cropped_img(curr_fov.get_channel(channel), cell.bbox)
 
             # Get square crop of image
@@ -52,7 +62,7 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None):
     grid = ImageGrid(
         fig,
         111,
-        nrows_ncols=(10, 10),
+        nrows_ncols=(grid_size, grid_size),
         axes_pad=0.1,
     )
 
@@ -62,55 +72,110 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None):
         ax.axis('off')
     
     # Add legend to final plot (RGBColor.ENUM.name: channel)
-    patches = [mpatches.Patch(color=colours[i].value, label=f"{colours[i].name}") for i in range(len(colours))]
+    patches = [mpatches.Patch(color=colour.value, label=f"{colour.name}") for colour in chan_colors.values()]
     plt.legend(handles=patches, bbox_to_anchor=(1.05, 1), loc=2, borderaxespad=0.)
 
     plt.show()
 
 
-def get_merged_fov_image(fov: FOV) -> np.ndarray:
+def get_merged_fov_image(fov: FOV, chan_colors: Optional[Dict[str, RGBColor]] = None) -> np.ndarray:
+    """Combines all monotone channels inside `chan_colors`,
+    using their respective colours, in an FOV into a coloured
+    image.
+
+    Args:
+        fov (FOV): FOV with loaded channels.
+        chan_colors (Optional[Dict[str, RGBColor]]): Mapping of chanel names to their colouring. Defaults to red for FITC, blue for DAPI and green for Cyan.
+
+    Raises:
+        ValueError: If the FOV is not loaded.
+
+    Returns:
+        np.ndarray: coloured image.
+    """
     # ensure that fov channels are loaded
     if not fov.is_channels_loaded():
         raise ValueError(f"FOV {fov._uuid} channels are empty!")
 
-    chan_names = sorted(list(fov.channels.keys()), reverse=True)
-    
-    colors = [RGBColor.RED.value, RGBColor.BLUE.value, RGBColor.GREEN.value, RGBColor.MAGENTA.value, RGBColor.CYAN.value]
+    # default channel colours
+    if chan_colors is None:
+        chan_colors = {
+            "FITC": RGBColor.RED,
+            "DAPI": RGBColor.BLUE,
+            "Cyan": RGBColor.GREEN
+        }
+
     coloured_chans = []
 
-    for i, chan_name in enumerate(chan_names):
-        if chan_name == "Cy5" or chan_name == "Cy3":
-            continue
-
-        curr_color = colors[i]
+    for chan_name, color in chan_colors.items():
         chan = cv2.normalize(fov.get_channel(chan_name), None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX)
-        coloured_im = ops.colour_image(chan, curr_color)
+        coloured_im = ops.colour_image(chan, color.value)
         coloured_chans.append(coloured_im)
     
     return ops.get_composite(coloured_chans).astype(np.uint8)
 
-def visualize_fov(fov: FOV, outlines_arr: np.ndarray, masks_arr: np.ndarray, title: str = "visualized fov"):
-    fig, axs = plt.subplots(nrows=1, ncols=4, figsize=(20,5))
+def get_outlined_merged_fov(fov: FOV, thickness: int = 10, merged_fov: Optional[np.ndarray] = None, outlines: Optional[np.ndarray] = None) -> np.ndarray:
+    """Merges all channels into one using paracell's `get_merged_fov_image`.
+    Then, outlines around cells are added with specified thickness.
+
+    Args:
+        fov (FOV): FOV of the cells and channels.
+        thickness (int, optional): Thickness of outlines. Defaults to 10.
+        merged_fov (Optional[np.ndarray]): The merged image. If None, it will generate a new one.
+        outlines (Optional[np.ndarray]): Outlines to apply on the FOV. Defaults to the FOV outlines.
+        
+    Returns:
+        np.ndarray: Combined and outlined image.
+    """
+
+    if merged_fov is None:
+        outlined_fov = get_merged_fov_image(fov)
+    else: 
+        outlined_fov = np.copy(merged_fov)
+
+    outlines = fov.outlines if outlines is None else outlines
+    thickened_outlines = manip.thicken_outline((outlines > 0).astype(np.uint8), thickness=thickness)
+    outlined_fov[np.where(thickened_outlines > 0)] = 255
+    
+    return outlined_fov
+
+def visualize_fov(fov: FOV, outlines_arr: Optional[np.ndarray] = None, masks_arr: Optional[np.ndarray] = None, title: str = "visualized fov"):
+    """Creates a matplotlib plot of the images: 
+        - combined and coloured FOVs
+        - FOVs with outlines
+        - masks
+        - FOVs with masks applied
+
+    Args:
+        fov (FOV): FOV to visualize.
+        outlines_arr (Optional[np.ndarray]): Outlines to apply on the FOV. Defaults to the FOV outlines.
+        masks_arr (Optional[np.ndarray]): Masks to apply on the FOV. Defaults to the FOV masks.
+        title (str, optional): Plot title. Defaults to "visualized fov".
+    """
+
+    # default parameters
+    if outlines_arr is None:
+        outlines_arr = fov.outlines
+    
+    if masks_arr is None:
+        masks_arr = fov.masks
+
+    _, axs = plt.subplots(nrows=1, ncols=4, figsize=(20,5))
 
     # left-most pane
     merged_fov = get_merged_fov_image(fov)
     default_outline_coords = np.where(fov.outlines > 0)
     merged_fov[default_outline_coords] = 255
-    print(f"shape: {merged_fov.shape}")
     axs[0].imshow(merged_fov)
     axs[0].set_title("merged fov")
 
     # show thickened outlines_arr; set on top of merged_fov
-    thickened_outlines = manip.thicken_outline((outlines_arr > 0).astype(np.uint8), thickness=10)
-    outline_coords = np.where(thickened_outlines > 0)
-    outlined_fov = np.copy(merged_fov)
-    outlined_fov[outline_coords] = 255 # 
-
+    outlined_fov = get_outlined_merged_fov(fov, merged_fov=merged_fov, outlines=outlines_arr)
     axs[1].imshow(outlined_fov)
     axs[1].set_title("outline overlay")
     
     # show fov masks
-    axs[2].imshow(masks_arr)
+    axs[2].imshow(fov.masks)
     axs[2].set_title("masks")
     
     # right-most pane
@@ -120,3 +185,30 @@ def visualize_fov(fov: FOV, outlines_arr: np.ndarray, masks_arr: np.ndarray, tit
 
     plt.suptitle(title)
     plt.show()
+
+def well_cell_heat_map(cells, ax: plt.Axes, title: str, norm: Optional[Normalize] = None):
+    """Creates a heatmap on the axes `ax` for the given cells.
+
+    Args:
+        cells: an array-like of Cell objects.
+            Assumed to be 24 cells in a 4x6 grid.
+            Should be in order A1, A2, ..., D6.
+        ax (plt.Axes): axes to plot on.
+        title (str): title of the plot. We append "Cells Per Well" to it.
+        norm (Optional[Normalize]): Scaling of the heatmap. Defaults to None.
+    """
+    platemap_counts = np.reshape(cells, (-1, 6))
+    rows, cols = platemap_counts.shape
+
+    heatmap = ax.imshow(platemap_counts, cmap="coolwarm", norm=norm)
+
+    ax.set_yticks(np.arange(4), labels=string.ascii_uppercase[0:rows])
+    ax.set_xticks(np.arange(6), labels=list(range(1, cols+1)))
+    ax.set_title(f"{title} Cells Per Well")
+
+    for x, y in itertools.product(range(0, cols), range(0, rows)):
+        ax.text(x, y, platemap_counts[y, x],
+                ha="center", va="center", color="w",
+                path_effects=[pe.withStroke(linewidth=3, foreground="black")])
+
+    return heatmap

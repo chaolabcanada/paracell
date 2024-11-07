@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
     """Singleton class for extracting deep features from images using DINO architecture."""
 
+    prefix = 'DINO'
+
     def __init__(self, crop_generator: Optional[CropGenerator] = None):
         self.model = None
 
@@ -151,6 +153,8 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
 class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
     # Merge given channels using RGB false colormapping (LUT)
     # Then extract features using DINOv2 model
+
+    prefix = 'RGBDINO'
 
     def __init__(self):
         self.colour_dict = {

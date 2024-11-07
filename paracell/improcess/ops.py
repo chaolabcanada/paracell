@@ -40,7 +40,7 @@ def thresh_img(image: np.ndarray):
         image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
     # Threshold, obtain binary mask between 0 and 1
-    _, thresholded_image = cv2.threshold(image, 150, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    _, thresholded_image = cv2.threshold(image, 150, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
     return thresholded_image
 
@@ -161,35 +161,35 @@ def get_cell_fill(outline: np.ndarray, shape: np.ndarray) -> np.ndarray:
 
     return cell_fill
 
-def crop_and_multiply(crop: tuple, image1: np.ndarray, image2: np.ndarray) -> np.ndarray:
+def crop_and_multiply(bbox: tuple, image1: np.ndarray, image2: np.ndarray) -> np.ndarray:
     """
     Usually used to crop and multiply binary cell fill and another channel (e.g. DAPI/GFP/Phalloidin/Cy3/Cy5).
 
     Obtains items that are exclusively within the cell.
     Args:
-        crop: Coords of bounding box to crop to.
+        bbox: Coords of bounding box to crop to.
         image1: First image.
         image2: Second image.
     """
-    x1, y1, x2, y2 = crop
-    cropped = image1[y1:y2, x1:x2] * image2[y1:y2, x1:x2] # crop + multiply at once
+    x1, y1, x2, y2 = bbox
+    cropped = image1[y1:y2+1, x1:x2+1] * image2[y1:y2+1, x1:x2+1] # crop + multiply at once
 
     return cropped
 
-def cropped_img(img: np.ndarray, coords: tuple) -> np.ndarray:
+def cropped_img(img: np.ndarray, bbox: tuple) -> np.ndarray:
     """
-    Crop image to the specified coords.
+    Crop image to the specified bounding box.
 
     Args:
-        coords (tuple): x1, y1, x2, y2
+        bbox (tuple): x1, y1, x2, y2
         img (np.ndarray): Original image
 
     Returns:
         np.ndarray: Cropped image.
     """
-    x1, y1, x2, y2 = coords
+    x1, y1, x2, y2 = bbox
 
-    return img[y1:y2, x1:x2]
+    return img[y1:y2+1, x1:x2+1]
 
 def get_masked_img(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
     if img.shape != mask.shape:
