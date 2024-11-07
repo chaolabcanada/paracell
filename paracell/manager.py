@@ -124,14 +124,14 @@ class WellManager:
             raise (ValueError("No FOVs found in well"))
             return False
 
-    def analyze_fov(well: Well, fov: FOV, segmentor: segmentation.Segmentor, analyses: List[analysis.Analysis], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
+    def analyze_fov(well: Well, fov: FOV, segmentor: segmentation.Segmentor, analyses: List[analysis.CellAnalysisMixin], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
         """Analyze a single FOV.
 
         Args:
             well (paradata.Well): Well that the FOV belongs to.
             fov (paradata.FOV): FOV to analyze.
             segmentor (segmentation.Segmentor): Segmentor object to use.
-            analyses (List[analysis.Analysis]): Analyses to perform on the FOV.
+            analyses (List[analysis.CellAnalysisMixin]): Analyses to perform on the FOV.
             test_dir (str): Parent path of the FOV (path where raw images are located and will be loaded from).
             channels (List[str]): Channels to load and analyze.
             output_dir (str): Directory where analysis outputs will be saved.

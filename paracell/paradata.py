@@ -101,7 +101,7 @@ class Cell:
         
         # get mask & outline from fov - outline_idx
         # pixel values - 1 = cell 1, 2 = cell 2, ... 0 = background
-        self._mask = manip.get_mask(self.fov.masks, outline_idx, dtype=dtype)
+        self._mask = np.array(manip.get_mask(self.fov.masks, outline_idx, dtype=dtype), dtype=np.uint8)
         self._outline = manip.get_outline(self.fov.outlines, outline_idx, dtype=dtype)
         self._bbox = manip.get_bbox(self._mask)
 
