@@ -1,18 +1,26 @@
+"""Test suites for testing the vision feature extraction classes."""
+
 import pytest
 import numpy as np
 from skimage import draw
 
-from helper import assert_cell_has_stats, assert_no_prefixed_stats_on_cell, create_cell, create_fov_with_round_cell, empty_img
+from helper import (
+    assert_cell_has_stats, assert_no_prefixed_stats_on_cell, create_cell,
+    create_fov_with_round_cell, empty_img
+)
 
 from paracell.paradata import FOV
 from paracell.improcess.ops import cropped_img
-from paracell.analyze.vision import ColocalizationAnalysis, BasicShapeAnalysis, ObjectAnalysis, CompartmentAnalysis, IntensityAnalysis
+from paracell.feature_extraction.vision import (
+    ColocalizationAnalysis, BasicShapeAnalysis, ObjectAnalysis,
+    CompartmentAnalysis, IntensityAnalysis
+)
 
 CHANNELS = ["DAPI", "FITC", "Cy3", "Cy5", "Cyan"]
 
 
-@pytest.fixture
-def base_fov_with_cell_mask():
+@pytest.fixture(name="fov_with_rect_cell_mask")
+def create_fov_with_rect_cell_mask():
     """FOV with 1 cell mask for a 0 to 20 square and no channels."""
     masks = np.zeros((2048, 2048))
     # Assign the bounding box to the entire cell.
@@ -20,11 +28,12 @@ def base_fov_with_cell_mask():
 
     fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
     fov.set_masks(masks)
+    fov.set_outlines(empty_img())
 
     return fov
 
-@pytest.fixture
-def fov_with_round_cell_mask():
+@pytest.fixture(name="fov_with_round_cell_mask")
+def create_fov_with_round_cell_mask():
     """FOV with the mask of a round cell at the position of `create_fov_with_round_cell`."""
     return create_fov_with_round_cell()[0]
 
@@ -32,9 +41,9 @@ def fov_with_round_cell_mask():
 class TestColocalizationAnalysis:
     """Tests for the Colocalization class."""
 
-    def test_empty_channels(self, base_fov_with_cell_mask):
+    def test_empty_channels(self, fov_with_rect_cell_mask):
         """Test colocalization when both FOV channels contain nothing."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         fov.channels["DAPI"] = empty_img()
         fov.channels["Cyan"] = empty_img()
 
@@ -47,14 +56,16 @@ class TestColocalizationAnalysis:
             'COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient': 0.0,
             'COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient': 0.0,
             'COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient': 0.0,
-            # Identical image means pearson can't be calculated, zero images means manders can't be calculated. So both default to 0.
+            # Images of solid colours means pearson can't be calculated.
+            # Blank images means manders can't be calculated.
+            # So both default to 0.
             'COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient': 0,
             'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': 0
         })
 
-    def test_same_fully_filled_channels(self, base_fov_with_cell_mask):
+    def test_same_fully_filled_channels(self, fov_with_rect_cell_mask):
         """Test colocalization when both FOV channels are fully coloured."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         fov.channels["DAPI"] = np.full(shape=(2048, 2048), fill_value=65535, dtype=np.uint16)
         fov.channels["Cyan"] = np.full(shape=(2048, 2048), fill_value=65535, dtype=np.uint16)
 
@@ -72,9 +83,9 @@ class TestColocalizationAnalysis:
             'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': 0
         })
 
-    def test_same_randomly_filled_channels(self, base_fov_with_cell_mask):
+    def test_same_randomly_filled_channels(self, fov_with_rect_cell_mask):
         """Test colocalization when both FOV channels are the same noise."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         np.random.seed(43)
         fov.channels["DAPI"] = np.random.randint(0, 256**2, (2048, 2048)).astype(np.uint16)
         fov.channels["Cyan"] = fov.channels["DAPI"]
@@ -94,9 +105,9 @@ class TestColocalizationAnalysis:
             'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': 1.0
         })
 
-    def test_completely_different_channels(self, base_fov_with_cell_mask):
+    def test_completely_different_channels(self, fov_with_rect_cell_mask):
         """Test colocalization for two FOV channels of completely different values."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
 
         # Create an alternating checkerboard for one channel.
         chan1 = np.indices((2048, 2048)).sum(axis=0) % 2
@@ -124,9 +135,9 @@ class TestColocalizationAnalysis:
             'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': -1.0
         })
 
-    def test_partially_overlapping_channels(self, base_fov_with_cell_mask):
+    def test_partially_overlapping_channels(self, fov_with_rect_cell_mask):
         """Test colocalization for generic FOVs consisting of noise."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         np.random.seed(382)
         fov.channels["DAPI"] = np.random.randint(0, 256**2, (2048, 2048)).astype(np.uint16)
         fov.channels["Cyan"] = np.random.randint(0, 256**2, (2048, 2048)).astype(np.uint16)
@@ -144,11 +155,11 @@ class TestColocalizationAnalysis:
             'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': -0.037298675244331496
         })
 
-    def test_all_channels_added(self, base_fov_with_cell_mask):
+    def test_all_channels_added(self, fov_with_rect_cell_mask):
         """Test that all the required channel combinations are added for colocalization."""
         blank_channel = empty_img()
 
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         fov.channels["Cyan"] = np.copy(blank_channel)
         fov.channels["DAPI"] = np.copy(blank_channel)
         fov.channels["Cy3"] = np.copy(blank_channel)
@@ -172,9 +183,11 @@ class TestColocalizationAnalysis:
 
 
 class TestBasicShapeAnalysis:
-    def test_fully_filled_cell_mask(self, base_fov_with_cell_mask):
+    """Test suite for the BasicShapeAnalysis class."""
+
+    def test_fully_filled_cell_mask(self, fov_with_rect_cell_mask):
         """Test on a cell who's mask is the entire bbox."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         fov.channels["DAPI"] = empty_img()
 
         cell = create_cell(fov)
@@ -200,9 +213,7 @@ class TestBasicShapeAnalysis:
             'BASIC_SHAPE__Convexity': 1.0,
             'BASIC_SHAPE__Solidity': 1.0,
             'BASIC_SHAPE__Aspect_Ratio': 1.0,
-            'BASIC_SHAPE__Compactness': 0.7853981633974482,
-            'BASIC_SHAPE__Median_Cell_Fill': 0.0,
-            'BASIC_SHAPE__STD_Cell_Fill': 0.009765159327609933,
+            'BASIC_SHAPE__Compactness': 0.7853981633974482
         })
 
     def test_round_cell(self):
@@ -233,9 +244,7 @@ class TestBasicShapeAnalysis:
             'BASIC_SHAPE__Convexity': 1.0,
             'BASIC_SHAPE__Solidity': 1.0,
             'BASIC_SHAPE__Aspect_Ratio': 1.0,
-            'BASIC_SHAPE__Compactness': 0.9432711611657616,
-            'BASIC_SHAPE__Median_Cell_Fill': 0.0,
-            'BASIC_SHAPE__STD_Cell_Fill': 0.007704719452872783
+            'BASIC_SHAPE__Compactness': 0.9432711611657616
         })
 
     def test_round_cell_with_empty_interior(self):
@@ -248,6 +257,7 @@ class TestBasicShapeAnalysis:
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
+        fov.set_outlines(empty_img())
 
         fov.channels["DAPI"] = empty_img()
 
@@ -274,15 +284,13 @@ class TestBasicShapeAnalysis:
             'BASIC_SHAPE__Convexity': 1.0,
             'BASIC_SHAPE__Solidity': 1.0,
             'BASIC_SHAPE__Aspect_Ratio': 1.0,
-            'BASIC_SHAPE__Compactness': 0.9432711611657616,
-            'BASIC_SHAPE__Median_Cell_Fill': 0.0,
-            'BASIC_SHAPE__STD_Cell_Fill': 0.006973881597862086
+            'BASIC_SHAPE__Compactness': 0.9432711611657616
         })
 
-    def test_all_channels_added(self, base_fov_with_cell_mask):
+    def test_all_channels_added(self, fov_with_rect_cell_mask):
         """Test to ensure all channels have been added."""
         channels  = ["DAPI", "FITC", "Cy3", "Cy5", "Cyan"]
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         for chan in channels:
             fov.channels[chan] = empty_img()
         cell = create_cell(fov)
@@ -334,9 +342,11 @@ class TestBasicShapeAnalysis:
 
 
 class TestIntensityAnalysis:
-    def test_empty_intensity(self, base_fov_with_cell_mask):
+    """Test suite for the IntensityAnalysis class."""
+
+    def test_empty_intensity(self, fov_with_rect_cell_mask):
         """Test intensity for an empty channel."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         fov.channels["DAPI"] = empty_img()
         cell = create_cell(fov)
 
@@ -352,9 +362,9 @@ class TestIntensityAnalysis:
             'INTENSITY__STD_DAPI_Intensity': 0.0
         })
 
-    def test_full_intensity(self, base_fov_with_cell_mask):
+    def test_full_intensity(self, fov_with_rect_cell_mask):
         """Test intensity for fully lit channel."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         fov.channels["DAPI"] = np.full(shape=(2048, 2048), fill_value=65535, dtype=np.uint16)
         cell = create_cell(fov)
 
@@ -369,11 +379,11 @@ class TestIntensityAnalysis:
             'INTENSITY__STD_DAPI_Intensity': 0.0
         })
 
-    def test_multichannel_intensity(self, base_fov_with_cell_mask):
+    def test_multichannel_intensity(self, fov_with_rect_cell_mask):
         """Test that intensity is calculated for all channels."""
         # Ensure all channels are added.
 
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
         for chan in CHANNELS:
             fov.channels[chan] = np.zeros((2048, 2048))
         cell = create_cell(fov)
@@ -405,6 +415,8 @@ class TestIntensityAnalysis:
 
 
 class TestObjectAnalysis:
+    """Test suite for the ObjectAnalysis class."""
+
     def test_round_cell(self):
         """Test object analysis with a round cell channel of that cell."""
 
@@ -460,13 +472,13 @@ class TestObjectAnalysis:
             'OBJECT__25th_Percentile_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
             'OBJECT__Median_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
             'OBJECT__75th_Percentile_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__Max_FITC_Object_Distance_From_Center_of_Mass': 16.970562748477143,
-            'OBJECT__Mean_FITC_Object_Distance_From_Center_of_Mass': 16.970562748477143,
+            'OBJECT__Max_FITC_Object_Distance_From_Center_of_Mass': 0.0,
+            'OBJECT__Mean_FITC_Object_Distance_From_Center_of_Mass': 0.,
             'OBJECT__STD_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Min_FITC_Object_Distance_From_Center_of_Mass': 16.970562748477143,
-            'OBJECT__25th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 16.970562748477143,
-            'OBJECT__Median_FITC_Object_Distance_From_Center_of_Mass': 16.970562748477143,
-            'OBJECT__75th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 16.970562748477143
+            'OBJECT__Min_FITC_Object_Distance_From_Center_of_Mass': 0.,
+            'OBJECT__25th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 0.0,
+            'OBJECT__Median_FITC_Object_Distance_From_Center_of_Mass': 0.0,
+            'OBJECT__75th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 0.0
         })
 
     def test_empty_channel(self, fov_with_round_cell_mask):
@@ -536,6 +548,7 @@ class TestObjectAnalysis:
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
+        fov.set_outlines(empty_img())
 
         chan = empty_img()
         chan[draw.disk((13, 24), radius=5)] = 52613
@@ -556,10 +569,10 @@ class TestObjectAnalysis:
             'OBJECT__Mean_FITC_Object_Area': 36.0
         })
 
-    def test_fully_filled_bbox_with_hole(self, base_fov_with_cell_mask):
+    def test_fully_filled_bbox_with_hole(self, fov_with_rect_cell_mask):
         """Test a rectangular cell which has a hole in it."""
 
-        fov: FOV = base_fov_with_cell_mask
+        fov: FOV = fov_with_rect_cell_mask
 
         # the channel is the mask with a hole(and scaled to max intensity)
         chan = np.copy(fov.masks.astype(np.uint16))
@@ -576,9 +589,9 @@ class TestObjectAnalysis:
             'OBJECT__FITC_Object_Count': 1
         })
 
-    def test_all_channels_added(self, base_fov_with_cell_mask):
+    def test_all_channels_added(self, fov_with_rect_cell_mask):
         """Test to make sure the data for all channels are added."""
-        fov = base_fov_with_cell_mask
+        fov = fov_with_rect_cell_mask
 
         for chan in CHANNELS:
             fov.channels[chan] = np.zeros((2048, 2048)).astype(np.uint16)
@@ -593,12 +606,14 @@ class TestObjectAnalysis:
 
 
 class TestCompartmentAnalysis:
-    def test_no_nucleus(self, base_fov_with_cell_mask):
+    """Test suite for the CompartmentAnalysis class."""
+
+    def test_no_nucleus(self, fov_with_rect_cell_mask):
         """Test when there is nothing in the nuclear channel for the cell."""
 
         analysis = CompartmentAnalysis()
 
-        fov: FOV = base_fov_with_cell_mask
+        fov: FOV = fov_with_rect_cell_mask
         fov.channels[analysis.nuclear_chan_name] = np.zeros((2048, 2048)).astype(np.uint16)
         cell = create_cell(fov)
 
@@ -658,7 +673,7 @@ class TestCompartmentAnalysis:
         analysis = CompartmentAnalysis()
         fov = fov_with_round_cell_mask
         cell = create_cell(fov)
-        
+
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[45, 101] = 65535
         fov.channels[analysis.nuclear_chan_name] = nuclear_fill_channel
@@ -682,6 +697,7 @@ class TestCompartmentAnalysis:
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
+        fov.set_outlines(empty_img())
 
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[nucleus_fill] = 65535
@@ -764,6 +780,7 @@ class TestCompartmentAnalysis:
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
+        fov.set_outlines(empty_img())
 
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[draw.disk((100, 50), radius=15)] = 65535
@@ -818,6 +835,7 @@ class TestCompartmentAnalysis:
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
+        fov.set_outlines(empty_img())
 
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[draw.disk((106, 60), radius=6)] = 65535
@@ -835,10 +853,10 @@ class TestCompartmentAnalysis:
             'COMPARTMENT__Total_Periphery-localized_DAPI_Intensity': 4128705
         })
 
-    def test_calculate_intensity_features_normal_cell(self, base_fov_with_cell_mask):
+    def test_calculate_intensity_features_normal_cell(self, fov_with_rect_cell_mask):
         """Test the intensity calculations on a normal round cell."""
 
-        fov: FOV = base_fov_with_cell_mask
+        fov: FOV = fov_with_rect_cell_mask
         fov.channels["DAPI"] = fov.masks.astype(np.uint16) * 65535
         cell = create_cell(fov)
 

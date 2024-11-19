@@ -1,8 +1,8 @@
 """Functions for helping with testing paracell methods. Assertions and object creation."""
 import math
+from typing import List, Optional
 import numpy as np
 from skimage import draw
-from typing import List, Optional
 from paracell.paradata import FOV, Cell
 
 
@@ -76,6 +76,7 @@ def create_fov_with_round_cell(x: int = 101, y: int = 45, radius: int = 8):
 
     fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
     fov.set_masks(masks)
+    fov.set_outlines(empty_img())
 
     return (fov, cell_fill)
 

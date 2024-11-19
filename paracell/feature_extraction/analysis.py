@@ -7,8 +7,9 @@ from paradata import FOV, Cell
 class CellAnalysisMixin(ABC):
     prefix: str
 
+    @classmethod
     @abstractmethod
-    def analyze_cell(self, cell: Cell, fov: FOV) -> bool:
+    def analyze_cell(cls, cell: Cell, fov: FOV) -> bool:
         """Add statistics to a cell.
 
         Preconditions:
@@ -19,7 +20,6 @@ class CellAnalysisMixin(ABC):
         Return:
             bool: If the analysis was successful.
         """
-        pass
 
 
 class ImageAnalysisMixin(ABC):

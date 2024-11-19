@@ -1,15 +1,15 @@
 from collections import defaultdict
+import math
+import itertools
 import warnings
 import logging
 import cv2
 import mahotas.features as mhf
 from paracell.improcess import ops, illumination
 from paracell.improcess.channels import add_thresh_channels
-from paracell.analysis import CellAnalysisMixin
+from feature_extraction.analysis import CellAnalysisMixin
 from paracell.paradata import Cell, FOV
 import numpy as np
-import itertools
-import math
 # import cupy as cp
 from skimage import measure
 # from cucim.skimage import measure
@@ -19,6 +19,7 @@ from skimage.filters import threshold_li
 logger = logging.getLogger(__name__)
 
 class TextureAnalysis(CellAnalysisMixin):
+    name = 'Texture Analysis'
     prefix = 'TEXTURE'
 
     @classmethod
@@ -64,6 +65,8 @@ class TextureAnalysis(CellAnalysisMixin):
 
 
 class ColocalizationAnalysis(CellAnalysisMixin):
+    """Analysis module for stats about the colocalization of channels."""
+    name = 'Colocalization Analysis'
     prefix = 'COLOCALIZATION'
 
     @classmethod
@@ -74,7 +77,7 @@ class ColocalizationAnalysis(CellAnalysisMixin):
             - There are at least two channels in the FOV.
             - The cell has been segmented.
         Params:
-            cell (Cell): Cell to add stats to. 
+            cell (Cell): Cell to add stats to.
             fov (FOV): FOV containing the cell.
         Additional Info:
             - Pearson and Mander's overlap coefficients default to 0 for empty and identical images.
@@ -87,15 +90,13 @@ class ColocalizationAnalysis(CellAnalysisMixin):
         # For iterating over all combinations (non-duplicate) of channels.
         combos = itertools.combinations(channels, r=2)
 
-        cropped_cell_mask = ops.cropped_img(cell.mask, cell.bbox)
-
         for base_chan1, base_chan2 in combos:
             # Some of the colocalization coefficients don't accept uint16 images.
             cropped1 = illumination.norm_dtype_convert(ops.cropped_img(fov.get_channel(base_chan1), cell.bbox), np.uint8)
             cropped2 = illumination.norm_dtype_convert(ops.cropped_img(fov.get_channel(base_chan2), cell.bbox), np.uint8)
 
-            thresh_cropped1 = ops.cropped_img(fov.get_processed_channel("thresh", base_chan1), cell.bbox) * cropped_cell_mask
-            thresh_cropped2 = ops.cropped_img(fov.get_processed_channel("thresh", base_chan2), cell.bbox) * cropped_cell_mask
+            thresh_cropped1 = ops.cropped_img(fov.get_processed_channel("thresh", base_chan1), cell.bbox) * cell.mask
+            thresh_cropped2 = ops.cropped_img(fov.get_processed_channel("thresh", base_chan2), cell.bbox) * cell.mask
 
             # Get all the colocalization coefficients.
             intersection_coeff = measure.intersection_coeff(thresh_cropped1, thresh_cropped2)
@@ -134,6 +135,8 @@ class ColocalizationAnalysis(CellAnalysisMixin):
 
 
 class BasicShapeAnalysis(CellAnalysisMixin):
+    """Analysis module for stats about the cell shape."""
+    name = 'Basic Shape Analysis'
     prefix = 'BASIC_SHAPE'
 
     @classmethod
@@ -146,17 +149,23 @@ class BasicShapeAnalysis(CellAnalysisMixin):
             cell (Cell): Cell to add stats to.
             fov (FOV): FOV the cell belongs to.
         """
-        
+
         x1, y1, x2, y2 = cell.bbox
-        # OpenCV doesn't work with bool arrays for the mask.
-        cell_mask = cell.mask.astype(np.uint8)
-        contours, _ = cv2.findContours(cell_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE) # contours for shape analysis using cv2
+        # Cell mask is assumed to be an uint8 array
+        # Contours for shape analysis using cv2
+        contours, _ = cv2.findContours(cell.mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         convex_hull = cv2.convexHull(contours[0])
         M = cv2.moments(contours[0])
 
         # Calculate general cell characteristics
-        cell.add_statistic(f"{cls.prefix}__Centroid_X", M["m00"] and int(M["m10"] / M["m00"]) or 0)
-        cell.add_statistic(f"{cls.prefix}__Centroid_Y", M["m00"] and int(M["m01"] / M["m00"]) or 0)
+        if M["m00"] == 0:
+            centroid_x = 0
+            centroid_y = 0
+        else: 
+            centroid_x = int(M["m10"] / M["m00"]) + x1
+            centroid_y = int(M["m01"] / M["m00"]) + y1
+        cell.add_statistic(f"{cls.prefix}__Centroid_X", centroid_x)
+        cell.add_statistic(f"{cls.prefix}__Centroid_Y", centroid_y)
 
         cX = int((x1 + x2) / 2.0)
         cY = int((y1 + y2) / 2.0)
@@ -168,42 +177,51 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         cell.add_statistic(f"{cls.prefix}__Y2", y2)
 
 
-        total_cell_fill = np.sum(cell_mask)
+        total_cell_fill = np.sum(cell.mask)
         bbox_area = (x2 - x1) * (y2 - y1)
-        cell.add_statistic(f"{cls.prefix}__Total_Cell_Fill", total_cell_fill) # should be equal to cell area, in pixels
+        # should be equal to cell area, in pixels
+        cell.add_statistic(f"{cls.prefix}__Total_Cell_Fill", total_cell_fill)
         cell.add_statistic(f"{cls.prefix}__Total_BBox_Area", bbox_area)
-        cell.add_statistic(f"{cls.prefix}__Fill_Coverage", total_cell_fill / bbox_area) # ratio of bbox that is filled by the cell (not particularly useful)
+        # ratio of bbox that is filled by the cell (not particularly useful)
+        cell.add_statistic(f"{cls.prefix}__Fill_Coverage", total_cell_fill / bbox_area)
 
         # shape analysis
         area = cv2.contourArea(contours[0])
         perimeter = cv2.arcLength(contours[0], True)
         cell.add_statistic(f"{cls.prefix}__Area", area)
-        cell.add_statistic(f"{cls.prefix}__Perimeter", perimeter) # len(cell.outline) # Perimeter in pixels (# of coordinate points in outline)
-        cell.add_statistic(f"{cls.prefix}__Elongation", (x2 - x1) / (y2 - y1)) # width of bbox over length of bbox
+         # len(cell.outline) # Perimeter in pixels (# of coordinate points in outline)
+        cell.add_statistic(f"{cls.prefix}__Perimeter", perimeter)
+        # width of bbox over length of bbox
+        cell.add_statistic(f"{cls.prefix}__Elongation", (x2 - x1) / (y2 - y1))
 
         convex_perimeter = cv2.arcLength(convex_hull, True)
         convex_area = cv2.contourArea(convex_hull)
         cell.add_statistic(f"{cls.prefix}__Convex_Perimeter", convex_perimeter)
         cell.add_statistic(f"{cls.prefix}__Convex_Area", convex_area)
 
-        cell.add_statistic(f"{cls.prefix}__Circularity", (4 * math.pi * area) / (convex_perimeter ** 2)) # http://www.cyto.purdue.edu/cdroms/micro2/content/education/wirth10.pdf
+        # http://www.cyto.purdue.edu/cdroms/micro2/content/education/wirth10.pdf
+        circularity = (4 * math.pi * area) / (perimeter ** 2)
+        cell.add_statistic(f"{cls.prefix}__Circularity", circularity)
         cell.add_statistic(f"{cls.prefix}__Convexity", convex_perimeter / perimeter)
         cell.add_statistic(f"{cls.prefix}__Solidity", area / convex_area)
         cell.add_statistic(f"{cls.prefix}__Aspect_Ratio", (y2-y1) / (x2-x1)) # height / width
         cell.add_statistic(f"{cls.prefix}__Compactness", (4 * math.pi * area) / (perimeter ** 2))
 
-        cell.add_statistic(f"{cls.prefix}__Median_Cell_Fill", np.median(cell_mask))
-        cell.add_statistic(f"{cls.prefix}__STD_Cell_Fill", np.std(cell_mask))
-
         for chan_name, chan in fov.channels.items():
-            total_intensity = np.sum(ops.crop_and_multiply(cell.bbox, cell.mask, chan))
+            crop_chan_cell = ops.cropped_img(chan, cell.bbox) * cell.mask
+            total_intensity = np.sum(crop_chan_cell)
 
-            cell.add_statistic(f"{cls.prefix}__Cell_Coverage_of_{chan_name}", total_intensity / total_cell_fill) # proportion of cell with non-zero pixels of channel k
+            # proportion of cell with non-zero pixels of channel k
+            cell.add_statistic(
+                f"{cls.prefix}__Cell_Coverage_of_{chan_name}",
+                total_intensity / total_cell_fill)
 
         return True
 
 
 class IntensityAnalysis(CellAnalysisMixin):
+    """Analysis module for stats about the intensity of the cell per channel."""
+    name = 'Intensity Analysis'
     prefix = 'INTENSITY'
 
     @classmethod
@@ -211,7 +229,7 @@ class IntensityAnalysis(CellAnalysisMixin):
         total_cell_fill = np.sum(cell.mask)
 
         for chan_name, chan in fov.channels.items():
-            crop_chan = ops.crop_and_multiply(cell.bbox, cell.mask, chan)
+            crop_chan = ops.cropped_img(chan, cell.bbox) * cell.mask
 
             total_intensity = np.sum(crop_chan)
             cell.add_statistic(f"{cls.prefix}__Total_{chan_name}_Intensity", total_intensity)
@@ -220,19 +238,21 @@ class IntensityAnalysis(CellAnalysisMixin):
             cell.add_statistic(f"{cls.prefix}__Average_{chan_name}_Intensity", average_intensity)
 
             # Calculate percentiles for the cell only(exclude mask).
-            flattened_cell_only = crop_chan[ops.cropped_img(cell.mask, cell.bbox).view(bool)]
-            first_quartile, median, third_quartile = np.percentile(flattened_cell_only, [25, 50, 75])
+            cell_only = crop_chan[cell.mask.view(bool)]
+            first_quartile, median, third_quartile = np.percentile(cell_only, [25, 50, 75])
 
             cell.add_statistic(f"{cls.prefix}__25th_Percentile_{chan_name}_Intensity", first_quartile)
             cell.add_statistic(f"{cls.prefix}__Median_{chan_name}_Intensity", median)
             cell.add_statistic(f"{cls.prefix}__75th_Percentile_{chan_name}_Intensity", third_quartile)
 
             cell.add_statistic(f"{cls.prefix}__STD_{chan_name}_Intensity", np.std(crop_chan))
-        
+
         return True
 
 
 class ObjectAnalysis(CellAnalysisMixin):
+    """Analysis module for stats about the physical object characteristics."""
+    name = 'Object Analysis'
     prefix = 'OBJECT'
 
     # To make the code more readable, removing redundant code for simple stats.
@@ -264,26 +284,26 @@ class ObjectAnalysis(CellAnalysisMixin):
             cell (Cell): Cell to add stats to.
             fov (FOV): FOV the cell belongs to.
         Additional Info:
-            The object analysis property will be False for channels where no objects could be detected.
+            The object analysis property will be False for\
+            channels where no objects could be detected.
         """
 
         add_thresh_channels(fov)
 
         for chan_name, chan in fov.channels.items():
-            cropped_cell_mask = ops.cropped_img(cell.mask, cell.bbox)
-            cropped_chan = ops.cropped_img(chan, cell.bbox) * cropped_cell_mask
+            cropped_chan = ops.cropped_img(chan, cell.bbox) * cell.mask
 
             # Reverse since ndi.center_of_mass returns (y, x)
             chan_center_of_mass = np.flip(ndi.center_of_mass(cropped_chan))
 
-            # This isn't cropped, so the computed coordinates are in the right place of the image. 
-            thresh_cell = fov.get_processed_channel("thresh", chan_name) * cell.mask
+            # This isn't cropped, so the computed coordinates are in the right place of the image.
+            thresh_cell = ops.cropped_img(fov.get_processed_channel("thresh", chan_name), cell.bbox) * cell.mask
 
             contours, _ = cv2.findContours(thresh_cell.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
             simple_stats = defaultdict(list)
             simple_stats_max = defaultdict(float)
-            
+
             count = 0
             max_area = 0.0 # to be set by the loop.
 
@@ -293,7 +313,7 @@ class ObjectAnalysis(CellAnalysisMixin):
                 # Ignore the noise.
                 if area <= 2:
                     continue
-                
+
                 convex_hull = cv2.convexHull(cnt)
                 is_larger_object = area > max_area
 
@@ -305,12 +325,13 @@ class ObjectAnalysis(CellAnalysisMixin):
                     if is_larger_object:
                         simple_stats_max[stat_type] = val
 
-                M = cv2.moments(cnt)
-                if M['m00'] != 0:
-                    cX = int(M['m10']/M['m00'])
-                    cY = int(M['m01']/M['m00'])
+                moments = cv2.moments(cnt)
+                if moments['m00'] != 0:
+                    cx = int(moments['m10']/moments['m00'])
+                    cy = int(moments['m01']/moments['m00'])
 
-                    curr_dist_com = math.dist([cX, cY], chan_center_of_mass) # distance from channel center of mass
+                    # distance from channel center of mass
+                    curr_dist_com = math.dist([cx, cy], chan_center_of_mass)
                     simple_stats['Distance_From_Center_of_Mass'].append(curr_dist_com)
 
                 if is_larger_object:
@@ -327,7 +348,11 @@ class ObjectAnalysis(CellAnalysisMixin):
             cell.add_statistic(f"{cls.prefix}__{chan_name}_Object_Count", count)
 
             # Object level statistics.
-            for stat_type in itertools.chain(cls._simple_stats_fns.keys(), ['Area', 'Distance_From_Center_of_Mass']):
+            stat_iter = itertools.chain(
+                cls._simple_stats_fns.keys(),
+                ['Area', 'Distance_From_Center_of_Mass']
+            )
+            for stat_type in stat_iter:
                 for sub_stat, fn in cls._per_stat_calcs.items():
                     cell_stat_name = f"{cls.prefix}__{sub_stat}_{chan_name}_Object_{stat_type}"
                     val = fn(simple_stats[stat_type]) if simple_stats[stat_type] else 0.0
@@ -337,6 +362,7 @@ class ObjectAnalysis(CellAnalysisMixin):
 
 
 class CompartmentAnalysis(CellAnalysisMixin):
+    name = 'Compartment Analysis'
     prefix = 'COMPARTMENT'
     nuclear_chan_name = 'DAPI'
 
@@ -346,7 +372,7 @@ class CompartmentAnalysis(CellAnalysisMixin):
         area localized in the nucleus, cytoplasm and
         remaining periphery, for each channel.
 
-        Precondition: 
+        Precondition:
             - The cell has been segmented.
             - A nucleus is required in the nuclear channel. Otherwise no stats will be added.
 
@@ -354,11 +380,9 @@ class CompartmentAnalysis(CellAnalysisMixin):
             cell (Cell): Cell to add the statistics to.
             fov (FOV): FOV the cell belongs to.
         """
-        cropped_u8_cell_mask = ops.cropped_img(cell.mask, cell.bbox).astype(np.uint8)
+        eroded = cv2.erode(cell.mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3,3)), iterations=5)
 
-        eroded = cv2.erode(cropped_u8_cell_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3,3)), iterations=5)
-
-        cell_outline = cv2.subtract(cropped_u8_cell_mask, eroded)
+        cell_outline = cv2.subtract(cell.mask, eroded)
 
         nuclear_chan = fov.get_channel(cls.nuclear_chan_name)
         cropped_nuclear_fill = ops.cropped_img(nuclear_chan, cell.bbox)
@@ -367,7 +391,7 @@ class CompartmentAnalysis(CellAnalysisMixin):
 
         # Fill the nucleus completely. This might remove some nuclear patterns, but holes in the middle are unlikely.
         # We choose only the largest shape as the nucleus.
-        nuclear_fill_mask = (cropped_nuclear_fill > li_threshold) * (cropped_u8_cell_mask) * ~(cell_outline > 0)
+        nuclear_fill_mask = (cropped_nuclear_fill > li_threshold) * (cell.mask) * ~(cell_outline > 0)
 
         # Draw contours around nuclear image. Drop the smallest ones. Use polyfill to obtain the filled nucleus. May not work for all.
         nuc_cnts, _ = cv2.findContours(nuclear_fill_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
@@ -379,8 +403,8 @@ class CompartmentAnalysis(CellAnalysisMixin):
         max_contour = max(nuc_cnts, key=cv2.contourArea)
         nuclear_fill_mask = cv2.drawContours(np.zeros_like(nuclear_fill_mask, dtype=np.uint8), [max_contour], -1, color=1, thickness=cv2.FILLED)
 
-        no_nucleus = cv2.subtract(cropped_u8_cell_mask, nuclear_fill_mask)
-        no_periphery = cv2.subtract(cropped_u8_cell_mask, cell_outline)
+        no_nucleus = cv2.subtract(cell.mask, nuclear_fill_mask)
+        no_periphery = cv2.subtract(cell.mask, cell_outline)
         cytoplasm = cv2.bitwise_and(no_periphery, no_nucleus)
 
         add_thresh_channels(fov)
@@ -395,8 +419,8 @@ class CompartmentAnalysis(CellAnalysisMixin):
         # Approach 2 - We can segment objects and get the proportion of objects that are located in each channel.
         # This works well as well.
         for chan_name, chan in fov.channels.items():
-            cropped_chan = ops.cropped_img(chan, cell.bbox) * cropped_u8_cell_mask
-            thresh_chan = ops.cropped_img(fov.get_processed_channel("thresh", chan_name), cell.bbox) * cropped_u8_cell_mask
+            cropped_chan = ops.cropped_img(chan, cell.bbox) * cell.mask
+            thresh_chan = ops.cropped_img(fov.get_processed_channel("thresh", chan_name), cell.bbox) * cell.mask
 
             # Apply all the masks to the channel.
             nuc_localized_chan = cropped_chan * nuclear_fill_mask
@@ -413,7 +437,7 @@ class CompartmentAnalysis(CellAnalysisMixin):
                 continue
 
             # Binary canvas of all non-noise contours(area > 2).
-            cnt_canvas = np.zeros_like(cropped_u8_cell_mask, dtype=np.uint8)
+            cnt_canvas = np.zeros_like(cell.mask, dtype=np.uint8)
 
             to_draw = [cnt for cnt in contours if cv2.contourArea(cnt) > 2]
             cv2.drawContours(cnt_canvas, to_draw, -1, color=1, thickness=cv2.FILLED)
@@ -437,7 +461,7 @@ class CompartmentAnalysis(CellAnalysisMixin):
                 cyto_proportion = np.sum(cnt_cyto) / total_area
                 cell.add_statistic(f"{cls.prefix}__Cytoplasm-localized_Proportion_of_{chan_name}", cyto_proportion)
 
-                # Should always be 1. 
+                # Should always be 1.
                 cell.add_statistic(f"{cls.prefix}__Total_Compartmental_Localization_Proportion_of_{chan_name}", periphery_proportion + nuc_proportion + cyto_proportion)
 
         return True
@@ -462,9 +486,8 @@ class CompartmentAnalysis(CellAnalysisMixin):
         cell.add_statistic(f"{CompartmentAnalysis.prefix}__Average_{feature_name}_Intensity", np.mean(intensity_image))
         cell.add_statistic(f"{CompartmentAnalysis.prefix}__Maximum_{feature_name}_Intensity", np.max(intensity_image))
         cell.add_statistic(f"{CompartmentAnalysis.prefix}__STD_{feature_name}_Intensity", np.std(intensity_image))
-        
+
         first_quartile, median, third_quartile = np.percentile(intensity_image, [25, 50, 75])
         cell.add_statistic(f"{CompartmentAnalysis.prefix}__25th_Percentile_{feature_name}_Intensity", first_quartile)
         cell.add_statistic(f"{CompartmentAnalysis.prefix}__Median_{feature_name}_Intensity", median)
         cell.add_statistic(f"{CompartmentAnalysis.prefix}__75th_Percentile_{feature_name}_Intensity", third_quartile)
-
