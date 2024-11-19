@@ -60,6 +60,10 @@ class TrainsegLogHandler(logging.Handler):
         return output
 
     def emit(self, record):
+        # TODO: just discard changes on this file.
+        if "test_loss" not in record.getMessage():
+            return
+
         print(f"TrainsegLogHandler GOT: {record.getMessage()}")
         self.train_messages.append(record.getMessage())
 
@@ -75,6 +79,8 @@ class TrainsegLogFilter(logging.Filter):
     def filter(self, record):
         message = record.getMessage()
         print(f"TrainsegLogFilter GOT: {message} ({type(message)})")
-        if "train_loss" in message:
-            return True
-        return False
+        # TODO: UNDO THIS
+        # if "train_loss" in message:
+        #     return True
+        # return False
+        return True

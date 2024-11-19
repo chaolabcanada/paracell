@@ -2,23 +2,18 @@
 # Date: July 4, 2024
 
 import os
-import copy
-from typing import Union, Optional, List
 from joblib import delayed, Parallel
-import torch
+from typing import List
 
 import glob
 from tqdm import tqdm
-import numpy as np
 import pandas as pd
 
-from cellpose import io, dynamics
 from paracell.paradata import Cell, Well, Plate, FOV
 import paracell.paracell_io as pclio
 from paracell.segmentation import DefaultCellposeSegmentor
 from paracell.improcess.maskremover import MaskRemover
-
-import fprocess
+from paracell.paralog import get_paralogger
 
 def filter_fov_gfp_pos(
     fov: FOV, segmentor: DefaultCellposeSegmentor, fitc_average_threshold: float
@@ -40,12 +35,12 @@ def filter_fov_gfp_pos(
     for cell in fov.cells:
         cell: Cell
 
-        # Obtain indices of all cells with "FITC_Mean_Intensity" < FITC_AVERAGE_THRESHOLD
+        # Obtain indices of all cells with "INTENSITY__Average_FITC_Intensity" < FITC_AVERAGE_THRESHOLD
         if cell.get_statistic("FITC_Mean_Intensity") < fitc_average_threshold:
             neg_indices.append(cell.outline_idx)
 
         cell.deallocate()
-        # print(f"Cell skipped because mean intensity = {cell.get_statistic('FITC_Mean_Intensity')}")
+        # print(f"Cell skipped because mean intensity = {cell.get_statistic('INTENSITY__Average_FITC_Intensity')}")
 
     # print(f"Negative indices: {neg_indices}")
 
@@ -72,13 +67,15 @@ def pseudolabel_gfp_plus(
         seg_chan1=seg_chan1, seg_chan2=seg_chan2, output_path=output_path
     )
 
+    logger = get_paralogger()
+
     # Load plate object from directory after segmentation has been complete
     plate: Plate = pclio.PlateDeserializer.from_salvage_dir(target_plate_dir, segmentor)
-    print(f"Wells in plate: {plate.wells}")
+    logger.debug("Wells in plate %s", plate.wells)
 
     for well in tqdm(plate.wells, desc="Wells", total=len(plate.wells)):
         well: Well
-        print(f"FOVs in Well {well.name} - {len(well.fovs)}")
+        logger.debug("FOVs in well %s, with len %d", well.name, len(well.fovs))
 
         # use joblib to parallelize function execution
         Parallel(n_jobs=n_jobs)(
@@ -89,32 +86,40 @@ def pseudolabel_gfp_plus(
 
 def calculate_threshold(
     target_plate_dir: str,
-    target_well: str,
+    target_wells: List[str],
     target_var: str = "FITC_Mean_Intensity",
     cutoff: float = 0.99,
 ) -> float:
     """
-    Calculate the threshold for GFP+ cells based on the 99th percentile of the FITC_Mean_Intensity in the given well.
+    Calculate the threshold for GFP+ cells based on the 99th percentile of the mean FITC intensity in the given well.
 
     Args:
         target_plate_dir (str): Path to the directory containing the plate data
-        target_well (str): Well identifier for the target well
+        target_wells (List[str]): Well identifier for the target well
         target_var (str): Target variable to calculate the threshold for (default: "FITC_Mean_Intensity")
         cutoff (float): Cutoff percentile for threshold calculation (default: 0.99)
 
     Returns:
         float: Threshold value for GFP+ cells
     """
-    csv_files = glob.glob(os.path.join(target_plate_dir, f"*{target_well}*.csv"))
+    dfs = []
 
-    print(f"Found {len(csv_files)} CSV files in {target_plate_dir} matching the target well {target_well}.")
+    for well in target_wells:
+        csv_files = glob.glob(os.path.join(target_plate_dir, f"*{well}*.csv"))
 
-    df = pd.concat([pd.read_csv(file) for file in csv_files])
+        get_paralogger().debug(
+            "Found %d CSV files in %s matching the target well %s.",
+            len(csv_files), target_plate_dir, target_wells
+        )
+
+        dfs.extend([pd.read_csv(file) for file in csv_files])
+
+    df = pd.concat(dfs)
 
     # check if target_var is in the dataframe
     if target_var not in df.columns:
         raise ValueError(
-            f"Target variable {target_var} not found in dataframe columns: {df.columns}"
+            f"Target variable {target_var} not found in dataframe of well {well}. Columns: {df.columns}"
         )
 
     thresh = df[target_var].quantile(cutoff)

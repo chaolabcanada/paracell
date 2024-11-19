@@ -164,7 +164,7 @@ def visualize_fov(fov: FOV, outlines_arr: Optional[np.ndarray] = None, masks_arr
 
     # left-most pane
     merged_fov = get_merged_fov_image(fov)
-    default_outline_coords = np.where(fov.outlines > 0)
+    default_outline_coords = np.where(outlines_arr > 0)
     merged_fov[default_outline_coords] = 255
     axs[0].imshow(merged_fov)
     axs[0].set_title("merged fov")
@@ -175,7 +175,7 @@ def visualize_fov(fov: FOV, outlines_arr: Optional[np.ndarray] = None, masks_arr
     axs[1].set_title("outline overlay")
     
     # show fov masks
-    axs[2].imshow(fov.masks)
+    axs[2].imshow(masks_arr)
     axs[2].set_title("masks")
     
     # right-most pane

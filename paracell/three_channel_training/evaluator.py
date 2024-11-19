@@ -1,11 +1,7 @@
-import glob
-from typing import List, Callable, Dict, Tuple
 from cellpose.models import CellposeModel
-import omegaconf
-import fprocess
+import paracell.three_channel_training.fprocess as fprocess
 import cv2
 import numpy as np
-from collections import OrderedDict
 import cellpose
 
 
@@ -91,10 +87,14 @@ def _evaluate(
         for x, x_label in zip(cellpose_metrics, cellpose_output_order):
             image_stats[x_label].append(x)
 
+    tp = np.sum(image_stats["tp"])
+    fp = np.sum(image_stats["fp"])
+    fn = np.sum(image_stats["fn"])
+
     image_stats_summary = {
-        "TP": np.sum(image_stats["tp"]),
-        "FP": np.sum(image_stats["fp"]),
-        "FN": np.sum(image_stats["fn"]),
+        "TP": tp,
+        "FP": fp,
+        "FN": fn,
         "AP (per image)": np.mean(image_stats["ap_at_thresh"]),
     }
 
@@ -102,6 +102,9 @@ def _evaluate(
     image_stats_summary["AP"] = image_stats_summary["TP"] / (
         image_stats_summary["TP"] + image_stats_summary["FP"]
     )
+
+    # Add other calculated statistics
+    image_stats_summary["recall"] = tp / (tp + fp)
 
     return image_stats, image_stats_summary
 
