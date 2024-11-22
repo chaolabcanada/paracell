@@ -7,14 +7,12 @@ import os
 import glob
 import datetime
 from typing import List
-import uuid
-import sqlite3
-import warnings
-from abc import ABC, abstractmethod
+import fnmatch
 
 from paradata import Cell, FOV, Well, Plate
+from paralog import get_paralogger
 import paracell.improcess.manipulation as manip
-import analysis
+import feature_extraction.analysis as analysis
 import segmentation
 
 class FOVManager:
@@ -56,7 +54,7 @@ class FOVManager:
         return fov
 
     @classmethod
-    def construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> None:
+    def      construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> None:
         """Construct cells for a given FOV (perform segmentation and create cell objects.)
 
         Args:
@@ -85,6 +83,7 @@ class FOVManager:
             
             fov.add_cell(cell)
 
+
 class WellManager:
     @classmethod
     def create_fovs(cls, well: Well, parent_path: str, pattern: str) -> bool:
@@ -98,40 +97,78 @@ class WellManager:
         Returns:
             bool: True if FOVs were created, False otherwise.
         """
+        logger = get_paralogger()
+
         search_term = os.path.join(parent_path, f"{well.loc}{pattern}")
+        logger.debug("Search term: %s", search_term)
         fpaths = sorted(glob.glob(search_term))
 
-        print(f"SEARCH TERM: {search_term}")
-
-        prefixes = []
-
-        for f in fpaths:
-            # preprocessing to get prefix names
-            prefix = FOVManager.get_prefix(f, "--3D Decon_")
-
-            if prefix not in prefixes:
-                print(f"Found prefix: {prefix}")
-                prefixes.append(prefix)
-
-                fov = FOV(prefix)
-                fov.set_parent(well)
-                fov.set_parent_path(parent_path)
-                well.add_fov(fov)
+        cls.fov_from_file_paths(well, fpaths, parent_path)
 
         if len(well.fovs) > 0:
             return True
         else:
-            raise (ValueError("No FOVs found in well"))
+            logger.warning("No FOVs found in well.")
             return False
 
-    def analyze_fov(well: Well, fov: FOV, segmentor: segmentation.Segmentor, analyses: List[analysis.Analysis], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
+    @classmethod
+    def create_fov_from_folder_paths(cls, well: Well, parent_path: str, pattern: str, folder_content: List[str]) -> bool:
+        """Creates FOVs for a well from paths to files inside a folder.
+
+        Note: This requires less IO than `create_fovs` if you need to call many times,
+              but it's not recursive.
+        
+        Args:
+            well (Well): Well to add FOVs to.
+            parent_path (str): Parent directory containing the raw images of FOVs.
+            pattern (str): Patten to match files. Similar to that of `create_fovs`.
+            folder_content (List[str]): List of file names or file paths inside the folder.
+
+        Returns:
+            bool: If the FOVs were created.
+        """
+        # The * is so it works with whole file paths and file names only.
+        filtered = fnmatch.filter(folder_content, f"*{well.loc}{pattern}")
+        cls.fov_from_file_paths(well, filtered, parent_path)
+
+        return len(well.fovs) > 0
+
+    @classmethod
+    def fov_from_file_paths(cls, well: Well, file_paths: List[str], parent_path: str):
+        """Loads FOVs from files and places them into the well.
+
+        Args:
+            well (Well): Well to have FOVs inserted into.
+            file_paths (List[str]): List of path or file names for the FOV.
+            parent_path (str): Path to the raw images.
+        """
+
+        logger = get_paralogger()
+        prefixes = set()
+
+        for f in file_paths:
+            # preprocessing to get prefix names
+            prefix = FOVManager.get_prefix(f, "--3D Decon_")
+
+            if prefix in prefixes:
+                continue
+
+            logger.debug("Found prefix: %s", prefix)
+            prefixes.add(prefix)
+
+            fov = FOV(prefix)
+            fov.set_parent(well)
+            fov.set_parent_path(parent_path)
+            well.add_fov(fov)
+
+    def analyze_fov(well: Well, fov: FOV, segmentor: segmentation.Segmentor, analyses: List[analysis.CellAnalysisMixin], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
         """Analyze a single FOV.
 
         Args:
             well (paradata.Well): Well that the FOV belongs to.
             fov (paradata.FOV): FOV to analyze.
             segmentor (segmentation.Segmentor): Segmentor object to use.
-            analyses (List[analysis.Analysis]): Analyses to perform on the FOV.
+            analyses (List[analysis.CellAnalysisMixin]): Analyses to perform on the FOV.
             test_dir (str): Parent path of the FOV (path where raw images are located and will be loaded from).
             channels (List[str]): Channels to load and analyze.
             output_dir (str): Directory where analysis outputs will be saved.
@@ -163,7 +200,7 @@ class WellManager:
             # cell.deallocate()
         
         tdelta = datetime.datetime.now() - tstart
-        print(f"Completed analysis on {len(fov.cells)} cells in FOV {fov.prefix} (time elapsed: {tdelta}).")
+        get_paralogger().debug("Completed analysis on %d cells in FOV %s (time elapsed: %s).", len(fov.cells), fov.prefix, tdelta)
 
         if output_files:
             fov.to_csv(os.path.join(output_dir, f"{fov.prefix}_cells.csv"))
@@ -221,7 +258,10 @@ class PlateFactory:
         """
         plate = Plate(plate_name, path)
 
+        logger = get_paralogger()
+
         well_names = sorted(cls.get_well_names(path, divider, pattern))
+        folder_content = os.listdir(path)
 
         for well_name in well_names:
             well = Well(
@@ -231,10 +271,9 @@ class PlateFactory:
 
             well.set_parent(plate)
 
-            valid = WellManager.create_fovs(well, path, pattern)
+            WellManager.create_fov_from_folder_paths(well, path, pattern, folder_content)
 
-            print(f"{well_name} has {len(well.fovs)} FOVs")
-
+            logger.debug("%s has %d FOVs.", well_name, len(well.fovs))
             plate.add_well(well)
 
         return plate

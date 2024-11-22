@@ -21,3 +21,5 @@ illumination_correction_config:
   use_illumcor: true
   illumcor_model_path: default
   illumcor_path: default
+analysis_prefixes:
+  - Basic Shape Analysis

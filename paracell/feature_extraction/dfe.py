@@ -7,8 +7,8 @@ import numpy as np
 import torch
 from torchvision import transforms
 
-from paracell.analysis import CellAnalysisMixin, ImageAnalysisMixin
-from paracell.analyze.crop import CropGenerator
+from feature_extraction.analysis import CellAnalysisMixin, ImageAnalysisMixin
+from paracell.feature_extraction.crop import CropGenerator
 from paracell.paradata import Cell, FOV, Well, Plate
 from paracell.improcess import ops, debug
 from paracell.improcess.ops import RGBColor
@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 
 class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
     """Singleton class for extracting deep features from images using DINO architecture."""
+    name = 'DINOv2'
+    prefix = 'DINO'
 
     def __init__(self, crop_generator: Optional[CropGenerator] = None):
         self.model = None
@@ -151,6 +153,9 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
 class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
     # Merge given channels using RGB false colormapping (LUT)
     # Then extract features using DINOv2 model
+
+    name = 'RGBDINOv2'
+    prefix = 'RGBDINO'
 
     def __init__(self):
         self.colour_dict = {

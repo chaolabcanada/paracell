@@ -157,6 +157,10 @@ class DefaultCellposeSegmentor(Segmentor):
         # Get current time for logging
         tstart = datetime.now()
 
+        # Load the FOV channels if they aren't loaded
+        if not fov.channels:
+            fov.load_channels()
+
         # Stack into 3 channel image, with red = seg_chan1, blue = seg_chan2, green = empty
         seg_input = self.get_seg_input(fov)
 
