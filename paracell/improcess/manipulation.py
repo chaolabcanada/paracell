@@ -2,11 +2,11 @@
 # Author: David Nguyen
 # Source: /home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/segmentation/outlines_masks.ipynb
 
-from numba import jit
 import numpy as np
 import cv2
 import matplotlib.pyplot as plt
 import cellpose.utils as cp_utils
+
 
 # ------
 # Mask functions
@@ -35,36 +35,23 @@ def get_mask(masks: np.ndarray, idx: int, dtype: np.dtype = bool) -> np.ndarray:
         idx (int): Cell index to get mask for (range: 1 - X cells).
         dtype (np.dtype): Data type for the mask.
     
-    Returns: Image with binary mask for given cell index (not cropped).
+    Returns: Image with binary(0 and 1) mask for given cell index (not cropped).
     """
-    # np.bool type for binary mask 
-    mask_coords = masks == idx
-    
-    if dtype == bool:
-        return mask_coords
-    else:
-        mask = np.zeros_like(masks, dtype=dtype)
-        mask[mask_coords] = np.iinfo(dtype).max
-
-    return mask
+    return np.asarray(masks == idx, dtype=dtype)
 
 def get_bbox(obj: np.ndarray) -> tuple:
     """Get x1, y1, x2, y2 coordinates for bounding box of object.
     
-    Object can be either a cell mask or a cell outline"""
-    if len(np.unique(obj)) < 2:
-        raise ValueError("Object is empty.")
-    if len(np.unique(obj)) > 2:
-        raise ValueError("Object is not binary.")
-
-    # Get x, y coordinates for object
-    y_coords, x_coords = np.where(obj > 0)
-    x1 = np.min(x_coords)
-    x2 = np.max(x_coords)
-    y1 = np.min(y_coords)
-    y2 = np.max(y_coords)
-
-    return x1, y1, x2, y2
+    Args: 
+        obj (np.ndarray): 2D array of the cell only.\
+        Can be cell mask or outline.\
+        Note: there must be ONLY the cell in the image.
+    
+    Returns:
+        tuple: of bounding box coordinates (x1, y1, x2, y2).
+    """
+    x, y, width, height = cv2.boundingRect(obj)
+    return (x, y, x+width-1, y+height-1)
 
 def crop_image(image: np.ndarray, bbox: tuple):
     """Crop image based on bounding box coordinates.
@@ -140,18 +127,9 @@ def get_outline(outlines: np.ndarray, idx: int, dtype: np.dtype = np.uint16) -> 
         dtype (np.dtype): Data type for the mask.
     
     Returns: 
-        outline_img: Image with binary outline mask for given cell index (not cropped).
+        outline_img: Image with binary(0 and 1) outline mask for given cell index (not cropped).
     """
-    # np.bool type for binary mask 
-    outline_coords = outlines == idx
-    
-    if dtype == bool:
-        return outline_coords
-    else:
-        outline = np.zeros_like(outlines, dtype=dtype)
-        outline[outline_coords] = np.iinfo(dtype).max
-
-        return outline
+    return np.asarray(outlines == idx, dtype=dtype)
 
 def thicken_outline(outline_img: np.ndarray, thickness: int = 0, dtype=np.uint16) -> np.ndarray:
     """Dilates outline of cell by specified thickness

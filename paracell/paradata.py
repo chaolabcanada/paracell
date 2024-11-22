@@ -97,13 +97,18 @@ class Cell:
         else:
             outline_idx = self._outline_idx # use existing outline_idx if it exists
         
-        dtype = bool
-        
         # get mask & outline from fov - outline_idx
         # pixel values - 1 = cell 1, 2 = cell 2, ... 0 = background
-        self._mask = manip.get_mask(self.fov.masks, outline_idx, dtype=dtype)
-        self._outline = manip.get_outline(self.fov.outlines, outline_idx, dtype=dtype)
+        # Need to get mask, bbox, then crop. Crop to save memory.
+        self._mask = manip.get_mask(self.fov.masks, outline_idx, dtype=np.uint8)
         self._bbox = manip.get_bbox(self._mask)
+        self._mask = ops.cropped_img(self._mask, self._bbox)
+
+        self._outline = manip.get_outline(
+            ops.cropped_img(self.fov.outlines, self._bbox),
+            outline_idx,
+            dtype=np.uint
+        )
 
     def set_outline_idx(self, idx: int) -> None:
         """Set the outline index of the cell within the FOV.
@@ -504,6 +509,7 @@ class FOV:
         divider: str = "--3D Decon_",
         suffixes: List[str] = ["DAPI", "Cyan", "FITC", "Cy3", "Cy5"],
         ext: str = ".tif",
+        reload: bool = False
     ) -> None:
         """Loads channels into memory as numpy arrays.
 
@@ -515,6 +521,7 @@ class FOV:
             parent_path (str): Parent directory where images are located.
             divider (str): Divider between prefix and suffix.
             suffixes (List[str]): List of channel suffixes that will be loaded.
+            reload (bool): If channels that are already loaded need to be reloaded. Defaults to False.
         """
         dtypes = []
 
@@ -525,6 +532,9 @@ class FOV:
 
         # Each channel is a separate TIF file
         for suffix in suffixes:
+            if suffix in self.channels.keys() and not reload:
+                continue
+
             channel_path = os.path.join(
                 parent_path, f"{self.prefix}{divider}{suffix}{ext}"
             )
