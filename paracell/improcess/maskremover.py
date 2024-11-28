@@ -2,10 +2,14 @@
 # Date: July 4, 2024
 
 import copy
+from typing import Optional
 import numpy as np
 from paracell.paradata import Cell, FOV
 import paracell.paracell_io as pclio
 from paracell.segmentation import DefaultCellposeSegmentor
+import torch
+
+from cellpose import dynamics
 
 FITC_AVERAGE_THRESHOLD = 3518.125777339155  # calculate using /home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/segmentation/threshold_calculation.ipynb
 
@@ -137,43 +141,38 @@ class MaskRemover:
         outline_arr, mask_arr = cls.reorder_masks(outline_arr, mask_arr)
 
         return outline_arr, mask_arr
-    
-    @classmethod
-    def mo_from_fov(
-        cls, fov: FOV, outlines_to_keep: list, highlight=False
-    ):
-        """Get identical objects to Cellpose data dictionary, but with selected outlines
-            and masks removed. Selected outlines will be zeroed out.
+
+    def compute_flows_inplace(
+        self, dat: np.ndarray, device: Optional[str] = None
+    ) -> dict:
+        """Compute flows for a single set of masks and save them in place.
 
         Args:
-            dat (dict): Data dictionary containing outlines, masks, and other Cellpose data
-            outlines_to_keep (list): Intensities to be zeroed out (corresponding to outline/mask number).
+            dat (dict): Dictionary containing masks.
+            device (Optional[str], optional): Device to use for flow computation. Defaults to None.
 
         Returns:
-            tuple: Modified outline_arr, mask_arr; with selected outlines and masks zeroed out.
+            dict: Updated dictionary with computed flows.
         """
-        outline_mask_num = [i for i in outlines_to_keep]
-
-        if highlight:
-            zero_val = 1337
+        if not device:
+            device = (
+                torch.device("cuda")
+                if torch.cuda.is_available()
+                else torch.device("cpu")
+            )
         else:
-            zero_val = 0
+            device = torch.device(device)
 
-        outline_arr = np.copy(fov.outlines)
-        mask_arr = np.copy(fov.masks)
+        # get labels
+        masks = dat["masks"]
 
-        # Get coordinates of outlines and masks to filter
-        # outline_mask_num are the intensities that will be zeroed out
-        outline_filter_coords = np.where(~np.isin(fov.outlines, outline_mask_num))
-        mask_filter_coords = np.where(~np.isin(fov.masks, outline_mask_num))
+        # compute flows from labels
+        curr_im_flows = dynamics.labels_to_flows([masks], device=device)[0]
 
-        # Zero out selected coords in outline and mask
-        outline_arr[outline_filter_coords] = zero_val
-        mask_arr[mask_filter_coords] = zero_val
+        # save computed flows under new key
+        dat["cl_computed_flows"] = curr_im_flows
 
-        outline_arr, mask_arr = cls.reorder_masks(outline_arr, mask_arr)
-
-        return outline_arr, mask_arr
+        return dat
 
     def export_filtered_dat(
         self, fov: FOV, outline_mask_num: list, filtered_seg_dest: str = ""
@@ -201,15 +200,17 @@ class MaskRemover:
         dat_modified["outlines"] = outline_arr
         dat_modified["masks"] = mask_arr
 
+        # compute flows inplace using new labels
+        dat_modified = self.compute_flows_inplace(dat_modified)
+
         # Export to file
         if filtered_seg_dest == "":
             filtered_seg_dest = fov.seg_path.replace("_seg.npy", "_filtered_seg.npy")
 
-        np.save(filtered_seg_dest, dat_modified)
+        np.save(filtered_seg_dest, dat_modified, allow_pickle=True)
 
         print(
             f"Exported {fov.prefix}'s filtered masks and outlines to {filtered_seg_dest}!"
         )
 
         return dat_modified
-
