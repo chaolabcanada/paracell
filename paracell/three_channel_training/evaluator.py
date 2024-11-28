@@ -32,6 +32,7 @@ def _evaluate(
 
         # load image
         merged_img = cv2.imread(img_path, cv2.IMREAD_UNCHANGED)
+        merged_img = cv2.cvtColor(merged_img, cv2.COLOR_BGR2RGB)
 
         curr_chan_raw = cellpose_channels
 
@@ -104,7 +105,7 @@ def _evaluate(
     )
 
     # Add other calculated statistics
-    image_stats_summary["recall"] = tp / (tp + fp)
+    image_stats_summary["recall"] = tp / (tp + fn)
 
     return image_stats, image_stats_summary
 
