@@ -32,9 +32,13 @@ def add_default_paralog_handlers(logger: logging.Logger, save_path: Optional[str
 
     stream_handler = logging.StreamHandler()
     stream_handler.setFormatter(formatter)
+    stream_handler.setLevel(0)
     logger.addHandler(stream_handler)
 
     if save_path:
        file_handler = logging.FileHandler(save_path)
        file_handler.setFormatter(formatter)
+       file_handler.setLevel(0)
        logger.addHandler(file_handler)
+
+    logger.setLevel(logging.INFO)

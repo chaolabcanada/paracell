@@ -2,14 +2,17 @@
 # Date: July 4, 2024
 
 import os
+import logging
 from joblib import delayed, Parallel
 from typing import List
 
+import torch
 import glob
 from tqdm import tqdm
 import pandas as pd
 
 from paracell.paradata import Cell, Well, Plate, FOV
+from paracell.manager import FOVManager
 import paracell.paracell_io as pclio
 from paracell.segmentation import DefaultCellposeSegmentor
 from paracell.improcess.maskremover import MaskRemover
@@ -27,7 +30,22 @@ def filter_fov_gfp_pos(
         segmentor (DefaultCellposeSegmentor): Segmentor to use for segmentation
         fitc_average_threshold (float): Threshold for FITC mean intensity
     """
+    logger = get_paralogger()
     fov = pclio.FOVDeserializer.read_cells(fov, segmentor)
+
+    # Warn the user of dim Cyan channels
+    if logger.level <= logging.WARNING:
+        fov.load_channels()
+        cyan = fov.get_channel("Cyan")
+
+        avg_intensity = cyan.sum() / cyan.size
+
+        if avg_intensity < 3e4:
+            logger.warning(
+                "Unusually dim Cyan channel in FOV %s. Ensure it's not empty!",
+                fov.prefix
+            )
+
 
     neg_indices = []
 
@@ -49,7 +67,7 @@ def filter_fov_gfp_pos(
 
     # Save the new dat to a _filtered_seg.npy file in the same directory as the original _seg.npy file
     mask_remover.export_filtered_dat(fov=fov, outline_mask_num=neg_indices)
-
+    torch.cuda.empty_cache()
     fov.deallocate()
 
     return
@@ -86,6 +104,7 @@ def pseudolabel_gfp_plus(
 
 def calculate_threshold(
     target_plate_dir: str,
+    raw_img_dir: str,
     target_wells: List[str],
     target_var: str = "FITC_Mean_Intensity",
     cutoff: float = 0.99,
@@ -95,24 +114,46 @@ def calculate_threshold(
 
     Args:
         target_plate_dir (str): Path to the directory containing the plate data
+        raw_img_dir (str): Path to the raw images/FOVs.
         target_wells (List[str]): Well identifier for the target well
         target_var (str): Target variable to calculate the threshold for (default: "FITC_Mean_Intensity")
         cutoff (float): Cutoff percentile for threshold calculation (default: 0.99)
 
     Returns:
         float: Threshold value for GFP+ cells
+    
+    Additional Notes:
+        - FOVs where Cyan is dimmer than FITC in total are ignored.\
+        This likely indicates an abnormality.
     """
+    logger = get_paralogger()
     dfs = []
 
     for well in target_wells:
         csv_files = glob.glob(os.path.join(target_plate_dir, f"*{well}*.csv"))
 
-        get_paralogger().debug(
+        logger.debug(
             "Found %d CSV files in %s matching the target well %s.",
-            len(csv_files), target_plate_dir, target_wells
+            len(csv_files), target_plate_dir, well
         )
 
-        dfs.extend([pd.read_csv(file) for file in csv_files])
+        for file in csv_files:
+            fov_prefix = FOVManager.get_prefix(file, "_cells")
+            fov = FOV(fov_prefix)
+            fov.set_parent_path(raw_img_dir)
+            fov.load_channels()
+            
+            cyan_sum = fov.get_channel("Cyan").sum()
+            fitc_sum = fov.get_channel("FITC").sum()
+
+            if fitc_sum > cyan_sum:
+                logger.info("Ignoring dim Cyan channel in FOV %s", fov_prefix)
+                continue
+
+            try:
+                dfs.append(pd.read_csv(file))
+            except pd.errors.EmptyDataError:
+                logger.warning("Empty cell csv file: %s.", file)
 
     df = pd.concat(dfs)
 

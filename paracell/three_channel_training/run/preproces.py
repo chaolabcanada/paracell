@@ -22,9 +22,10 @@ def run_preprocess(config: Config) -> None:
 
         thresh = pseudolabel.calculate_threshold(
             target_plate_dir=run.base_path,
+            raw_img_dir=run.raw_image_path,
             target_wells=run.no_gfp_wells,
             target_var="FITC_Mean_Intensity",
-            cutoff=0.95,
+            cutoff=0.99,
         )
 
         # Generate GFP+ pseudolabels based on threshold
