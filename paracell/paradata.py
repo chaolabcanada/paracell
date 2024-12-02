@@ -107,7 +107,7 @@ class Cell:
         self._outline = manip.get_outline(
             ops.cropped_img(self.fov.outlines, self._bbox),
             outline_idx,
-            dtype=np.uint
+            dtype=np.uint8
         )
 
     def set_outline_idx(self, idx: int) -> None:

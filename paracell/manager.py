@@ -54,7 +54,7 @@ class FOVManager:
         return fov
 
     @classmethod
-    def      construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> None:
+    def construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> None:
         """Construct cells for a given FOV (perform segmentation and create cell objects.)
 
         Args:
