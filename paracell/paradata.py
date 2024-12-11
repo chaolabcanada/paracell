@@ -100,11 +100,11 @@ class Cell:
         # get mask & outline from fov - outline_idx
         # pixel values - 1 = cell 1, 2 = cell 2, ... 0 = background
         # Need to get mask, bbox, then crop. Crop to save memory.
-        self._mask = manip.get_mask(self.fov.masks, outline_idx, dtype=np.uint8)
+        self._mask = manip.get_single_idx(self.fov.masks, outline_idx, dtype=np.uint8)
         self._bbox = manip.get_bbox(self._mask)
         self._mask = ops.cropped_img(self._mask, self._bbox)
 
-        self._outline = manip.get_outline(
+        self._outline = manip.get_single_idx(
             ops.cropped_img(self.fov.outlines, self._bbox),
             outline_idx,
             dtype=np.uint8

@@ -1,11 +1,10 @@
+import numpy as np
+import cv2
+import cellpose
 from cellpose.models import CellposeModel
 import paracell.three_channel_training.fprocess as fprocess
-import cv2
-import numpy as np
-import cellpose
 
-
-def _evaluate(
+def evaluate(
     model_path: str,
     test_directory: str,
     cellpose_channels: int = 0,
@@ -15,17 +14,14 @@ def _evaluate(
     """Evaluate Cellpose segmentation model based on ground truth masks."""
 
     # get lists of corresponding images and ground truth masks
-
     # dict - {ap_at_thresh: [], tp: [], fp: [], fn: [] - each list index corresponds to the image index}
     image_stats = {"ap_at_thresh": [], "tp": [], "fp": [], "fn": []}
-
     cellpose_output_order = ["ap_at_thresh", "tp", "fp", "fn"]
 
     # get base path for both raw images and ground truth masks
     image_paths, label_paths = fprocess.get_image_label_pairs(test_directory)
 
     for img_path, label_path in zip(image_paths, label_paths):
-        print(f"Current pair: {img_path}, {label_path}")
         # load ground truth mask from _seg.npy file
         data_dict = np.load(label_path, allow_pickle=True).item()
         gt_masks = data_dict["masks"]

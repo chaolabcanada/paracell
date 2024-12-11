@@ -58,9 +58,6 @@ def filter_fov_gfp_pos(
             neg_indices.append(cell.outline_idx)
 
         cell.deallocate()
-        # print(f"Cell skipped because mean intensity = {cell.get_statistic('INTENSITY__Average_FITC_Intensity')}")
-
-    # print(f"Negative indices: {neg_indices}")
 
     # Use mask removal function to remove masks/outlines with these indices
     mask_remover = MaskRemover(segmentor)
