@@ -11,7 +11,6 @@ import torch
 
 from cellpose import dynamics
 
-FITC_AVERAGE_THRESHOLD = 3518.125777339155  # calculate using /home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/segmentation/threshold_calculation.ipynb
 
 class MaskRemover:
     def __init__(self, segmentor: DefaultCellposeSegmentor):

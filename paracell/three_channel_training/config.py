@@ -34,6 +34,7 @@ class PseudolabelConfig:
     """Configuration for general pseudolabelling."""
     seg_chan1: str
     seg_chan2: str
+    no_gfp_threshold: float
 
 
 @dataclass

@@ -25,7 +25,7 @@ def run_preprocess(config: Config) -> None:
             raw_img_dir=run.raw_image_path,
             target_wells=run.no_gfp_wells,
             target_var="FITC_Mean_Intensity",
-            cutoff=0.99,
+            cutoff=config.pseudolabel.no_gfp_threshold,
         )
 
         # Generate GFP+ pseudolabels based on threshold
