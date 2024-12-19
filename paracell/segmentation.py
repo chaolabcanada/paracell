@@ -51,8 +51,10 @@ class DefaultCellposeSegmentor(Segmentor):
         self.seg_chan1 = seg_chan1
         self.seg_chan2 = seg_chan2
         self.suffixes = [seg_chan1, seg_chan2]
-        self.channels = [0, 1] # r, g
+        # Red and green channels, based on cellpose conventions.
+        self.channels = [1, 2]
         self.channel_axis = None
+        self.diameter = diameter
         self.outlines = None # previous outlines
         self.override = override
         self.output_path = output_path
@@ -61,7 +63,8 @@ class DefaultCellposeSegmentor(Segmentor):
         return self._model is not None
 
     def initialize(self):
-        self._model = models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
+        # TODO: set up the diam mean properly.
+        self._model = models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'), nchan=2)
     
     def deallocate(self):
         self._model = None
@@ -114,7 +117,7 @@ class DefaultCellposeSegmentor(Segmentor):
         masks, flows, styles = self._model.eval(
             seg_inputs,
             channels=self.channels,
-            diameter=100,
+            diameter=self.diameter,
             batch_size=8,
             channel_axis=self.channel_axis,
             normalize=True,
@@ -144,6 +147,23 @@ class DefaultCellposeSegmentor(Segmentor):
 
         del seg_inputs, masks, flows, styles, out_paths
 
+    def segment_image(self, seg_input: np.ndarray, include_outlines_list: bool = False) -> tuple:
+        masks, flows, styles = self._model.eval(
+            seg_input,
+            channels=self.channels,
+            diameter=self.diameter,
+            batch_size=8,
+            channel_axis=self.channel_axis,
+            normalize=True,
+            **self.params
+        )
+
+        outlines = manip.masks_to_outlines(masks)
+
+        if include_outlines_list:
+            return masks, outlines, utils.outlines_list(masks)
+        else:
+            return masks, outlines
 
     def segment_fov(self, fov: FOV, include_outlines_list: bool = False) -> tuple:
         """Segment FOV (not from disk, perform inference) using Cellpose model.
@@ -168,7 +188,7 @@ class DefaultCellposeSegmentor(Segmentor):
         masks, flows, styles = self._model.eval(
             seg_input,
             channels=self.channels,
-            diameter=100,
+            diameter=self.diameter,
             batch_size=8,
             channel_axis=self.channel_axis,
             normalize=True,
