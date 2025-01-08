@@ -403,26 +403,14 @@ class FOV:
 
         return self._parent_path
 
-    def set_parent_path(self, path: Optional[str]) -> None:
+    def set_parent_path(self, path: str) -> None:
         """Sets the parent path of the FOV.
 
         Args:
-            path (str): Parent path (folder) containing the FOV.
-
-        Raises:
-            FileNotFoundError: Error occurs if no files are found matching the parent path + prefix.
+            path (str): Parent path (folder) containing the FOV.\
+                Ie, directory with raw microscopy images.
         """
-        if path is None:
-            return
-
-        self._parent_path = path  # Set parent path from plate or other source
-
-        # Check that there are files matching parent path + prefix
-        # If not, raise an error
-        matching = glob.glob(os.path.join(path, f"{self.prefix}*"))
-
-        if len(matching) == 0:
-            raise FileNotFoundError(f"No files found matching {path}{self.prefix}*")
+        self._parent_path = path
 
     def get_parent(self):
         """Get parent Well of the FOV.
