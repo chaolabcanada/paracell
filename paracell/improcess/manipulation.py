@@ -2,13 +2,13 @@
 # Author: David Nguyen
 # Source: /home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/segmentation/outlines_masks.ipynb
 
+from typing import List
 import numpy as np
 import cv2
 import matplotlib.pyplot as plt
 import cellpose.utils as cp_utils
 
-
-def get_cell_indices(cp_masks: np.ndarray) -> list:
+def get_cell_indices(cp_masks: np.ndarray) -> List[int]:
     """Get cell indices from Cellpose masks.
     
     Args:

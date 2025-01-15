@@ -123,10 +123,7 @@ def run_paracell_default_segmentor(config: Config) -> None:
                 if not segmentor.is_loaded():
                     segmentor.initialize()
 
-                masks, outlines = segmentor.segment_fov(fov)
-                fov.set_masks(masks)
-                fov.set_outlines(outlines)
-
+                segmentor.segment_fov(fov, update_fov=True)
                 pool.apply_async(WellManager.analyze_fov, (well, fov, segmentor, analyses, raw_image_path, channels, base_path))
         
         # Deallocate the segmentor and wait for the tasks to finish.

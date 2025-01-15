@@ -188,7 +188,7 @@ def run_analysis(plate_name: str, image_dir: str, output_dir: str, channels: Opt
                             divider="--3D Decon_",
                             suffixes=channels
                         )
-                        masks, outlines = segmentor.get_seg_outputs(fov)
+                        # masks, outlines = segmentor.get_seg_outputs(fov)
         
         if analyze_fovs:
             segmentor.deallocate() # no longer needed
