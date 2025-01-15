@@ -6,18 +6,21 @@ Author: @floppase
 import os
 import glob
 import datetime
-from typing import List
+from typing import List, Optional
 import fnmatch
+import numpy as np
+import cv2
 
 from paradata import Cell, FOV, Well, Plate
 from paralog import get_paralogger
+from segmentation import CellposeLoadSegmentor
 import paracell.improcess.manipulation as manip
 import feature_extraction.analysis as analysis
 import segmentation
 
 class FOVManager:
-    @classmethod
-    def get_prefix(cls, fpath: str, divider: str = "--3D Decon_") -> str:
+    @staticmethod
+    def get_prefix(fpath: str, divider: str = "--3D Decon_") -> str:
         """Get prefix from file path.
 
         Args:
@@ -34,8 +37,8 @@ class FOVManager:
 
         return prefix
 
-    @classmethod
-    def from_path(cls, fpath: str, divider: str) -> FOV:
+    @staticmethod
+    def from_path(fpath: str, divider: str) -> FOV:
         """Create FOV object from path of a channel image.
 
         Args:
@@ -45,7 +48,7 @@ class FOVManager:
         Returns:
             FOV: FOV object created from image.
         """
-        prefix = cls.get_prefix(fpath, divider)
+        prefix = FOVManager.get_prefix(fpath, divider)
 
         fov = FOV(prefix)
 
@@ -53,35 +56,95 @@ class FOVManager:
 
         return fov
 
-    @classmethod
-    def construct_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> None:
-        """Construct cells for a given FOV (perform segmentation and create cell objects.)
+    @staticmethod
+    def load_seg(fov: FOV, seg_path: str) -> None:
+        """Loads masks and outlines from a seg.npy file into the FOV.
 
         Args:
-            fov (FOV): FOV object to segment
-            segmentor (segmentation.Segmentor): Segmentation model to pass in
-
-        Returns:
-            None
+            fov (FOV): FOV to add masks and outlines to.
+            seg_path (str): Path to the seg.npy file.
         """
-        # Get masks file (different intensity pixel for each mask)
+        fov.set_seg_path(seg_path)
+        CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
 
-        print(f"Getting seg outputs for {fov.prefix} - seg_path: {fov.seg_path}")
-        masks, outlines = segmentor.get_seg_outputs(fov)
-
-        fov.set_masks(masks)
-        fov.set_outlines(outlines)
+    @staticmethod
+    def construct_cells(fov: FOV, masks: Optional[np.ndarray] = None) -> None:
+        """Adds the cells from the masks as cell objects to the FOV.
         
-        # Create cell objects from masks
-        cell_idxs: list = manip.get_cell_indices(masks)
+        Args:
+            fov (FOV): FOV to update cells of.\
+                Previous cells are overwritten!
+            masks (Optional[np.ndarray]): Masks to use.\
+                Takes precedence over FOV masks, if specified.
+        Raises:
+            ValueError: If masks is None and fov.masks is None.
+        """
+        if masks is None:
+            masks = fov.masks
 
-        # Iterate through indices and create cell objects
+        # This means that there are no masks for the
+        # FOV or the function args.
+        if masks is None:
+            raise ValueError("No masks provided or found in FOV.")
+
+        # Overwrite any existing FOV cells.
+        for cell in fov.cells:
+            cell.deallocate()
+        fov.cells = []
+
+        cell_idxs = manip.get_cell_indices(masks)
         for idx in cell_idxs:
             cell = Cell(idx)
             cell.set_outline_idx(idx)
             cell.set_parent_fov(fov)
-            
+
             fov.add_cell(cell)
+            cell.update_seg(cell._outline_idx)
+
+    @staticmethod
+    def fov_from_image_dir(prefix: str, image_dir: str, well: Optional[Well] = None) -> FOV:
+        """Creates a base FOV from the raw image dir. Channels are not loaded.
+
+        Args:
+            prefix (str): Prefix of the FOV.
+            image_dir (str): Path to the directory containing the raw microscopy images.
+            well (Optional[Well]): Well FOV belongs to. Defaults to None.
+
+        Returns:
+            FOV: FOV object created from image directory.
+        """
+        fov = FOV(prefix)
+        fov.set_parent_path(image_dir)
+        fov.set_parent(well)
+
+        return fov
+    
+    @staticmethod
+    def fov_from_image(image_path: str, channel_order: Optional[List[str]] =
+                       ["FITC", "Cyan", "DAPI"]) -> FOV:
+        """Loads an FOV directly from an image file.
+
+        Args:
+            image_path (str): Path to the image file.
+            channel_order (List[str]): Mapping of the image channels to\
+                the FOV channel names. This is the RGBA colour order, or
+                the ordering of the tif colour channels.
+
+        Returns:
+            FOV: FOV object loaded with the channels of the image.
+        """
+        image = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
+
+        if len(image.shape) == 3:
+            image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        elif len(image.shape) == 4:
+            image = cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA)
+
+        fov = FOV("unnamed-fov")
+        for channel, i in enumerate(channel_order):
+            fov.channels[channel] = image[:, :, i]
+
+        return fov
 
 
 class WellManager:
