@@ -12,6 +12,7 @@ from paradata import Plate, Well, FOV, Cell
 import segmentation
 from paracell.manager import PlateFactory, WellManager, FOVManager
 from paracell.improcess import manipulation as manip
+from paracell.paralog import get_paralogger
 
 class Deserializer(ABC):
     @classmethod
@@ -110,10 +111,11 @@ class FOVDeserializer(Deserializer):
         Returns:
             FOV: FOV object with cells loaded into it.
         """
+        logger = get_paralogger()
+
         # Load segmentation data into FOV object
-        masks, outlines = segmentor.get_seg_outputs(fov)
-        fov.set_masks(masks)
-        fov.set_outlines(outlines)
+        fov.set_seg_path(segmentor.get_seg_path(fov))
+        segmentor.segment_fov(fov, update_fov=True)
 
         # Read cell CSV and load them into the FOV
         cell_csv_path = fov.csv_path
@@ -126,14 +128,14 @@ class FOVDeserializer(Deserializer):
                 .to_dict(orient="records")
             )
         except:
-            warnings.warn(f"Could not read cell CSV file at {cell_csv_path}. Skipping cell loading.")
+            logger.warning(f"Could not read cell CSV file at {cell_csv_path}. Skipping cell loading.")
             return fov
 
         # Iterate through the rows of the cell dataframe
         for cell_dict in cell_records:
             # Check if the cell belongs to the current FOV
             if cell_dict["METADATA__FOV_UUID"] != fov._uuid.hex:
-                warnings.warn(
+                logger.warning(
                     f"Skipped cell {cell_dict['METADATA__UUID']} as it does not belong to current FOV."
                 )
                 continue
@@ -143,7 +145,7 @@ class FOVDeserializer(Deserializer):
 
             # Load outlines for the cell
             fov.add_cell(curr_cell)
-        
+
         return fov
 
     @classmethod

@@ -226,26 +226,43 @@ class DefaultCellposeSegmentor(FOVSegmentor):
         self._seg_chans = [seg_chan1, seg_chan2]
         self.set_seg_dir(output_path)
 
+        self._save_flows = False
+
         # Diameter of cells in FOV used for segmentation.
         # This is NOT the diameter for the model!
         self._diameter = 100
         self._channel_axis = None
         self._channels = [1, 2]
 
+    @property
+    def save_flows(self):
+        return self._save_flows
+
     def create_model(self):
         return models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
 
     def save_seg_output(self, seg_output: CellposeSegmentationOutput, fov: FOV):
         """Save segmentation output to file."""
-        io.masks_flows_to_seg(
-            images=self.get_seg_input(fov),
-            masks=seg_output.masks,
-            flows=seg_output.flows,
-            # this can be a single string based on the actual cellpose implementation
-            file_names=self.get_seg_path(fov),
-            channels=None,
-            diams=None
-        )
+        flows = seg_output.flows
+        if not self._save_flows:
+            # Cellpose gui sometimes saves flows like this.
+            # But they may also save it as [[], [], [], [], [[]]]
+            # Based on the docs the last two arrays are used internally.
+            flows = [
+                [], [], []
+            ]
+
+        dat = {
+            "outlines": seg_output.outlines,
+            "masks": seg_output.masks,
+            "chan_choose": [1, 2],
+            "ismanual": np.zeros(seg_output.masks.max(), bool),
+            "filename": self.get_seg_path(fov),
+            "flows": flows,
+            "diameter": None
+        }
+
+        np.save(self.get_seg_path(fov), dat)
 
     def segment_images(self, images: List[np.ndarray]) -> List[CellposeSegmentationOutput]:
         masks, flows, styles = self._model.eval(
