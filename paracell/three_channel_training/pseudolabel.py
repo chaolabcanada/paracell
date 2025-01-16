@@ -14,8 +14,8 @@ import pandas as pd
 from paracell.paradata import Cell, Well, Plate, FOV
 from paracell.manager import FOVManager
 import paracell.paracell_io as pclio
-from paracell.segmentation import DefaultCellposeSegmentor
-from paracell.improcess.maskremover import MaskRemover
+from paracell.segmentation import DefaultCellposeSegmentor, CellposeLoadSegmentor
+from paracell.improcess.maskremover import export_filtered_dat
 from paracell.paralog import get_paralogger
 
 def filter_fov_gfp_pos(
@@ -59,11 +59,8 @@ def filter_fov_gfp_pos(
 
         cell.deallocate()
 
-    # Use mask removal function to remove masks/outlines with these indices
-    mask_remover = MaskRemover(segmentor)
-
     # Save the new dat to a _filtered_seg.npy file in the same directory as the original _seg.npy file
-    mask_remover.export_filtered_dat(fov=fov, outline_mask_num=neg_indices)
+    export_filtered_dat(fov=fov, outline_mask_num=neg_indices)
     torch.cuda.empty_cache()
     fov.deallocate()
 
@@ -78,9 +75,11 @@ def pseudolabel_gfp_plus(
     fitc_average_threshold: float,
     n_jobs: int,
 ):
-    segmentor = DefaultCellposeSegmentor(
-        seg_chan1=seg_chan1, seg_chan2=seg_chan2, output_path=output_path
-    )
+    # segmentor = DefaultCellposeSegmentor(
+    #     seg_chan1=seg_chan1, seg_chan2=seg_chan2, output_path=output_path
+    # )
+    segmentor = CellposeLoadSegmentor()
+    segmentor.set_seg_dir(output_path)
 
     logger = get_paralogger()
 

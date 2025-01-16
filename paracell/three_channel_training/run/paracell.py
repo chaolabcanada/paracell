@@ -95,7 +95,7 @@ def run_paracell_default_segmentor(config: Config) -> None:
         plate.to_json(os.path.join(base_path, "plate.json"))
 
         # TODO: add the paracell segmentor configs.
-        segmentor = segmentation.DefaultCellposeSegmentor(output_path=base_path, override=False)
+        segmentor = segmentation.DefaultCellposeSegmentor(output_path=base_path)
         pool = ThreadPool(n_workers) # pool for analysis
 
         for well in tqdm(plate.wells, desc="Wells"):
@@ -117,14 +117,14 @@ def run_paracell_default_segmentor(config: Config) -> None:
 
             # Add all the analyses first, since segmentation is blocking.
             for fov in to_analyze:
-                pool.apply_async(WellManager.analyze_fov, (well, fov, segmentor, analyses, raw_image_path, channels, base_path))
+                pool.apply_async(WellManager.analyze_fov, (well, fov, segmentation.CellposeLoadSegmentor(), analyses, raw_image_path, channels, base_path))
 
             for fov in to_segment:
                 if not segmentor.is_loaded():
                     segmentor.initialize()
 
-                segmentor.segment_fov(fov, update_fov=True)
-                pool.apply_async(WellManager.analyze_fov, (well, fov, segmentor, analyses, raw_image_path, channels, base_path))
+                segmentor.save_seg_output(segmentor.segment_fov(fov, update_fov=True), fov)
+                pool.apply_async(WellManager.analyze_fov, (well, fov, segmentation.CellposeLoadSegmentor(), analyses, raw_image_path, channels, base_path))
         
         # Deallocate the segmentor and wait for the tasks to finish.
         pool.close()

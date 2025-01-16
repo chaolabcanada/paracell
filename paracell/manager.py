@@ -90,7 +90,7 @@ class FOVManager:
         # Overwrite any existing FOV cells.
         for cell in fov.cells:
             cell.deallocate()
-        fov.cells = []
+        fov._cells = []
 
         cell_idxs = manip.get_cell_indices(masks)
         for idx in cell_idxs:
@@ -248,10 +248,10 @@ class WellManager:
             suffixes=channels
         )
 
-        FOVManager.construct_cells(
-            fov=fov,
-            segmentor=segmentor
-        )
+        if fov.masks is None:
+            segmentor.segment_fov(fov, update_fov=True)
+
+        FOVManager.construct_cells(fov)
 
         for cell in fov.cells:
             cell: Cell
