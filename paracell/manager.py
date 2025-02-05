@@ -146,6 +146,35 @@ class FOVManager:
 
         return fov
 
+    @staticmethod
+    def load_presegmented_fov(fov_prefix_name: str, parent_dir: str, seg_dir: str) -> FOV:
+        """Loads an FOV with its channels and cell masks presegmented.
+
+        The default channels are loaded into the FOV.
+
+        Args:
+            fov_prefix_name (str): Relative file name of FOV excluding channels.
+            parent_dir (str): Directory of the raw tif images. 
+            seg_dir (str): Directory of the segmented cells.
+
+        Returns:
+            FOV: FOV with channels and cells loaded.
+        """
+        fov = FOV(fov_prefix_name)
+        fov.set_parent_path(parent_dir)
+        fov.set_seg_path(
+            f"{os.path.join(seg_dir, fov_prefix_name)}_seg.npy"
+        )
+        fov.load_channels()
+
+        # Add masks/outlines to FOV.
+        CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
+
+        # Construct the cells
+        FOVManager.construct_cells(fov)
+
+        return fov
+
 
 class WellManager:
     @classmethod
@@ -224,13 +253,12 @@ class WellManager:
             fov.set_parent_path(parent_path)
             well.add_fov(fov)
 
-    def analyze_fov(well: Well, fov: FOV, segmentor: segmentation.Segmentor, analyses: List[analysis.CellAnalysisMixin], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
+    def analyze_fov(well: Well, fov: FOV, analyses: List[analysis.CellAnalysisMixin], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
         """Analyze a single FOV.
 
         Args:
             well (paradata.Well): Well that the FOV belongs to.
             fov (paradata.FOV): FOV to analyze.
-            segmentor (segmentation.Segmentor): Segmentor object to use.
             analyses (List[analysis.CellAnalysisMixin]): Analyses to perform on the FOV.
             test_dir (str): Parent path of the FOV (path where raw images are located and will be loaded from).
             channels (List[str]): Channels to load and analyze.
@@ -249,7 +277,7 @@ class WellManager:
         )
 
         if fov.masks is None:
-            segmentor.segment_fov(fov, update_fov=True)
+            CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
 
         FOVManager.construct_cells(fov)
 

@@ -2,6 +2,7 @@
 import os
 from paracell.three_channel_training.config import Config
 from paracell.three_channel_training import pseudolabel, fprocess
+from paracell.paralog import get_paralogger
 
 def run_preprocess(config: Config) -> None:
     # Run all preprocessing steps prior to model training
@@ -24,18 +25,21 @@ def run_preprocess(config: Config) -> None:
             target_plate_dir=run.base_path,
             raw_img_dir=run.raw_image_path,
             target_wells=run.no_gfp_wells,
-            target_var="FITC_Mean_Intensity",
+            target_var="PSEUDOLABEL__Cyan_Sub_Mean_Intensity",
             cutoff=config.pseudolabel.no_gfp_threshold,
         )
 
+        logger = get_paralogger()
+        logger.info(f"Pseudolabel threshold: {thresh}")
+
         # Generate GFP+ pseudolabels based on threshold
         pseudolabel.pseudolabel_gfp_plus(
-            seg_chan1=config.pseudolabel.seg_chan1,
-            seg_chan2=config.pseudolabel.seg_chan2,
             target_plate_dir=run.base_path,
             output_path=run.base_path,
             fitc_average_threshold=thresh,
             n_jobs=config.n_jobs,
+            save_gui_data=config.pseudolabel.save_gui_data,
+            save_cl_flows=config.pseudolabel.save_cl_flows,
         )
 
         # Merge raw images into 3-channel RGB images for training / evaluation

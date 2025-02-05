@@ -30,7 +30,7 @@ def run_train_model(config: Config) -> None:
         log_dir=os.path.join(config.tensorboard_dir, curr_model_name)
     )
     logger = logging.getLogger(train.__name__)
-    logger.setLevel(logging.DEBUG)
+    logger.setLevel(logging.INFO)
     handler = trainer.TrainsegLogHandler(train_messages, writer)
     logger.addHandler(handler)
     # # TODO: UNCOMMENT THIS and remove below.
@@ -44,7 +44,6 @@ def run_train_model(config: Config) -> None:
         datefmt="%H:%M:%S"
     ))
     logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
 
     # Get train and test files
     train_files = []
@@ -82,7 +81,9 @@ def run_train_model(config: Config) -> None:
 
     # train cellpose model
     model = models.CellposeModel(
-        model_type=None, gpu=True, nchan=curr_nchan, diam_mean=config.cellpose.diam_mean
+        model_type=None, gpu=True, nchan=curr_nchan,
+        diam_mean=config.cellpose.diam_mean,
+        pretrained_model=config.cellpose.pretrained_model
     )  # normally, model_type = 'cyto3'
 
     train_path, X, y, lbl = train.train_seg(
@@ -98,10 +99,15 @@ def run_train_model(config: Config) -> None:
         normalize=True,
         weight_decay=1e-4,
         SGD=True,
-        learning_rate=0.1,
+        # TODO: Examine if this fixes the diameter issue.
+        rescale=False,
+        learning_rate=config.cellpose.learning_rate,
         n_epochs=config.cellpose.n_epochs,
-        save_every=5,
+        save_every=config.cellpose.save_every,
         save_path=config.cellpose.model_save_path,
         model_name=curr_model_name,
-        nchan=curr_nchan
+        nchan=curr_nchan,
+        cellpose_model=model,
+        test_dir=config.runs[0].test_dir,
+        tensorboard=writer
     )
