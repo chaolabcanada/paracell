@@ -255,7 +255,7 @@ class DefaultCellposeSegmentor(FOVSegmentor):
         dat = {
             "outlines": seg_output.outlines,
             "masks": seg_output.masks,
-            "chan_choose": [1, 2],
+            "chan_choose": [2, 3],
             "ismanual": np.zeros(seg_output.masks.max(), bool),
             "filename": self.get_seg_path(fov),
             "flows": flows,
@@ -304,7 +304,9 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
         self._channel_axis = channel_axis
 
     def create_model(self):
+        # diam_mean isn't specified since it'll be overwritten
+        # by the value from the loaded model.
         return models.CellposeModel(
-            gpu=True, pretrained_model=self.model_path, device=torch.device('cuda'),
-            diam_mean=100, nchan=3
+            gpu=True, pretrained_model=self.model_path,
+            device=torch.device('cuda'), nchan=3
         )

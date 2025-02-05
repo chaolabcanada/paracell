@@ -140,7 +140,8 @@ def compute_flows_inplace(
 
 
 def export_filtered_dat(
-    fov: FOV, outline_mask_num: list, filtered_seg_dest: str = ""
+    fov: FOV, outline_mask_num: list, filtered_seg_dest: str = "",
+    save_gui_data: bool = False, save_cl_flows: bool = False
 ):
     """Get and export filtered data to file
 
@@ -156,9 +157,27 @@ def export_filtered_dat(
     dat = np.load(fov.seg_path, allow_pickle=True).item()
 
     # This is to help with pseudolabelling.
-    # Saving the masks so that our modified gui doesn't
-    # need to rerun cyto3 each time.
-    dat["cached_masks"] = np.copy(dat["masks"])
+    if save_gui_data:
+        # Saving the masks so that our modified gui doesn't
+        # need to rerun cyto3 each time.
+        dat["cached_masks"] = np.copy(dat["masks"])
+
+        # Save the threshold values to help with pseudolabelling.
+        cell_threshold_values = {
+            "cyan_sub": [],
+            "fitc_average": [],
+            # this is multiplied so 1% is 100 and 100% is 10000
+            "red_percentage": []
+        }
+        for cell in fov.cells:
+            # we're going to assume there are no gaps in the cell numbering system, and it's cells of the cached_masks.
+            cell_threshold_values["cyan_sub"].append(cell.get_statistic("PSEUDOLABEL__Cyan_Sub_Mean_Intensity"))
+            cell_threshold_values["fitc_average"].append(cell.get_statistic("PSEUDOLABEL__FITC_Mean_Intensity"))
+            cell_threshold_values["red_percentage"].append(cell.get_statistic("PSEUDOLABEL__Red_Percentage"))
+        
+        # convert all the arrays to numpy arrays.
+        cell_threshold_values = {k: np.array(v) for k, v in cell_threshold_values.items()}
+        dat["cell_threshold_values"] = cell_threshold_values
 
     # Filter out selected masks and outlines
     outline_arr, mask_arr = get_filtered_masks_and_outlines(
@@ -169,7 +188,8 @@ def export_filtered_dat(
     dat["masks"] = mask_arr
 
     # compute flows inplace using new labels
-    dat = compute_flows_inplace(dat)
+    if save_cl_flows:
+        dat = compute_flows_inplace(dat)
 
     # Export to file
     if filtered_seg_dest == "":
