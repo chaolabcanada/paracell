@@ -220,7 +220,7 @@ class FOVSegmentor(Segmentor):
 
 class DefaultCellposeSegmentor(FOVSegmentor): 
     def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI",
-                 output_path: str = ""):
+                 output_path: str = "", image_diam: int = 30):
         super().__init__()
         self.params = params
         self._seg_chans = [seg_chan1, seg_chan2]
@@ -230,7 +230,7 @@ class DefaultCellposeSegmentor(FOVSegmentor):
 
         # Diameter of cells in FOV used for segmentation.
         # This is NOT the diameter for the model!
-        self._diameter = 100
+        self._diameter = image_diam
         self._channel_axis = None
         self._channels = [1, 2]
 
@@ -287,7 +287,7 @@ class DefaultCellposeSegmentor(FOVSegmentor):
 class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
     def __init__(self, model_path: str,
                  seg_chan1: str = "FITC", seg_chan2: str = "Cyan", seg_chan3: str = "DAPI",
-                 output_path: str = "", channel_axis: int = -1):
+                 output_path: str = "", channel_axis: int = -1, image_diam: int = 100):
         self.params = {
             'flow_threshold': 0.7,
             'cellprob_threshold': -3,
@@ -299,7 +299,7 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
         self._model = self.create_model()
 
         # These are params for the default CellposeSegmentor to seg the images.
-        self._diameter = 100
+        self._diameter = image_diam
         self._channels = None
         self._channel_axis = channel_axis
 

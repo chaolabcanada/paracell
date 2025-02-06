@@ -99,7 +99,8 @@ def run_train_model(config: Config) -> None:
         normalize=True,
         weight_decay=1e-4,
         SGD=True,
-        # TODO: Examine if this fixes the diameter issue.
+        # Allowing resize results in poor pref when
+        # all the size of the cell diameters are correct.
         rescale=False,
         learning_rate=config.cellpose.learning_rate,
         n_epochs=config.cellpose.n_epochs,
