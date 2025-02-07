@@ -1,11 +1,11 @@
 import os
 from abc import ABC, abstractmethod
-from typing import List, Union, Optional
+from typing import List, Union, Optional, Generic, TypeVar
 
 import numpy as np
 import torch
 
-from cellpose import models, utils, io
+from cellpose import models, utils
 from paradata import FOV
 import paracell.improcess.manipulation as manip
 
@@ -26,8 +26,10 @@ class CellposeSegmentationOutput(SegmentationOutput):
         super().__init__(masks, outlines)
         self.flows = flows
 
+SegmentationOutputGeneric = TypeVar("SegmentationOutputGeneric", bound=SegmentationOutput)
 
-class Segmentor(ABC):
+
+class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
     """Base class for anything relted to the segmentation of FOVs."""
 
     def __init__(self):
@@ -35,7 +37,7 @@ class Segmentor(ABC):
 
     @abstractmethod
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
-                    update_fov: Optional[bool] = True) -> SegmentationOutput:
+                    update_fov: Optional[bool] = True) -> SegmentationOutputGeneric:
         """Segment a FOV.
 
         Args:
@@ -103,7 +105,7 @@ class Segmentor(ABC):
         return seg_path
 
 
-class CellposeLoadSegmentor(Segmentor):
+class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
     """Pseudosegmentor that loads presegmented cellpose masks from file."""
 
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
@@ -127,7 +129,7 @@ class CellposeLoadSegmentor(Segmentor):
         return output
 
 
-class FOVSegmentor(Segmentor):
+class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
     """Segmentor used for segmenting FOVs into masks and outlines."""
 
     def __init__(self):
@@ -158,22 +160,22 @@ class FOVSegmentor(Segmentor):
         ])
 
     @abstractmethod
-    def segment_images(self, images: List[np.ndarray]) -> List[SegmentationOutput]:
+    def segment_images(self, images: List[np.ndarray]) -> List[SegmentationOutputGeneric]:
         """Segment a list of images."""
         pass
 
     @abstractmethod
-    def save_seg_output(self, seg_output: SegmentationOutput, fov: FOV):
+    def save_seg_output(self, seg_output: SegmentationOutputGeneric, fov: FOV):
         """Save segmentation output to file."""
         pass
 
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
-                    update_fov: Optional[bool] = True) -> SegmentationOutput:
+                    update_fov: Optional[bool] = True) -> SegmentationOutputGeneric:
         return self.bulk_segment_fovs(fovs=[fov], update_fovs=update_fov,
                                        include_outlines_list=include_outlines_list)[0]
     
     def bulk_segment_fovs(self, fovs: List[FOV], update_fovs: Optional[bool] = False,
-                          include_outlines_list: Optional[bool] = True) -> List[SegmentationOutput]:
+                          include_outlines_list: Optional[bool] = True) -> List[SegmentationOutputGeneric]:
         """Segment FOVs in bulk, typically in list of batch sizes.
         
         This method loads required FOV channels, if not already loaded.
@@ -185,7 +187,7 @@ class FOVSegmentor(Segmentor):
             include_outlines_list (bool, optional): Whether or not to compute outlines list.\
                 Defaults to False.
         Returns:
-            List[SegmentationOutput]: List of segmentation outputs.
+            List[SegmentationOutputGeneric]: List of segmentation outputs.
         """
         seg_inputs = []
         for fov in fovs:
@@ -209,7 +211,7 @@ class FOVSegmentor(Segmentor):
         return seg_outputs
 
     def bulk_segment_and_save_fovs(self, fovs: List[FOV], update_fovs: bool = False,
-                                   include_outlines_list: bool = False) -> List[SegmentationOutput]:
+                                   include_outlines_list: bool = False) -> List[SegmentationOutputGeneric]:
         """Bulk segments FOVs and saves the segmentation outputs to files."""
         seg_outputs = self.bulk_segment_fovs(fovs, update_fovs, include_outlines_list)
         for seg_output, fov in zip(seg_outputs, fovs):
@@ -218,7 +220,7 @@ class FOVSegmentor(Segmentor):
         return seg_outputs
 
 
-class DefaultCellposeSegmentor(FOVSegmentor): 
+class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]): 
     def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI",
                  output_path: str = "", image_diam: int = 30):
         super().__init__()
@@ -255,6 +257,8 @@ class DefaultCellposeSegmentor(FOVSegmentor):
         dat = {
             "outlines": seg_output.outlines,
             "masks": seg_output.masks,
+            # This is for cellpose gui.Generally the pseudolabelled image
+            # have green/blue as the cyto and nuc channels.
             "chan_choose": [2, 3],
             "ismanual": np.zeros(seg_output.masks.max(), bool),
             "filename": self.get_seg_path(fov),
