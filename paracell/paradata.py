@@ -110,6 +110,10 @@ class Cell:
             dtype=np.uint8
         )
 
+        # The copy is so the large temp array is deallocated from memory.
+        self._mask = self._mask.copy()
+        self._outline = self._outline.copy()
+
     def set_outline_idx(self, idx: int) -> None:
         """Set the outline index of the cell within the FOV.
 
