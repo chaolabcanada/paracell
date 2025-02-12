@@ -141,7 +141,7 @@ class FOVManager:
             image = cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA)
 
         fov = FOV("unnamed-fov")
-        for channel, i in enumerate(channel_order):
+        for i, channel in enumerate(channel_order):
             fov.channels[channel] = image[:, :, i]
 
         return fov
