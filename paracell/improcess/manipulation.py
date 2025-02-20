@@ -2,16 +2,13 @@
 # Author: David Nguyen
 # Source: /home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/segmentation/outlines_masks.ipynb
 
+from typing import List
 import numpy as np
 import cv2
 import matplotlib.pyplot as plt
 import cellpose.utils as cp_utils
 
-
-# ------
-# Mask functions
-# ------
-def get_cell_indices(cp_masks: np.ndarray) -> list:
+def get_cell_indices(cp_masks: np.ndarray) -> List[int]:
     """Get cell indices from Cellpose masks.
     
     Args:
@@ -27,24 +24,30 @@ def get_cell_indices(cp_masks: np.ndarray) -> list:
 
     return final_indices
 
-def get_mask(masks: np.ndarray, idx: int, dtype: np.dtype = bool) -> np.ndarray:
-    """Get a binary mask for a given cell index in image.
-    
+
+def get_single_idx(idx_img: np.ndarray, idx: int, dtype: np.dtype = np.uint8) -> np.ndarray:
+    """Gets a binary mask where 1s are pixels of the idx_img
+    with value idx and the rest are 0s.
+
     Args:
-        masks (np.ndarray): 2D array with cell indices.
+        idx_img (np.ndarray): 2D array to create a mask from.\
+            It can be a mask or an outline image,\
+            and should have pixels of value idx within.
         idx (int): Cell index to get mask for (range: 1 - X cells).
-        dtype (np.dtype): Data type for the mask.
-    
-    Returns: Image with binary(0 and 1) mask for given cell index (not cropped).
+        dtype (np.dtype, optional): Data type of the output image. Defaults to np.uint8.
+
+    Returns:
+        np.ndarray: 2D array of 0s and 1s where 1s are pixels of idx. 
     """
-    return np.asarray(masks == idx, dtype=dtype)
+    return np.asarray(idx_img == idx, dtype=dtype)
+
 
 def get_bbox(obj: np.ndarray) -> tuple:
     """Get x1, y1, x2, y2 coordinates for bounding box of object.
     
     Args: 
         obj (np.ndarray): 2D array of the cell only.\
-        Can be cell mask or outline.\
+        Can be cell mask or outline with data type of np.uint8.\
         Note: there must be ONLY the cell in the image.
     
     Returns:
@@ -52,6 +55,7 @@ def get_bbox(obj: np.ndarray) -> tuple:
     """
     x, y, width, height = cv2.boundingRect(obj)
     return (x, y, x+width-1, y+height-1)
+
 
 def crop_image(image: np.ndarray, bbox: tuple):
     """Crop image based on bounding box coordinates.
@@ -67,6 +71,7 @@ def crop_image(image: np.ndarray, bbox: tuple):
 
     return cropped_image
 
+
 def get_cropped_mask(masks: np.ndarray, idx: int, dtype: np.dtype = np.uint16) -> np.ndarray:
     """Get a cropped binary mask for a given cell index in image.
 
@@ -78,17 +83,13 @@ def get_cropped_mask(masks: np.ndarray, idx: int, dtype: np.dtype = np.uint16) -
     Returns:
         np.ndarray: _description_
     """
-    mask = get_mask(masks, idx, dtype)
+    mask = get_single_idx(masks, idx, dtype)
     bbox = get_bbox(mask)
 
     cropped_mask = crop_image(mask, bbox)
 
     return cropped_mask
 
-# ---------
-# Outline Functions
-# ---------
-# Tests must be implemented before use
 
 def get_outline_coords(dat_outlines: np.ndarray, idx: int, mode: str = "npwhere"):
     """Coordinates in np.where output format - is a tuple of format (y_coords: list, x_coords: list)."""
@@ -99,6 +100,7 @@ def get_outline_coords(dat_outlines: np.ndarray, idx: int, mode: str = "npwhere"
     else:
         return npwhere_to_xy_coords(outline_coords)
 
+
 def npwhere_to_xy_coords(coords: tuple):
     """Cellpose output format 
     All (x, y) pairs form the outline of the cell"""
@@ -107,6 +109,7 @@ def npwhere_to_xy_coords(coords: tuple):
     xy_coords = [(x, y) for y, x in zip(y_coords, x_coords)]
 
     return xy_coords
+
 
 def xy_coords_to_npwhere(xy_coords: list):
     """Convert list of (x, y) coordinates to np.where format.
@@ -118,18 +121,6 @@ def xy_coords_to_npwhere(xy_coords: list):
 
     return coords
 
-def get_outline(outlines: np.ndarray, idx: int, dtype: np.dtype = np.uint16) -> np.ndarray:
-    """Get a binary mask for a given cell index in image.
-    
-    Args:
-        outlines (np.ndarray): Outlines image.
-        idx (int): Cell index to get mask for (range: 1 - X cells).
-        dtype (np.dtype): Data type for the mask.
-    
-    Returns: 
-        outline_img: Image with binary(0 and 1) outline mask for given cell index (not cropped).
-    """
-    return np.asarray(outlines == idx, dtype=dtype)
 
 def thicken_outline(outline_img: np.ndarray, thickness: int = 0, dtype=np.uint16) -> np.ndarray:
     """Dilates outline of cell by specified thickness
@@ -148,6 +139,7 @@ def thicken_outline(outline_img: np.ndarray, thickness: int = 0, dtype=np.uint16
 
     return outline_dilated
 
+
 def show_outline(dat_outlines, outline_coords, dtype: np.dtype = np.uint16, thickness=0) -> np.ndarray:
     """Show outlines (can alter thickness)
     
@@ -165,6 +157,7 @@ def show_outline(dat_outlines, outline_coords, dtype: np.dtype = np.uint16, thic
 
         return outline_img
 
+
 def masks_to_outlines(masks: np.ndarray) -> np.ndarray:
     """Get labelled outlines from Cellpose masks.
 
@@ -181,9 +174,7 @@ def masks_to_outlines(masks: np.ndarray) -> np.ndarray:
 
     return outlines
 
-# ------
-# Validation functions
-# ------
+
 def validate_mask_outline_parity(masks: np.ndarray, outlines: np.ndarray):
     """Validate that the mask and outline are of the same cell.
     

@@ -1,32 +1,7 @@
-from typing import Tuple, List, Union
-import os
-
-import glob
-from joblib import delayed, Parallel
+from typing import List
 import logging
 import re
-import sys
-from datetime import datetime
-import typer
-
-# ds
-import numpy as np
-import pandas as pd
-import torch
 from torch.utils.tensorboard import SummaryWriter
-
-# cellpose
-from cellpose import io, models, train
-from cellpose.resnet_torch import CPnet
-
-# import our custom modules
-import pseudolabel
-import fprocess
-from tqdm import tqdm
-from paracell.paradata import Cell, Well, Plate, FOV
-import paracell.paracell_io as pclio
-from paracell.segmentation import DefaultCellposeSegmentor
-
 
 class TrainsegLogHandler(logging.Handler):
     def __init__(self, train_messages: List[str], writer: SummaryWriter):
@@ -70,8 +45,7 @@ class TrainsegLogHandler(logging.Handler):
         # Tensorboard integration
         # https://pytorch.org/docs/stable/tensorboard.html
         parsed = self.parse_train_message(record.getMessage())
-        self.writer.add_scalar("Loss/train", parsed["train_loss"], parsed["epoch"])
-        self.writer.add_scalar("Loss/test", parsed["test_loss"], parsed["epoch"])
+        self.writer.add_scalars("Loss", {"train": parsed["train_loss"], "test": parsed["test_loss"]}, parsed["epoch"])
         self.writer.add_scalar("LR", parsed["lr"], parsed["epoch"])
 
 

@@ -1,216 +1,204 @@
 # Author: David Nguyen
 # Date: July 4, 2024
 
-import copy
-from typing import Optional
+from typing import Optional, Tuple
 import numpy as np
-from paracell.paradata import Cell, FOV
-import paracell.paracell_io as pclio
-from paracell.segmentation import DefaultCellposeSegmentor
 import torch
-
 from cellpose import dynamics
+from paracell.paradata import FOV
+from paracell.paralog import get_paralogger
 
-FITC_AVERAGE_THRESHOLD = 3518.125777339155  # calculate using /home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/segmentation/threshold_calculation.ipynb
+def calculate_num_cells(mask_or_outline: np.ndarray) -> int:
+    """Calculate the number of cells in a mask.
 
-class MaskRemover:
-    def __init__(self, segmentor: DefaultCellposeSegmentor):
-        self.segmentor = segmentor
+    Args:
+        mask (np.ndarray): Mask array
 
-    @classmethod
-    def calculate_num_cells(cls, mask_or_outline: np.ndarray) -> int:
-        """Calculate the number of cells in a mask.
+    Returns:
+        int: Number of cells
+    """
+    return len(np.unique(mask_or_outline)) - 1
 
-        Args:
-            mask (np.ndarray): Mask array
 
-        Returns:
-            int: Number of cells
-        """
-        # print(np.unique(mask_or_outline))
-        return len(np.unique(mask_or_outline)) - 1
+def reorder_image_idx(image: np.ndarray) -> np.ndarray:
+    """Reorders pixel values(usually represent masks/outline idx)
+    in place to be consecutive. This ensures there are no gaps in
+    the cell numbering system.
 
-    @classmethod
-    def reorder_masks(cls, outline_arr: np.ndarray, mask_arr: np.ndarray) -> tuple:
-        """Modifies mask_arr and outlines_arr to ensure that there
-        are no gaps in the cell numbering system.
+    Args:
+        image (np.ndarray): Image to reorder.
 
-        Args:
-            mask_arr (np.ndarray): Original mask array
-            outline_arr (np.ndarray): Original outlines array
+    Returns:
+        np.ndarray: Reordered image.
 
-        Returns:
-            tuple: Outlines array and mask array with reordered cell IDs as intensities.
-        """
-        # Get sorted unique values in mask_arr and outlines_arr
-        unique_vals_mask = np.unique(mask_arr)
-        unique_vals_outlines = np.unique(outline_arr)
+    Raises:
+        ValueError: If there is no background/intensity=0 pixels.
+    """
+    unique_vals = np.unique(image)
 
-        # Throw error if unique values are not the same
-        if not np.all(unique_vals_mask == unique_vals_outlines):
-            raise ValueError("Unique values in mask and outlines do not match.")
+    if unique_vals[0] != 0:
+        raise ValueError("No background/intensity=0? Recheck inputs.")
 
-        # Throw error if there is no background
-        if unique_vals_mask[0] != 0:
-            raise ValueError("No background/intensity=0? Recheck inputs.")
+    # Replace mask/outline idx with consecutive numbering.
+    for i, val in enumerate(unique_vals[1:], start=1):
+        image[image == val] = i
 
-        # Reorder cell IDs to be consecutive
-        for i, val in enumerate(unique_vals_mask):
-            # Skip 0 as it is background
-            # Should be i=0 and val=0
-            if val == 0:
-                continue
+    return image
 
-            # Replace cell ID with consecutive numbering (starting with 1)
-            mask_arr[mask_arr == val] = i
-            outline_arr[outline_arr == val] = i
 
-        return outline_arr, mask_arr
+def is_consecutive(arr):
+    unique_vals = np.unique(arr)
 
-    def is_consecutive(arr):
-        unique_vals = np.unique(arr)
+    print(f"Current unique values: {unique_vals}")
 
-        print(f"Current unique values: {unique_vals}")
+    return sorted(unique_vals.tolist()) == list(range(0, len(unique_vals)))
 
-        return sorted(unique_vals.tolist()) == list(range(0, len(unique_vals)))
 
-    @classmethod
-    def compare_vs_original(cls, dat, filtered_outlines, filtered_masks, neg_indices):
-        print(
-            f"Number of cells in original outlines: {cls.calculate_num_cells(dat['outlines'])}"
+def compare_vs_original(dat, filtered_outlines, filtered_masks, neg_indices):
+    print(
+        f"Number of cells in original outlines: {calculate_num_cells(dat['outlines'])}"
+    )
+    print(
+        f"Number of cells in original masks: {calculate_num_cells(dat['masks'])}"
+    )
+
+    print(
+        f"Number of cells in filtered outlines: {calculate_num_cells(filtered_outlines)}"
+    )
+    print(
+        f"Number of cells in filtered masks: {calculate_num_cells(filtered_masks)}"
+    )
+
+    # Check if filtered outlines and masks are consecutive
+    print(f"Outline IDs are consecutive: {is_consecutive(filtered_outlines)}")
+
+    print(
+        f"Expected difference in number of cells: {len(neg_indices)}, actual difference: {calculate_num_cells(dat['outlines']) - calculate_num_cells(filtered_outlines)}"
+    )
+
+
+def get_filtered_masks_and_outlines(
+    masks: np.ndarray, outlines: np.ndarray,
+    outline_mask_num: list
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Removes(zeros out) selected outlines and masks.
+    Masks are reordered to be consecutive.
+
+    Note: Outlines are assumed to be valid for the given masks.\
+        Ie, all outlines are contained within the same idx mask.
+
+    Args:
+        masks (np.ndarray): Cellpose masks
+        outlines (np.ndarray): Cellpose outlines
+        outline_mask_num (list): Intensities to be zeroed out (corresponding to outline/mask number).
+
+    Returns:
+        tuple: Modified outline_arr, mask_arr; with selected outlines and masks zeroed out.
+    """
+    # Zero out and reorder the masks.
+    filtered_masks = np.copy(masks)
+    filtered_masks[np.isin(filtered_masks, outline_mask_num)] = 0
+    filtered_masks = reorder_image_idx(filtered_masks)
+
+    # Since we assume masks are valid and background is 0,
+    # we can use masks to mask the outlines.
+    filtered_outlines = (outlines > 0) * filtered_masks
+    return filtered_outlines, filtered_masks
+
+
+def compute_flows_inplace(
+    dat: np.ndarray, device: Optional[str] = None
+) -> dict:
+    """Compute flows for a single set of masks and save them in place.
+
+    Args:
+        dat (dict): Dictionary containing masks.
+        device (Optional[str], optional): Device to use for flow computation. Defaults to None.
+
+    Returns:
+        dict: Updated dictionary with computed flows.
+    """
+    if not device:
+        device = (
+            torch.device("cuda")
+            if torch.cuda.is_available()
+            else torch.device("cpu")
         )
-        print(
-            f"Number of cells in original masks: {cls.calculate_num_cells(dat['masks'])}"
-        )
+    else:
+        device = torch.device(device)
 
-        print(
-            f"Number of cells in filtered outlines: {cls.calculate_num_cells(filtered_outlines)}"
-        )
-        print(
-            f"Number of cells in filtered masks: {cls.calculate_num_cells(filtered_masks)}"
-        )
+    # get labels
+    masks = dat["masks"]
 
-        # Check if filtered outlines and masks are consecutive
-        print(f"Outline IDs are consecutive: {cls.is_consecutive(filtered_outlines)}")
+    # compute flows from labels
+    curr_im_flows = dynamics.labels_to_flows([masks], device=device)[0]
 
-        print(
-            f"Expected difference in number of cells: {len(neg_indices)}, actual difference: {cls.calculate_num_cells(dat['outlines']) - cls.calculate_num_cells(filtered_outlines)}"
-        )
+    # save computed flows under new key
+    dat["cl_computed_flows"] = curr_im_flows
 
-    @classmethod
-    def get_filtered_masks_and_outlines(
-        cls, dat: dict, outline_mask_num: list, highlight=False
-    ):
-        """Get identical objects to Cellpose data dictionary, but with selected outlines
-            and masks removed. Selected outlines will be zeroed out.
+    return dat
 
-        Args:
-            dat (dict): Data dictionary containing outlines, masks, and other Cellpose data
-            outline_mask_num (list): Intensities to be zeroed out (corresponding to outline/mask number).
 
-        Returns:
-            tuple: Modified outline_arr, mask_arr; with selected outlines and masks zeroed out.
-        """
-        outline_mask_num = [i for i in outline_mask_num]
+def export_filtered_dat(
+    fov: FOV, outline_mask_num: list, filtered_seg_dest: str = "",
+    save_gui_data: bool = False, save_cl_flows: bool = False
+):
+    """Get and export filtered data to file
 
-        if highlight:
-            zero_val = 1337
-        else:
-            zero_val = 0
+    Args:
+        dat (dict): Data dictionary from original segmentation
+        outline_arr (np.ndarray): Outline array with selected outlines zeroed out
+        mask_arr (np.ndarray): Mask array with selected masks zeroed out
 
-        outline_arr = np.copy(dat["outlines"])
-        mask_arr = np.copy(dat["masks"])
+    Returns:
+        numpy object that can be saved using np.save -> FOV_seg_filtered.npy.
+    """
+    # Load data from segmentation path
+    dat = np.load(fov.seg_path, allow_pickle=True).item()
 
-        # Get coordinates of outlines and masks to filter
-        # outline_mask_num are the intensities that will be zeroed out
-        outline_filter_coords = np.where(np.isin(dat["outlines"], outline_mask_num))
-        mask_filter_coords = np.where(np.isin(dat["masks"], outline_mask_num))
+    # This is to help with pseudolabelling.
+    if save_gui_data:
+        # Saving the masks so that our modified gui doesn't
+        # need to rerun cyto3 each time.
+        dat["cached_masks"] = np.copy(dat["masks"])
 
-        # Zero out selected coords in outline and mask
-        outline_arr[outline_filter_coords] = zero_val
-        mask_arr[mask_filter_coords] = zero_val
+        # Save the threshold values to help with pseudolabelling.
+        cell_threshold_values = {
+            "cyan_sub": [],
+            "fitc_average": [],
+            # this is multiplied so 1% is 100 and 100% is 10000
+            "red_percentage": []
+        }
+        for cell in fov.cells:
+            # we're going to assume there are no gaps in the cell numbering system, and it's cells of the cached_masks.
+            cell_threshold_values["cyan_sub"].append(cell.get_statistic("PSEUDOLABEL__Cyan_Sub_Mean_Intensity"))
+            cell_threshold_values["fitc_average"].append(cell.get_statistic("PSEUDOLABEL__FITC_Mean_Intensity"))
+            cell_threshold_values["red_percentage"].append(cell.get_statistic("PSEUDOLABEL__Red_Percentage"))
+        
+        # convert all the arrays to numpy arrays.
+        cell_threshold_values = {k: np.array(v) for k, v in cell_threshold_values.items()}
+        dat["cell_threshold_values"] = cell_threshold_values
 
-        """
-        # Print expected outputs for debugging
-        print(f"Expected {len(outline_mask_num)} outlines and masks to be zeroed out.")
+    # Filter out selected masks and outlines
+    outline_arr, mask_arr = get_filtered_masks_and_outlines(
+        dat["masks"], dat["outlines"], outline_mask_num=outline_mask_num
+    )
 
-        cls.compare_vs_original(
-            dat, outline_arr, mask_arr, neg_indices=outline_mask_num
-        )
-        """
-        outline_arr, mask_arr = cls.reorder_masks(outline_arr, mask_arr)
+    dat["outlines"] = outline_arr
+    dat["masks"] = mask_arr
 
-        return outline_arr, mask_arr
+    # compute flows inplace using new labels
+    if save_cl_flows:
+        dat = compute_flows_inplace(dat)
 
-    def compute_flows_inplace(
-        self, dat: np.ndarray, device: Optional[str] = None
-    ) -> dict:
-        """Compute flows for a single set of masks and save them in place.
+    # Export to file
+    if filtered_seg_dest == "":
+        filtered_seg_dest = fov.seg_path.replace("_seg.npy", "_filtered_seg.npy")
 
-        Args:
-            dat (dict): Dictionary containing masks.
-            device (Optional[str], optional): Device to use for flow computation. Defaults to None.
+    np.save(filtered_seg_dest, dat, allow_pickle=True)
 
-        Returns:
-            dict: Updated dictionary with computed flows.
-        """
-        if not device:
-            device = (
-                torch.device("cuda")
-                if torch.cuda.is_available()
-                else torch.device("cpu")
-            )
-        else:
-            device = torch.device(device)
+    get_paralogger().debug(
+        f"Exported {fov.prefix}'s filtered masks and outlines to {filtered_seg_dest}!"
+    )
 
-        # get labels
-        masks = dat["masks"]
-
-        # compute flows from labels
-        curr_im_flows = dynamics.labels_to_flows([masks], device=device)[0]
-
-        # save computed flows under new key
-        dat["cl_computed_flows"] = curr_im_flows
-
-        return dat
-
-    def export_filtered_dat(
-        self, fov: FOV, outline_mask_num: list, filtered_seg_dest: str = ""
-    ):
-        """Get and export filtered data to file
-
-        Args:
-            dat (dict): Data dictionary from original segmentation
-            outline_arr (np.ndarray): Outline array with selected outlines zeroed out
-            mask_arr (np.ndarray): Mask array with selected masks zeroed out
-
-        Returns:
-            numpy object that can be saved using np.save -> FOV_seg_filtered.npy.
-        """
-        # Load data from segmentation path
-        dat = np.load(fov.seg_path, allow_pickle=True).item()
-
-        dat_modified = copy.deepcopy(dat)
-
-        # Filter out selected masks and outlines
-        outline_arr, mask_arr = self.get_filtered_masks_and_outlines(
-            dat, outline_mask_num=outline_mask_num
-        )
-
-        dat_modified["outlines"] = outline_arr
-        dat_modified["masks"] = mask_arr
-
-        # compute flows inplace using new labels
-        dat_modified = self.compute_flows_inplace(dat_modified)
-
-        # Export to file
-        if filtered_seg_dest == "":
-            filtered_seg_dest = fov.seg_path.replace("_seg.npy", "_filtered_seg.npy")
-
-        np.save(filtered_seg_dest, dat_modified, allow_pickle=True)
-
-        print(
-            f"Exported {fov.prefix}'s filtered masks and outlines to {filtered_seg_dest}!"
-        )
-
-        return dat_modified
+    return dat

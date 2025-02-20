@@ -2,15 +2,18 @@ import logging
 from typing import Optional
 
 
-def get_paralogger() -> logging.Logger:
-    """Gets the logger for paracell related logs."""
+def get_paralogger(default_handlers: Optional[bool] = False) -> logging.Logger:
+    """Gets the logger for paracell related logs.
+
+    Args:
+        default_handlers (bool, optional): If default paralog handlers should be added if missing.
+    """
 
     logger = logging.getLogger("paracell")
 
     # Add the handlers if there aren't any.
-    if not logger.handlers:
+    if default_handlers and not logger.handlers:
         add_default_paralog_handlers(logger)
-        logger.warning("No handlers present on Paracell logger. Defaulting them.")
 
     return logger
 

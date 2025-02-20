@@ -17,8 +17,8 @@ app = typer.Typer(pretty_exceptions_enable=False)
 # TODO: Change to fit Cellpose nomenclature (train -> holdout)
 @app.command("evaluate")
 def evaluate(model_path: str, test_dir: str, channels: int = 0, diam_mean: int = 100, iou: float = 0.5):
-    # Call _evaluate with all config params here
-    image_stats, image_stats_summary = evaluator._evaluate(
+    # Call evaluate with all config params here
+    image_stats, image_stats_summary = evaluator.evaluate(
         model_path=model_path,
         test_directory=test_dir,
         cellpose_channels=channels,
