@@ -5,6 +5,7 @@ from typing import List, Type
 from paradata import FOV, Cell
 
 class CellAnalysisMixin(ABC):
+    name: str
     prefix: str
 
     @classmethod
@@ -31,15 +32,15 @@ class ImageAnalysisMixin(ABC):
 class AnalysisMixin(CellAnalysisMixin, ImageAnalysisMixin):
     pass
 
-def get_cell_analysis_classes(modules: List[ModuleType], prefixes: List[str]) -> List[Type[CellAnalysisMixin]]:
+def get_cell_analysis_classes(modules: List[ModuleType], names: List[str]) -> List[Type[CellAnalysisMixin]]:
     """Gets all feature extraction classes from the specified modules
-    with the prefixes from the list.
+    with the names from the list.
 
     Args:
         modules (List[ModuleType]): Module with the feature extraction classes.
-        prefixes (List[str]): Prefixes of the feature extraction classes we want. If None, all classes are returned.
+        names (List[str]): Names of the feature extraction classes we want. If None, all classes are returned.
     Return:
-        List[Type[CellAnalysisMixin]]: Feature extraction classes of the prefixes inside modules.
+        List[Type[CellAnalysisMixin]]: Feature extraction classes of the names inside modules.
     """
 
     outputs = []
@@ -48,7 +49,7 @@ def get_cell_analysis_classes(modules: List[ModuleType], prefixes: List[str]) ->
         return (inspect.isclass(cls) and 
                 issubclass(cls, CellAnalysisMixin) and
                 cls != CellAnalysisMixin and
-                (prefixes is None or cls.prefix in prefixes))
+                (names is None or cls.name in names))
 
     for mod in modules:
         filtered_modules = inspect.getmembers(mod, predicate=filter_class)

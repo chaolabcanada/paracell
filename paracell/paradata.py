@@ -100,15 +100,19 @@ class Cell:
         # get mask & outline from fov - outline_idx
         # pixel values - 1 = cell 1, 2 = cell 2, ... 0 = background
         # Need to get mask, bbox, then crop. Crop to save memory.
-        self._mask = manip.get_mask(self.fov.masks, outline_idx, dtype=np.uint8)
+        self._mask = manip.get_single_idx(self.fov.masks, outline_idx, dtype=np.uint8)
         self._bbox = manip.get_bbox(self._mask)
         self._mask = ops.cropped_img(self._mask, self._bbox)
 
-        self._outline = manip.get_outline(
+        self._outline = manip.get_single_idx(
             ops.cropped_img(self.fov.outlines, self._bbox),
             outline_idx,
             dtype=np.uint8
         )
+
+        # The copy is so the large temp array is deallocated from memory.
+        self._mask = self._mask.copy()
+        self._outline = self._outline.copy()
 
     def set_outline_idx(self, idx: int) -> None:
         """Set the outline index of the cell within the FOV.
@@ -403,26 +407,14 @@ class FOV:
 
         return self._parent_path
 
-    def set_parent_path(self, path: Optional[str]) -> None:
+    def set_parent_path(self, path: str) -> None:
         """Sets the parent path of the FOV.
 
         Args:
-            path (str): Parent path (folder) containing the FOV.
-
-        Raises:
-            FileNotFoundError: Error occurs if no files are found matching the parent path + prefix.
+            path (str): Parent path (folder) containing the FOV.\
+                Ie, directory with raw microscopy images.
         """
-        if path is None:
-            return
-
-        self._parent_path = path  # Set parent path from plate or other source
-
-        # Check that there are files matching parent path + prefix
-        # If not, raise an error
-        matching = glob.glob(os.path.join(path, f"{self.prefix}*"))
-
-        if len(matching) == 0:
-            raise FileNotFoundError(f"No files found matching {path}{self.prefix}*")
+        self._parent_path = path
 
     def get_parent(self):
         """Get parent Well of the FOV.

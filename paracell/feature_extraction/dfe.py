@@ -103,11 +103,8 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
         for chan_name in fov.channels.keys():
             chan_image = fov.get_processed_channel(plabel="float32", channel=chan_name)
 
-            # get cell mask
-            masked_chan_image = chan_image * cell.mask
-
-            # crop to cell boundaries
-            cell_chan_image = ops.cropped_img(masked_chan_image, cell.bbox)
+            # crop to cell boundaries and mask it
+            cell_chan_image = ops.cropped_img(chan_image, cell.bbox) * cell.mask
 
             # repeat each channel to become grayscale 3-chan image
             chan_stacked = np.stack((cell_chan_image,) * 3, axis=-1)
@@ -120,10 +117,6 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
                 centred_cell_image, None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX
             ).astype(np.uint8)
 
-            debug.print_image_statistics(
-                masked_chan_image,
-                f"masked_chan_image - Cell {cell.outline_idx}__{chan_name}",
-            )
             debug.print_image_statistics(
                 cell_chan_image,
                 f"cell_chan_image - Cell {cell.outline_idx}__{chan_name}",
@@ -186,11 +179,8 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
             chan_image = fov.get_processed_channel(plabel="float32", channel=chan_name)
             curr_colour = self.colour_dict[chan_name]
 
-            # multiply by mask
-            masked_chan_image = chan_image * cell.mask
-
-            # crop to cell boundaries
-            cell_chan_image = ops.cropped_img(masked_chan_image, cell.bbox)
+            # crop to cell boundaries and mask the channel
+            cell_chan_image = ops.cropped_img(chan_image, cell.bbox) * cell.mask
 
             # Get colored image
             coloured_im = ops.colour_image(cell_chan_image, curr_colour.value)

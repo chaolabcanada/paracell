@@ -42,12 +42,12 @@ class TestThreshImg:
         ]
 
         chan_blue = [
-        [10, 0, 19],
-        [0, 0, 80],
-        [25, 0, 13]
+            [10, 0, 19],
+            [0, 0, 80],
+            [25, 0, 13]
         ]
 
-        np_chans = (np.array(x, dtype=np.uint8) for x in [chan_red, chan_green, chan_blue])
+        np_chans = [np.array(x, dtype=np.uint8) for x in [chan_red, chan_green, chan_blue]]
         img = np.stack(np_chans, axis=-1)
 
         expected = np.array([

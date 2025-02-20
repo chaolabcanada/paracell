@@ -14,12 +14,12 @@ import pandas as pd
 from paracell.paradata import Cell, Well, Plate, FOV
 from paracell.manager import FOVManager
 import paracell.paracell_io as pclio
-from paracell.segmentation import DefaultCellposeSegmentor
-from paracell.improcess.maskremover import MaskRemover
+from paracell.segmentation import DefaultCellposeSegmentor, CellposeLoadSegmentor
+from paracell.improcess.maskremover import export_filtered_dat
 from paracell.paralog import get_paralogger
 
 def filter_fov_gfp_pos(
-    fov: FOV, segmentor: DefaultCellposeSegmentor, fitc_average_threshold: float
+    fov: FOV, segmentor: DefaultCellposeSegmentor, fitc_average_threshold: float, save_gui_data: bool, save_cl_flows: bool
 ) -> None:
     """Filter out cells with FITC mean intensity below a certain threshold.
 
@@ -29,6 +29,9 @@ def filter_fov_gfp_pos(
         fov (FOV): FOV object to filter
         segmentor (DefaultCellposeSegmentor): Segmentor to use for segmentation
         fitc_average_threshold (float): Threshold for FITC mean intensity
+        save_gui_data (bool): Whether to save properties that help with manual\
+            pseudolabelling in the GUI.
+        save_cl_flows (bool): Whether to save `cl_computed_flows`.
     """
     logger = get_paralogger()
     fov = pclio.FOVDeserializer.read_cells(fov, segmentor)
@@ -54,19 +57,13 @@ def filter_fov_gfp_pos(
         cell: Cell
 
         # Obtain indices of all cells with "INTENSITY__Average_FITC_Intensity" < FITC_AVERAGE_THRESHOLD
-        if cell.get_statistic("FITC_Mean_Intensity") < fitc_average_threshold:
+        if cell.get_statistic("PSEUDOLABEL__Cyan_Sub_Mean_Intensity") < fitc_average_threshold:
             neg_indices.append(cell.outline_idx)
 
         cell.deallocate()
-        # print(f"Cell skipped because mean intensity = {cell.get_statistic('INTENSITY__Average_FITC_Intensity')}")
-
-    # print(f"Negative indices: {neg_indices}")
-
-    # Use mask removal function to remove masks/outlines with these indices
-    mask_remover = MaskRemover(segmentor)
 
     # Save the new dat to a _filtered_seg.npy file in the same directory as the original _seg.npy file
-    mask_remover.export_filtered_dat(fov=fov, outline_mask_num=neg_indices)
+    export_filtered_dat(fov=fov, outline_mask_num=neg_indices, save_gui_data=save_gui_data, save_cl_flows=save_cl_flows)
     torch.cuda.empty_cache()
     fov.deallocate()
 
@@ -74,16 +71,15 @@ def filter_fov_gfp_pos(
 
 
 def pseudolabel_gfp_plus(
-    seg_chan1: str,
-    seg_chan2: str,
     target_plate_dir: str,
     output_path: str,
     fitc_average_threshold: float,
     n_jobs: int,
+    save_gui_data: bool,
+    save_cl_flows: bool,
 ):
-    segmentor = DefaultCellposeSegmentor(
-        seg_chan1=seg_chan1, seg_chan2=seg_chan2, output_path=output_path
-    )
+    segmentor = CellposeLoadSegmentor()
+    segmentor.set_seg_dir(output_path)
 
     logger = get_paralogger()
 
@@ -97,7 +93,7 @@ def pseudolabel_gfp_plus(
 
         # use joblib to parallelize function execution
         Parallel(n_jobs=n_jobs)(
-            delayed(filter_fov_gfp_pos)(fov, segmentor, fitc_average_threshold)
+            delayed(filter_fov_gfp_pos)(fov, segmentor, fitc_average_threshold, save_gui_data, save_cl_flows)
             for fov in well.fovs
         )
 

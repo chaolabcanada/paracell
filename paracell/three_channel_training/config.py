@@ -34,6 +34,9 @@ class PseudolabelConfig:
     """Configuration for general pseudolabelling."""
     seg_chan1: str
     seg_chan2: str
+    no_gfp_threshold: float
+    save_cl_flows: bool
+    save_gui_data: bool
 
 
 @dataclass
@@ -66,6 +69,9 @@ class CellposeConfig:
 
     # paths
     model_save_path: str
+    pretrained_model: Optional[str]
+    learning_rate: float
+    save_every: int
 
 
 @dataclass
