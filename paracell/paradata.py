@@ -775,7 +775,7 @@ class Well:
 
 class Plate:
     def __init__(
-        self, name: str, path: str, plate_uuid: UUID = None, output_dir: str = ""
+        self, name: str, path: str, plate_uuid: Optional[uuid.UUID] = None, output_dir: str = ""
     ):
         if plate_uuid is None:
             self._uuid = uuid.uuid4()

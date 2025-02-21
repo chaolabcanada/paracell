@@ -149,7 +149,7 @@ def get_outlined_merged_fov(fov: FOV, thickness: int = 10,
 
 
 def get_coloured_outlined(merged_fov: np.ndarray, thickness: int, outlines: np.ndarray,
-                          idx_colouring: List[tuple[RGBColor, List[int]]]) -> np.ndarray:
+                          idx_colouring: List[tuple[tuple[int, int, int], List[int]]]) -> np.ndarray:
     """Creates an outlined image, similar to `get_outlined_merged_fov`, but 
     different outlines can be coloured differently.
 
@@ -171,10 +171,9 @@ def get_coloured_outlined(merged_fov: np.ndarray, thickness: int, outlines: np.n
     for colour, idx_list in idx_colouring:
         thickened_outlines = manip.thicken_outline(
             np.isin(outlines, idx_list).view(np.uint8),
-            thickness=thickness,
-            dtype=bool
+            thickness=thickness
         )
-        outlined_fov[thickened_outlines] = colour.value
+        outlined_fov[thickened_outlines.view(bool)] = colour
 
     return outlined_fov
 

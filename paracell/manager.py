@@ -16,7 +16,6 @@ from paralog import get_paralogger
 from segmentation import CellposeLoadSegmentor
 import paracell.improcess.manipulation as manip
 import feature_extraction.analysis as analysis
-import segmentation
 
 class FOVManager:
     @staticmethod
