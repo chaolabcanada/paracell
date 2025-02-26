@@ -8,7 +8,7 @@ from torch.utils.data import Dataset
 # NOTE: For now i have kept image and mask paths to be a list. let me know if we need to change this.
 class CellposeDataset(Dataset):
     def __init__(self, image_paths, mask_paths, transform=None, target_transform=None, 
-                 resize=None, normalize=True):
+                 resize=None, normalize=True, is_train=True):
         """
         Args:
             image_paths (list): List of file paths to the images (e.g. .tif).
@@ -18,6 +18,7 @@ class CellposeDataset(Dataset):
             resize (tuple, optional): Desired output size as (width, height).
                                       If provided, images and masks are resized to this.
             normalize (bool, optional): If True, scales image pixel values to [0, 1]. Kind of important in our case.
+            is_train (bool, optional): If we want to apply train transforms. Test images are raw images.
         """
         assert len(image_paths) == len(mask_paths), (
             "Number of images must match the number of masks."
@@ -67,6 +68,11 @@ class CellposeDataset(Dataset):
         if mask is None:
             raise ValueError(f"Mask not found or unable to read: {mask_path}")
 
+        if not self.is_train:
+            return image, {
+                "masks": mask,
+                "image_id": idx
+            }
         # --------------------
         # 3) (Optional) Resize
         # --------------------
@@ -94,4 +100,7 @@ class CellposeDataset(Dataset):
         else:
             mask = torch.from_numpy(mask).long()
 
-        return image, mask
+        return image, {
+            "masks": mask,
+            "image_id": idx
+        }
