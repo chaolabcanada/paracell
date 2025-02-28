@@ -11,7 +11,7 @@ from feature_extraction.analysis import CellAnalysisMixin
 from paracell.paradata import Cell, FOV, Well
 from paracell.improcess import illumination
 from paracell.manager import PlateFactory, WellManager
-import paracell.segmentation as segmentation
+from paracell.segmentors import DefaultCellposeSegmentor
 from paracell.three_channel_training.config import Config
 from paracell.improcess.ops import cropped_img
 from paracell.paralog import get_paralogger
@@ -138,7 +138,7 @@ def run_paracell_default_segmentor(config: Config) -> None:
         plate.to_json(os.path.join(base_path, "plate.json"))
 
         # TODO: add the paracell segmentor configs.
-        segmentor = segmentation.DefaultCellposeSegmentor(output_path=base_path)
+        segmentor = DefaultCellposeSegmentor(output_path=base_path)
         pool = ThreadPool(n_workers) # pool for analysis
 
         for well in tqdm(plate.wells, desc="Wells"):

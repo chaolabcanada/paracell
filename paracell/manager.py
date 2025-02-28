@@ -13,9 +13,9 @@ import cv2
 
 from paradata import Cell, FOV, Well, Plate
 from paralog import get_paralogger
-from segmentation import CellposeLoadSegmentor
+from paracell.segmentors import CellposeLoadSegmentor
 import paracell.improcess.manipulation as manip
-import feature_extraction.analysis as analysis
+import paracell.feature_extraction.analysis as analysis
 
 class FOVManager:
     @staticmethod
