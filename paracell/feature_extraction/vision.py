@@ -7,8 +7,9 @@ import cv2
 import mahotas.features as mhf
 from paracell.improcess import ops, illumination
 from paracell.improcess.channels import add_thresh_channels
-from feature_extraction.analysis import CellAnalysisMixin
+from paracell.feature_extraction.analysis import CellAnalysisMixin
 from paracell.paradata import Cell, FOV
+from paracell.utils.general import safe_divide
 import numpy as np
 # import cupy as cp
 from skimage import measure
@@ -154,8 +155,11 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         # Cell mask is assumed to be an uint8 array
         # Contours for shape analysis using cv2
         contours, _ = cv2.findContours(cell.mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-        convex_hull = cv2.convexHull(contours[0])
-        M = cv2.moments(contours[0])
+        
+        largest_contour = max(contours, key=cv2.contourArea)
+
+        convex_hull = cv2.convexHull(largest_contour)
+        M = cv2.moments(largest_contour)
 
         # Calculate general cell characteristics
         if M["m00"] == 0:
@@ -186,8 +190,8 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         cell.add_statistic(f"{cls.prefix}__Fill_Coverage", total_cell_fill / bbox_area)
 
         # shape analysis
-        area = cv2.contourArea(contours[0])
-        perimeter = cv2.arcLength(contours[0], True)
+        area = cv2.contourArea(largest_contour)
+        perimeter = cv2.arcLength(largest_contour, True)
         cell.add_statistic(f"{cls.prefix}__Area", area)
          # len(cell.outline) # Perimeter in pixels (# of coordinate points in outline)
         cell.add_statistic(f"{cls.prefix}__Perimeter", perimeter)
@@ -200,13 +204,14 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         cell.add_statistic(f"{cls.prefix}__Convex_Area", convex_area)
 
         # http://www.cyto.purdue.edu/cdroms/micro2/content/education/wirth10.pdf
-        circularity = (4 * math.pi * area) / (perimeter ** 2)
+        circularity = safe_divide(4 * math.pi * area, convex_perimeter ** 2)
         cell.add_statistic(f"{cls.prefix}__Circularity", circularity)
-        cell.add_statistic(f"{cls.prefix}__Convexity", convex_perimeter / perimeter)
-        cell.add_statistic(f"{cls.prefix}__Solidity", area / convex_area)
+        cell.add_statistic(f"{cls.prefix}__Convexity", safe_divide(convex_perimeter, perimeter))
+        cell.add_statistic(f"{cls.prefix}__Solidity", safe_divide(area, convex_area))
         cell.add_statistic(f"{cls.prefix}__Aspect_Ratio", (y2-y1) / (x2-x1)) # height / width
-        cell.add_statistic(f"{cls.prefix}__Compactness", (4 * math.pi * area) / (perimeter ** 2))
+        cell.add_statistic(f"{cls.prefix}__Compactness", safe_divide((4 * math.pi * area), (perimeter ** 2)))
 
+        # TODO: try removing this since this is done in intensity analysis and this is confusing.
         for chan_name, chan in fov.channels.items():
             crop_chan_cell = ops.cropped_img(chan, cell.bbox) * cell.mask
             total_intensity = np.sum(crop_chan_cell)
@@ -214,7 +219,8 @@ class BasicShapeAnalysis(CellAnalysisMixin):
             # proportion of cell with non-zero pixels of channel k
             cell.add_statistic(
                 f"{cls.prefix}__Cell_Coverage_of_{chan_name}",
-                total_intensity / total_cell_fill)
+                safe_divide(total_intensity, total_cell_fill)
+            )
 
         return True
 
