@@ -1,8 +1,9 @@
 import inspect
 from abc import ABC, abstractmethod
 from types import ModuleType
-from typing import List, Type
+from typing import List, Type, Optional
 from paradata import FOV, Cell
+
 
 class CellAnalysisMixin(ABC):
     name: str
@@ -32,7 +33,8 @@ class ImageAnalysisMixin(ABC):
 class AnalysisMixin(CellAnalysisMixin, ImageAnalysisMixin):
     pass
 
-def get_cell_analysis_classes(modules: List[ModuleType], names: List[str]) -> List[Type[CellAnalysisMixin]]:
+
+def get_cell_analysis_classes(modules: List[ModuleType], names: Optional[List[str]]) -> List[Type[CellAnalysisMixin]]:
     """Gets all feature extraction classes from the specified modules
     with the names from the list.
 
