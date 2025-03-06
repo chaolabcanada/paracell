@@ -60,7 +60,7 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
         """
         self._seg_dir = seg_dir
 
-    def get_seg_path(self, fov: FOV, update_fov: Optional[bool] = False) -> str:
+    def get_seg_path(self, fov: FOV, update_fov: bool = False) -> str:
         """Gets path segemetations are saved to for an FOV.
 
         The path is the first path that exists (in the following order):
@@ -165,7 +165,7 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         pass
 
     @abstractmethod
-    def save_seg_output(self, seg_output: SegmentationOutputGeneric, fov: FOV):
+    def save_seg_output(self, seg_output: SegmentationOutputGeneric, save_path: str):
         """Save segmentation output to file."""
         pass
 
@@ -174,8 +174,8 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         return self.bulk_segment_fovs(fovs=[fov], update_fovs=update_fov,
                                        include_outlines_list=include_outlines_list)[0]
     
-    def bulk_segment_fovs(self, fovs: List[FOV], update_fovs: Optional[bool] = False,
-                          include_outlines_list: Optional[bool] = True) -> List[SegmentationOutputGeneric]:
+    def bulk_segment_fovs(self, fovs: List[FOV], update_fovs: Optional[bool] = True,
+                          include_outlines_list: Optional[bool] = False) -> List[SegmentationOutputGeneric]:
         """Segment FOVs in bulk, typically in list of batch sizes.
         
         This method loads required FOV channels, if not already loaded.
@@ -183,7 +183,7 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         Args:
             fovs (List[FOV]): List of FOVs to segment.
             update_fovs (bool, optional): Whether or not to update the FOVs' masks and outlines.\
-                Defaults to False.
+                Defaults to True.
             include_outlines_list (bool, optional): Whether or not to compute outlines list.\
                 Defaults to False.
         Returns:
@@ -210,12 +210,12 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
 
         return seg_outputs
 
-    def bulk_segment_and_save_fovs(self, fovs: List[FOV], update_fovs: bool = False,
+    def bulk_segment_and_save_fovs(self, fovs: List[FOV], update_fovs: bool = True,
                                    include_outlines_list: bool = False) -> List[SegmentationOutputGeneric]:
         """Bulk segments FOVs and saves the segmentation outputs to files."""
         seg_outputs = self.bulk_segment_fovs(fovs, update_fovs, include_outlines_list)
         for seg_output, fov in zip(seg_outputs, fovs):
-            self.save_seg_output(seg_output, fov)
+            self.save_seg_output(seg_output, self.get_seg_path(fov))
 
         return seg_outputs
 
@@ -243,7 +243,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
     def create_model(self):
         return models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
 
-    def save_seg_output(self, seg_output: CellposeSegmentationOutput, fov: FOV):
+    def save_seg_output(self, seg_output: CellposeSegmentationOutput, save_path: str):
         """Save segmentation output to file."""
         flows = seg_output.flows
         if not self._save_flows:
@@ -257,16 +257,16 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
         dat = {
             "outlines": seg_output.outlines,
             "masks": seg_output.masks,
-            # This is for cellpose gui.Generally the pseudolabelled image
+            # This is for cellpose gui. Generally the pseudolabelled image
             # have green/blue as the cyto and nuc channels.
             "chan_choose": [2, 3],
             "ismanual": np.zeros(seg_output.masks.max(), bool),
-            "filename": self.get_seg_path(fov),
+            "filename": save_path,
             "flows": flows,
             "diameter": None
         }
 
-        np.save(self.get_seg_path(fov), dat)
+        np.save(save_path, dat)
 
     def segment_images(self, images: List[np.ndarray]) -> List[CellposeSegmentationOutput]:
         masks, flows, styles = self._model.eval(
@@ -301,6 +301,8 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
 
         self.model_path = model_path
         self._model = self.create_model()
+
+        self._save_flows = False
 
         # These are params for the default CellposeSegmentor to seg the images.
         self._diameter = image_diam
