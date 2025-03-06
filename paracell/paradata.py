@@ -634,7 +634,6 @@ class FOV:
         except Exception as e:
             fov_dict["METADATA__Well"] = None
             fov_dict["METADATA__Plate"] = None
-            warnings.warn(f"Parent Well or Plate not set. {e}.")
 
         return fov_dict
 
@@ -744,7 +743,7 @@ class Well:
         Args:
             fov_dict (dict): Dictionary containing FOV metadata.
         """
-        self._fov_dicts.append
+        self._fov_dicts.append(fov_dict)
 
     def add_fov_metadata(self, fov: FOV) -> None:
         """Add FOV metadata to well.

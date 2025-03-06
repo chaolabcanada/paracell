@@ -1,6 +1,7 @@
-plate_name: CDH1_KO5_latest
-image_dir: /mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO5/Screen_001/processed/
-output_dir: /mnt/FNX/paracell2_outputs/CDH1_KO5_latest/
+plate_name: CDH1_KO6_Oct_New_Model
+plate_type: chao_lab
+image_dir: /mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO6_Oct_9_24/Screen_001/processed/
+output_dir: /mnt/FNX/paracell2_outputs/CDH1_KO6_Oct_New_Model/
 channels:
   - DAPI
   - Cyan
@@ -8,18 +9,26 @@ channels:
   - Cy5
   - FITC
 is_new_plate: true
-start_with: 1
-analyze_fovs: true
-parallel: false
+quality_control: true
+well_range: [0, null]
 n_workers: 8
-segmentation_config:
-  seg_chans: 2
-  seg_model_path: /mnt/FNX/paracell2_outputs/Sandbox/models/14_07_2024-20-48-36_CDH1_KO5_3CHAN_95.pt
-  seg_mode: bulk
-  seg_override: false
 illumination_correction_config:
-  use_illumcor: true
+  use_illumcor: false
   illumcor_model_path: default
   illumcor_path: default
-analysis_prefixes:
+segmentation_config:
+  channels: [DAPI, Cyan, FITC]
+  seg_model_path: /mnt/FNX/paracell2_outputs/three_channel_models/3ch_gfp_fs_v3/3ch_gfp_fs_v3.pt
+  seg_override: false
+  batch_size: 8
+  load_workers: 2
+  image_cell_diam: 100
+analyses:
+  # - Texture Analysis
+  # - Colocalization Analysis
   - Basic Shape Analysis
+  - Intensity Analysis
+  # - Object Analysis
+  # - Compartment Analysis
+  # - DINOv2
+  # - RGBDINOv2

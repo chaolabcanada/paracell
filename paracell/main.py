@@ -17,6 +17,7 @@ import pandas as pd
 import time
 
 import paracell.paradata as paradata
+from paracell.paralog import get_paralogger, add_default_paralog_handlers
 import paracell.manager as manager
 import paracell.paracell_io as pclio
 import paracell.segmentors as segmentation
@@ -24,10 +25,8 @@ import paracell.improcess as improcess
 from feature_extraction.analysis import get_cell_analysis_classes
 from paracell.feature_extraction import dfe, crop, vision
 from paracell.improcess import illumination
+from paracell.pipeline import run_analysis as run_analysis_pipeline
 
-logging.root.setLevel(logging.INFO)
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
 app = typer.Typer(pretty_exceptions_enable=False)
 
 @dataclass
@@ -305,48 +304,37 @@ def analyze(plate_name: str, image_dir: str, output_dir: str, channels: List[str
     )
 
 @app.command("run")
-def analyze_from_config(config_path: str, qc: bool = False):
+def analyze_from_config(config_path: Optional[str] = typer.Argument(default=None)):
     """Run analysis using a config file.
 
     Args:
-        config_path (str, optional): Path for paracell2 configuration file. Defaults to "/home/chao_lab/SynologyDrive/chaolab_HCS/paracell-sandbox/paracell2/config.yaml".
+        config_path (str, optional): Path for paracell2 configuration file. Defaults to "./config.yaml".
     """
+    logger = get_paralogger()
+
+    if config_path is None:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        config_path = os.path.join(script_dir, "config.yaml")
+
     # Check if config file exists
     if not os.path.isfile(config_path):
-        logger.critical(f"Config file {config_path} does not exist.")
+        logger.critical("Attempted to run analysis with config file that does not exist. %s", config_path)
         sys.exit(1)
 
     # Print config contents
-    print(f"Using config file: {config_path}")
-    with open(config_path, "r") as f:
-        print(f.read())
+    logger.info("Using config file: %s", config_path)
+    if logger.isEnabledFor(logging.DEBUG):
+        with open(config_path, "r") as f:
+            logger.debug(f.read())
 
     # Load config file
     config = OmegaConf.load(config_path)
+    run_analysis_pipeline(config)
 
-    print(f"Type of config: {type(config)}")
-
-    run_analysis(
-        plate_name=config.plate_name,
-        image_dir=config.image_dir,
-        output_dir=config.output_dir,
-        channels=config.channels,
-        is_new_plate=config.is_new_plate,
-        start_with=config.start_with,
-        analyze_fovs=config.analyze_fovs,
-        parallel=config.parallel,
-        n_workers=config.n_workers,
-        seg_chans=config.segmentation_config.seg_chans,
-        seg_model_path=config.segmentation_config.seg_model_path,
-        seg_mode=config.segmentation_config.seg_mode,
-        seg_override=config.segmentation_config.seg_override,
-        use_illumcor=config.illumination_correction_config.use_illumcor,
-        illumcor_model_path=config.illumination_correction_config.illumcor_model_path,
-        illumcor_path=config.illumination_correction_config.illumcor_path,
-        qc=qc,
-        analysis_names=config.analysis_names
-    )
 
 if __name__ == "__main__":
+    logger = get_paralogger()
+    logger.setLevel(logging.DEBUG)
+    add_default_paralog_handlers(logger)
     app()
     # cProfile.run("app()", sort="cumtime")
