@@ -19,6 +19,7 @@ from paracell.manager import PlateFactory, FOVManager
 from paracell.paradata import Plate, Well, FOV
 from paracell.feature_extraction.analysis import get_cell_analysis_classes, CellAnalysisMixin
 from paracell.feature_extraction import dfe, vision
+from paracell.cell_painting import create_cell_painting_plate
 
 
 def create_plate(
@@ -37,7 +38,11 @@ def create_plate(
         else:
             plate = PlateDeserializer.from_json(os.path.join(output_dir, "plate.json"))
     elif plate_type == "cell_painting":
-        raise NotImplementedError("Cell painting is not supported yet.")
+        # The cellpainting project dir is actually the batch's dir.
+        plate = create_cell_painting_plate(
+            image_dir,
+            plate_name
+        )
     else:
         raise ValueError(f"Invalid plate type: {plate_type}")
 
@@ -155,6 +160,7 @@ def _update_and_add_fov_metadata(
     fov_metadata_dict["METADATA__Plate"] = well.get_parent().uuid.hex
 
     well.add_fov_metadata_dict(fov_metadata_dict)
+
 
 def analyze_fov(
     fov: FOV,
