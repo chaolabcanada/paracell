@@ -1,5 +1,5 @@
 plate_name: CDH1_KO6_Oct_New_Model
-plate_type: chao_lab
+plate_type: chao_lab # chao_lab or cell_painting
 image_dir: /mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO6_Oct_9_24/Screen_001/processed/
 output_dir: /mnt/FNX/paracell2_outputs/CDH1_KO6_Oct_New_Model/
 channels:
@@ -10,7 +10,7 @@ channels:
   - FITC
 is_new_plate: true
 quality_control: true
-well_range: [0, null]
+well_range: [0, null] # [start_well, end_well]
 n_workers: 8
 illumination_correction_config:
   use_illumcor: false
