@@ -408,7 +408,7 @@ def run_quality_control(
         return
 
     all_cells_df = pd.concat(cell_csv_dfs)
-    all_cells_df.to_csv(os.path.join(output_dir, "all_cells.csv"), index=False)
+    all_cells_df.to_parquet(os.path.join(output_dir, "all_cells.parquet"), index=False)
 
     # Filter for numeric/nan columns, then drop nan rows for average stats
     numeric_cols = {}
@@ -435,7 +435,7 @@ def run_quality_control(
     fov_cells.reset_index(inplace=True)
     fov_cells = fov_cells[COLUMN_ORDERING]
 
-    fov_cells.to_csv(os.path.join(output_dir, "plate_cells.csv"), index=False)
+    fov_cells.to_parquet(os.path.join(output_dir, "plate_cells.parquet"), index=False)
 
     # Delete all CSVs
     for path in cell_csv_paths:
