@@ -4,9 +4,37 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
+from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
+from paracell.segmentation.dataset import CellposeDataset
+from cellpose.train import _loss_fn_seg  # <-- We'll use this for the Cellpose-style loss
 
-from dataset import CellposeDataset, get_transform
-from utils_copy import _loss_fn_seg  # <-- We'll use this for the Cellpose-style loss
+def get_lr_scheduler(
+    optimizer: optim.Optimizer,
+    epochs: int
+) -> SequentialLR:
+    """Creates a cosine annealing scheduler with linear warmup.
+
+    The warm up period is the first 10 epochs, or less if the total
+    number of epochs is less than 10. The epochs past 10 are the
+    cosine annealing period.
+
+    Args:
+        optimizer (optim.Optimizer): The optimizer to use.
+        epochs (int): The number of epochs to train for. Must be\
+            greater than 0, but values larger than 10 are recommended.
+
+    Returns:
+        SequentialLR: The scheduler.
+    """
+    warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=min(10, epochs))
+    if epochs <= 10:
+        return warmup_scheduler
+
+    main_scheduler = CosineAnnealingLR(optimizer, T_max=max(epochs - 10, 0))
+    scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[10])
+
+    return scheduler
+    
 
 def collate_fn(batch):
     """
@@ -55,13 +83,13 @@ def build_lbl_np(targets):
     for t in targets:
         # Convert the single-channel mask to binary cellprob
         #   shape => (H, W)
-        cellprob = (t["mask"] > 0.5).cpu().numpy().astype("float32")
+        cellprob = (t["mask"] > 0.5).astype("float32")
 
         # flows => shape (3, H, W)
         # We'll assume flows[0] = flowY, flows[1] = flowX, flows[2] = ??? 
         # If your third channel is actually cellprob, adjust accordingly,
         # but typically your dataset has separate "mask" + "flows".
-        flows_np = t["flows"].cpu().numpy().astype("float32")
+        flows_np = t["flows"].astype("float32")
 
         # We'll stack: [0]=cellprob, [1]=flowY, [2]=flowX
         flowY = flows_np[0]
