@@ -191,11 +191,11 @@ def cellpose_dataset_to_coco(cellpose_dataset: CellposeDataset, iou_type: str = 
     return coco_ds
 
 
-def eval_results_from_coco(coco_eval: COCOeval) -> dict:
+def eval_results_from_coco(coco_eval_stats: np.ndarray) -> dict:
     """Convert COCOeval results to a dictionary.
 
     Args:
-        coco_eval(COCOeval): The COCOeval object.
+        coco_eval_stats(np.ndarray): Cocoeval's stats property.
 
     Returns:
         dict: Mapping between metric name and value.
@@ -217,7 +217,7 @@ def eval_results_from_coco(coco_eval: COCOeval) -> dict:
         "ARl"   # AR for large objects
     ]
     eval_results = {
-        name: coco_eval.stats[i] for i, name in enumerate(STATS_NAMES)
+        name: coco_eval_stats[i] for i, name in enumerate(STATS_NAMES)
     }
 
     return eval_results
@@ -255,6 +255,14 @@ def evaluate(
 
         predictions.extend(coco_preds)
 
+    # No predictions, but there aren't supposed to be any.
+    if not coco_ds.dataset["annotations"] and not predictions:
+        return eval_results_from_coco(np.full(12, 1.0))
+
+    # No predictions, but there are supposed to be some.
+    if not predictions:
+        return eval_results_from_coco(np.full(12, 0.0))
+
     coco_dt = coco_ds.loadRes(predictions)
 
     coco_eval = COCOeval(coco_ds, coco_dt, iou_type)
@@ -262,7 +270,7 @@ def evaluate(
     coco_eval.accumulate()
     coco_eval.summarize()
 
-    return eval_results_from_coco(coco_eval)
+    return eval_results_from_coco(coco_eval.stats)
 
 
 def evaluate_cellpose_model(
