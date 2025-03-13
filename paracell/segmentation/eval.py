@@ -1,10 +1,12 @@
 from typing import List, Tuple, Callable, Optional
 import numpy as np
+import torch
 from torch.utils.data import DataLoader
 from pycocotools.coco import COCO
 from pycocotools import mask as mask_utils
 from pycocotools.cocoeval import COCOeval
 from cellpose.models import CellposeModel
+from cellpose.train import _loss_fn_seg
 
 from paracell.segmentation.dataset import CellposeDataset
 from paracell.segmentation.utils import collate_fn
@@ -29,7 +31,6 @@ def cellpose_masks_to_rles(masks: np.ndarray) -> List[dict]:
         binary_mask = np.asfortranarray(binary_mask)
 
         rle = mask_utils.encode(binary_mask)
-        # rle["counts"] = rle["counts"].decode("utf-8")
         rles.append(rle)
 
     return rles
@@ -125,7 +126,7 @@ def pred_masks_to_annotations(
         flows(np.ndarray, optional): Flow output of model.
         image_id(int): Image id.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
-    
+
     Returns:
         List[dict]: COCO annotations. Note ids are not included.\
             It's expected that the ids will be assigned later.
@@ -177,7 +178,7 @@ def cellpose_dataset_to_coco(cellpose_dataset: CellposeDataset, iou_type: str = 
     for images, targets in iter(dataloader):
         for image, target in zip(images, targets):
             image_dict, annotations = _cellpose_masks_to_coco(
-                target["masks"], target["image_id"],
+                target["mask"], target["image_id"],
                 len(coco_dict["annotations"]), iou_type
             )
             coco_dict["images"].append(image_dict)
@@ -190,7 +191,15 @@ def cellpose_dataset_to_coco(cellpose_dataset: CellposeDataset, iou_type: str = 
     return coco_ds
 
 
-def eval_results_from_coco(coco_eval: COCOeval, iou_type: str = "segm") -> dict:
+def eval_results_from_coco(coco_eval: COCOeval) -> dict:
+    """Convert COCOeval results to a dictionary.
+
+    Args:
+        coco_eval(COCOeval): The COCOeval object.
+
+    Returns:
+        dict: Mapping between metric name and value.
+    """
     eval_results = {}
 
     STATS_NAMES = [
@@ -207,7 +216,7 @@ def eval_results_from_coco(coco_eval: COCOeval, iou_type: str = "segm") -> dict:
         "ARm",  # AR for medium objects
         "ARl"   # AR for large objects
     ]
-    eval_results[iou_type] = {
+    eval_results = {
         name: coco_eval.stats[i] for i, name in enumerate(STATS_NAMES)
     }
 
@@ -253,27 +262,40 @@ def evaluate(
     coco_eval.accumulate()
     coco_eval.summarize()
 
-    return eval_results_from_coco(coco_eval, iou_type)
+    return eval_results_from_coco(coco_eval)
 
 
 def evaluate_cellpose_model(
     model: CellposeModel,
     dataloader: DataLoader[CellposeDataset],
     img_diam: int = 30,
-    iou_type: str = "segm"
+    iou_type: str = "segm",
+    include_loss: bool = False
 ) -> dict:
     """Evaluate the cellpose model on the cellpose dataset.
+
+    Note: Due to tiling, the loss computed may be slightly different\
+        compared to that of the training loop.
 
     Args:
         model(CellposeModel): The cellpose model to evaluate.
         dataloader(DataLoader[CellposeDataset]): The dataloader of the cellpose dataset.
             The underlying dataset needs to be in test mode, without image transforms.
+        img_diam(int): Median cell diamater of the cells in the images.
+        iou_type(str): The type of iou to use. Only bbox and segm are supported.
+        include_loss(bool): Whether to include the loss in the evaluation results.
 
     Returns:
         dict: The evaluation results.
     """
 
+    test_loss_total = 0
+    test_image_count = 0
+
     def get_predictions(images, targets):
+        nonlocal test_loss_total
+        nonlocal test_image_count
+
         pred_masks, flows, styles = model.eval(
             list(images),
             channels=None,
@@ -284,6 +306,28 @@ def evaluate_cellpose_model(
             flow_threshold=0.7,
             cellprob_threshold=-3
         )
+
+        # compute loss if requested
+        if include_loss:
+            gt_flows = np.array([
+                target["flows"] for target in targets
+            ])
+
+            pred_flows = []
+            for flow in flows:
+                # The flow structure is y flow, x flow, cell probability
+                pred_flows.append(np.dstack([
+                    # TODO: figure out if the order is XY or YX.
+                    # Swapping them does not seem to make a large difference.
+                    flow[1][0],
+                    flow[1][1],
+                    flow[2]
+                ]).transpose(2, 0, 1))
+            pred_flows = torch.from_numpy(np.array(pred_flows)).to(model.device)
+
+            loss = _loss_fn_seg(gt_flows, pred_flows, model.device)
+            test_loss_total += loss * len(targets)
+            test_image_count += len(targets)
 
         annotations = []
 
@@ -297,4 +341,12 @@ def evaluate_cellpose_model(
 
         return annotations
 
-    return evaluate(dataloader, get_predictions, iou_type)
+    eval_results = evaluate(dataloader, get_predictions, iou_type)
+
+    if include_loss:
+        if test_image_count > 0:
+            eval_results["loss"] = (test_loss_total / test_image_count)
+        else:
+            eval_results["loss"] = float("nan")
+
+    return eval_results
