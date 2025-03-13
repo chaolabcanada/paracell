@@ -64,7 +64,8 @@ class CellposeDataset(Dataset):
         mask_paths,
         transforms=None,   # We'll apply v2 transforms if provided
         resize=None,
-        normalize=True
+        normalize=True,
+        test_mode=False
     ):
         """
         Args:
@@ -75,6 +76,8 @@ class CellposeDataset(Dataset):
                                              {"image":..., "mask":...}.
             resize (tuple, optional): (width, height) for resizing.
             normalize (bool, optional): If True, scales image pixel values to [0,1].
+            test_mode (bool, optional): Test mode returns the raw images as numpy\
+                arrays, uncroped and unaugmented.
         """
         assert len(image_paths) == len(mask_paths), (
             "Number of images must match the number of masks."
@@ -84,6 +87,7 @@ class CellposeDataset(Dataset):
         self.transforms = transforms
         self.resize = resize
         self.normalize = normalize
+        self.test_mode = test_mode
 
     def __len__(self):
         return len(self.image_paths)
@@ -159,7 +163,7 @@ class CellposeDataset(Dataset):
         # --------------------
         # 6) Apply the v2 transform pipeline (if any)
         # --------------------
-        if self.transforms:
+        if self.transforms and not self.test_mode:
             sample = self.transforms(sample)
             # -> This might return Tensors for sample["image"] & sample["mask"]
 
@@ -168,24 +172,14 @@ class CellposeDataset(Dataset):
         mask = sample["mask"]
 
         # If they come back as NumPy arrays, convert them to Torch Tensors.
-        if isinstance(image, np.ndarray):
+        if isinstance(image, np.ndarray) and not self.test_mode:
             # For 3D images (H, W, C)
             image = torch.from_numpy(image).permute(2, 0, 1).float()
 
-        if isinstance(mask, np.ndarray):
-            # If your mask is single-channel, shape => (H, W)
-            mask = torch.from_numpy(mask).long()  # shape (H, W)
-
-        # --------------------
-        # 7) Build the target dictionary
-        # --------------------
-        # We keep flows as NumPy or convert to Tensor. Typically if you need them for 
-        # training, you'd want them as a Torch Tensor, e.g. shape (3, H, W).
-        flows_tensor = torch.from_numpy(flows).float()  # shape (3, H, W)
-
         target = {
+            "image_id": idx,
             "mask": mask,        # shape (H, W) or (1, H, W)
-            "flows": flows_tensor   # shape (3, H, W)
+            "flows": flows   # shape (3, H, W)
         }
 
         # Return the image, and the target dictionary
