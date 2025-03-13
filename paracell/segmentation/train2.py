@@ -166,6 +166,10 @@ import torch
 from torch import nn, optim
 from torch.utils.data import DataLoader
 from utils import collate_fn
+import matplotlib
+# Non-interactive backend so we can save plots over SSH
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 
 # Import your dataset definitions
@@ -228,8 +232,8 @@ def build_lbl_np(batch_targets):
         mask = t["mask"]  # shape (H, W), type Torch tensor
         flows = t["flows"]  # shape (3, H, W), Torch tensor
 
-        mask_np = (mask > 0.5).cpu().numpy().astype(np.float32)
-        flows_np = flows.cpu().numpy().astype(np.float32)
+        mask_np = (mask > 0.5).astype(np.float32)
+        flows_np = flows.astype(np.float32)
 
         flowY = flows_np[0]
         flowX = flows_np[1]
@@ -270,11 +274,10 @@ def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
             flows_tensor = target["flows"] # shape (3, H, W)
 
             # Convert these to NumPy
-            mask_np = mask_tensor.cpu().numpy()
-            flows_np = flows_tensor.cpu().numpy()  # shape (3, H, W)
+            mask_np = mask_tensor
+            flows_np = flows_tensor  # shape (3, H, W)
 
             # Create a figure with 5 columns (image, mask, flows[0], flows[1], flows[2])
-            import matplotlib.pyplot as plt
             plt.figure(figsize=(15, 3))
 
             # 1) Plot the image
