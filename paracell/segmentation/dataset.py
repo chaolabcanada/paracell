@@ -6,16 +6,6 @@ from torch.utils.data import Dataset
 import torchvision.transforms.v2 as v2
 
 
-
-def convert_to_2chan(image):
-    # Option 1: Convert to grayscale and duplicate the channel
-    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-    # Create a 2-channel image by stacking the grayscale image twice along the channel axis
-    two_chan = np.stack([gray, gray], axis=-1)
-    return two_chan
-
-
-#TODO: make mask work with this, random zoom out might work
 def get_transform(train: bool):
     """
     Get the transformations to be applied to both image and target (mask/bboxes).
@@ -101,7 +91,6 @@ class CellposeDataset(Dataset):
         if image_bgr is None:
             raise ValueError(f"Image not found or unable to read: {img_path}")
         image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
-        # image = convert_to_2chan(image)
 
         # --------------------
         # 2) Load the .npy data => "masks" and "cl_computed_flows"
