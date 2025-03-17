@@ -1,166 +1,7 @@
-'''
-import os
-import numpy as np
-import torch
-import torch.nn as nn
-import torch.optim as optim
-from torch.utils.data import DataLoader
-
-from dataset import CellposeDataset, get_transform
-from utils_copy import _loss_fn_seg  # Cellpose-style loss function
-from cellpose.models import CellposeModel
-
-def build_lbl_np(targets):
-    """
-    Build a numpy array of shape (B, 3, H, W) for the ground truth, matching what _loss_fn_seg expects:
-      - lbl[:, 0] = cellprob (binary)
-      - lbl[:, 1] = flowY
-      - lbl[:, 2] = flowX
-    """
-    all_lbl = []
-    for t in targets:
-        cellprob = (t["mask"] > 0.5).cpu().numpy().astype("float32")
-        flows_np = t["flows"].cpu().numpy().astype("float32")
-        flowY = flows_np[0]
-        flowX = flows_np[1]
-        stacked = np.stack([cellprob, flowY, flowX], axis=0)
-        all_lbl.append(stacked)
-    return np.stack(all_lbl, axis=0)
-
-class RealCellposeWrapper(nn.Module):
-    def __init__(self, pretrained_model=None, model_type='cyto', gpu=True, nchan=2):
-        super().__init__()
-        # Use nchan=2 to match the pretrained checkpoint
-        cp_model = CellposeModel(
-            gpu=gpu,
-            model_type=model_type,
-            pretrained_model=pretrained_model,
-            nchan=nchan
-        )
-        self.net = cp_model.net
-
-    def forward(self, x):
-        out = self.net(x)
-        if isinstance(out, tuple):
-            seg = out[0]
-        else:
-            seg = out
-        return seg
-
-
-def train():
-    # ----------------------------------------------------------------
-    # 1) Setup file paths and hyperparameters
-    # ----------------------------------------------------------------
-    train_image_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/train/000.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/054.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/033.tif",
-    ]
-    train_mask_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/train/000_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/054_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/033_seg.npy",
-    ]
-    val_image_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/test/000.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/054.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/033.tif",
-    ]
-    val_mask_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/test/000_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/054_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/033_seg.npy",
-    ]
-
-    batch_size = 1
-    num_epochs = 5
-    learning_rate = 1e-3
-
-    # ----------------------------------------------------------------
-    # 2) Create Datasets & DataLoaders
-    # ----------------------------------------------------------------
-    train_dataset = CellposeDataset(
-        image_paths=train_image_paths,
-        mask_paths=train_mask_paths,
-        transforms=None  # or get_transform(train=True)
-    )
-    val_dataset = CellposeDataset(
-        image_paths=val_image_paths,
-        mask_paths=val_mask_paths,
-        transforms=None  # or get_transform(train=False)
-    )
-
-    def collate_fn(batch):
-        return tuple(zip(*batch))
-
-    train_loader = DataLoader(
-        train_dataset,
-        batch_size=batch_size,
-        shuffle=True,
-        collate_fn=collate_fn
-    )
-    val_loader = DataLoader(
-        val_dataset,
-        batch_size=batch_size,
-        shuffle=False,
-        collate_fn=collate_fn
-    )
-
-    # ----------------------------------------------------------------
-    # 3) Initialize the RealCellposeWrapper and optimizer
-    # ----------------------------------------------------------------
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = RealCellposeWrapper(pretrained_model=None, model_type="cyto", gpu=(device.type=="cuda"), nchan=2).to(device)
-    optimizer = optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9)
-
-    # ----------------------------------------------------------------
-    # 4) Training loop
-    # ----------------------------------------------------------------
-    for epoch in range(num_epochs):
-        model.train()
-        total_loss = 0.0
-        for images, targets in train_loader:
-            imgs_tensor = torch.stack(images).to(device)  # Expected shape: (B, 3, H, W)
-            preds = model(imgs_tensor)  # Forward pass through the real model
-            
-            lbl_np = build_lbl_np(targets)  # Build ground truth label array
-            loss = _loss_fn_seg(lbl_np, preds, device)
-            optimizer.zero_grad()
-            loss.backward()
-            optimizer.step()
-            total_loss += loss.item()
-
-        avg_train_loss = total_loss / len(train_loader)
-        print(f"Epoch [{epoch+1}/{num_epochs}], Train Loss: {avg_train_loss:.4f}")
-
-        # Validation loop
-        model.eval()
-        val_loss = 0.0
-        with torch.no_grad():
-            for images_val, targets_val in val_loader:
-                imgs_val_tensor = torch.stack(images_val).to(device)
-                preds_val = model(imgs_val_tensor)
-                lbl_val_np = build_lbl_np(targets_val)
-                loss_val = _loss_fn_seg(lbl_val_np, preds_val, device)
-                val_loss += loss_val.item()
-        avg_val_loss = val_loss / len(val_loader)
-        print(f"    Validation Loss: {avg_val_loss:.4f}")
-
-    print("Training complete!")
-
-if __name__ == "__main__":
-    train()
-'''
-
-
-
-
-# train_new.py
-
 import os
 import time
 import logging
+import glob
 import numpy as np
 import torch
 from torch import nn, optim
@@ -171,9 +12,12 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
+from torch.utils.tensorboard import SummaryWriter
 
 # Import your dataset definitions
 from dataset import CellposeDataset, get_transform
+import engine
+import config
 # If your dataset.py is in the same directory, the above import works directly.
 # Otherwise, adjust the path accordingly.
 
@@ -341,13 +185,52 @@ def get_lr_scheduler(
 
 
 ###############################################################################
+# Directory Scanning Utility
+###############################################################################
+def gather_image_mask_paths(
+    image_dir: str,
+    mask_dir: str,
+    image_ext: str = ".tif",
+    mask_suffix: str = "_seg.npy",
+) -> (list, list):
+    """
+    Gathers all image paths in `image_dir` that match `image_ext`.
+    For each image named e.g. "foo.tif", expects a corresponding mask 
+    named "foo_seg.npy" in `mask_dir`.
+
+    If the naming differs, adjust mask_suffix or the logic below.
+
+    Returns:
+        (image_paths, mask_paths): two parallel lists of file paths,
+        e.g. [img1.tif, img2.tif], [img1_seg.npy, img2_seg.npy].
+    """
+    image_paths = sorted(glob.glob(os.path.join(image_dir, f"*{image_ext}")))
+    mask_paths = []
+
+    for img_path in image_paths:
+        filename = os.path.basename(img_path)  # e.g. "foo.tif"
+        basename_noext = os.path.splitext(filename)[0]  # "foo"
+        # Construct the expected mask name => "foo_seg.npy"
+        mask_path = os.path.join(mask_dir, f"{basename_noext}{mask_suffix}")
+        if not os.path.exists(mask_path):
+            raise FileNotFoundError(
+                f"Could not find mask file for {img_path} at {mask_path}"
+            )
+        mask_paths.append(mask_path)
+
+    return image_paths, mask_paths
+
+
+###############################################################################
 # The Core Training Loop
 ###############################################################################
 def train_pipeline(
-    train_image_paths,
-    train_mask_paths,
-    val_image_paths,
-    val_mask_paths,
+    train_img_dir: str,
+    train_mask_dir: str,
+    val_img_dir: str,
+    val_mask_dir: str,
+    image_ext: str = ".tif",
+    mask_suffix: str = "_seg.npy",
     pretrained_model=None,
     nchan=3,
     n_epochs=10,
@@ -371,6 +254,14 @@ def train_pipeline(
     - save_path: if provided, saves final model to this path.
     """
 
+    # 1) Gather lists of image & mask paths for train and val
+    train_image_paths, train_mask_paths = gather_image_mask_paths(
+        train_img_dir, train_mask_dir, image_ext=image_ext, mask_suffix=mask_suffix
+    )
+    val_image_paths, val_mask_paths = gather_image_mask_paths(
+        val_img_dir, val_mask_dir, image_ext=image_ext, mask_suffix=mask_suffix
+    )
+
     # 1) Setup device
     if device is None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -391,7 +282,8 @@ def train_pipeline(
     val_dataset = CellposeDataset(
         image_paths=val_image_paths,
         mask_paths=val_mask_paths,
-        resize=resize
+        resize=resize,
+        test_mode=True
         # TODO: for now i have set these to not be used, i will use these in future
         # transforms=get_transform(train=False), # or None
         # normalize=normalize
@@ -404,7 +296,7 @@ def train_pipeline(
         collate_fn=collate_fn
     )
     # just to verify that data loading is correct.
-    save_sample_images(train_loader, output_dir="train_samples", max_samples=4)
+    save_sample_images(train_loader, output_dir="train_samples", max_samples=15)
     val_loader = DataLoader(
         val_dataset,
         batch_size=batch_size,
@@ -480,49 +372,57 @@ def train_pipeline(
         net.save_model(final_model_path)
         train_logger.info(f"Saved final model to {final_model_path}")
 
-    return cp_model  # or net, whichever you prefer
+    config_smth = config.get_config('/home/adrit/home/paracell/config_train.yaml')
+    writer = SummaryWriter(log_dir=os.path.join(config_smth.paths.tensorboard_dir, config_smth.model.model_name))
+    engine.checkpoint_model(cp_model, config=config_smth, dataloader=val_loader, epoch=5, learning_rate=0.1, writer=writer)
+
+    return cp_model  # or net
 
 
-###############################################################################
-# Example Main
-###############################################################################
 def main():
     # Example usage
     train_logger.setLevel(logging.DEBUG)
 
-    train_image_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/train/000.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/054.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/033.tif",
-    ]
-    train_mask_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/train/000_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/054_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/train/033_seg.npy",
-    ]
-    val_image_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/test/000.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/054.tif",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/033.tif",
-    ]
-    val_mask_paths = [
-        "/mnt/RSX/cellpose_3ch/Dataset/test/000_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/054_seg.npy",
-        "/mnt/RSX/cellpose_3ch/Dataset/test/033_seg.npy",
-    ]
+    # train_image_paths = [
+    #     "/mnt/RSX/cellpose_3ch/Dataset/train/000.tif",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/train/054.tif",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/train/033.tif",
+    # ]
+    # train_mask_paths = [
+    #     "/mnt/RSX/cellpose_3ch/Dataset/train/000_seg.npy",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/train/054_seg.npy",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/train/033_seg.npy",
+    # ]
+    # val_image_paths = [
+    #     "/mnt/RSX/cellpose_3ch/Dataset/test/000.tif",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/test/054.tif",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/test/033.tif",
+    # ]
+    # val_mask_paths = [
+    #     "/mnt/RSX/cellpose_3ch/Dataset/test/000_seg.npy",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/test/054_seg.npy",
+    #     "/mnt/RSX/cellpose_3ch/Dataset/test/033_seg.npy",
+    # ]
+
+    train_img_dir = "/mnt/RSX/cellpose_3ch/Dataset/train/"
+    train_mask_dir = "/mnt/RSX/cellpose_3ch/Dataset/train/"
+    val_img_dir   = "/mnt/RSX/cellpose_3ch/Dataset/test/"
+    val_mask_dir  = "/mnt/RSX/cellpose_3ch/Dataset/test/"
 
     # 2) Basic hyperparams
-    n_epochs = 5
-    batch_size = 2
+    n_epochs = 20
+    batch_size = 10
     lr = 1e-3
     resize_dims = (256, 256)
 
     # 3) Launch the training pipeline
     _ = train_pipeline(
-        train_image_paths=train_image_paths,
-        train_mask_paths=train_mask_paths,
-        val_image_paths=val_image_paths,
-        val_mask_paths=val_mask_paths,
+        train_img_dir=train_img_dir,
+        train_mask_dir=train_mask_dir,
+        val_img_dir=val_img_dir,
+        val_mask_dir=val_mask_dir,
+        image_ext=".tif",
+        mask_suffix="_seg.npy",
         n_epochs=n_epochs,
         batch_size=batch_size,
         learning_rate=lr,
