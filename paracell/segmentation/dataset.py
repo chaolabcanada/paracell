@@ -4,6 +4,8 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 import torchvision.transforms.v2 as v2
+from cellpose.dynamics import labels_to_flows
+from cellpose.transforms import normalize_img
 
 
 def get_transform(train: bool):
@@ -110,9 +112,14 @@ class CellposeDataset(Dataset):
         # Extract the single-channel segmentation mask
         mask = mask_data.get('masks', None)
         # Extract the flows from index [1:4]
-        flows = mask_data.get('cl_computed_flows', None)
-        if mask is None or flows is None:
-            raise ValueError(f"Could not find 'masks' or 'cl_computed_flows' in {mask_npy_path}")
+        flows = mask_data.get('cl_computed_flows2', None)
+
+        if mask is None:
+            raise ValueError(f"Could not find 'masks' in {mask_npy_path}")
+        
+        # Recompute flows from masks.
+        if flows is None:
+            flows = labels_to_flows([mask], device=torch.device("cpu"))[0]
 
         # flows[1:4] will be e.g. shape (3, H, W) if that's how you stored them
         flows = flows[1:4]
@@ -133,13 +140,13 @@ class CellposeDataset(Dataset):
             flows = np.stack(resized_flows, axis=0)  # shape (3, h, w)
 
         # --------------------
-        # 4) Normalize the image [0,1] if needed
+        # 4) Applies cellpose normalization to have 0.0 as 1st percentile and 1.0
+        # as 99th percentile.
+        # Loaded image may not be in range [0, 1]
+        # TODO: change this to use pytorch normalization in the future.
         # --------------------
         if self.normalize:
-            image = image.astype(np.float32) / 255.0
-            # Typically you wouldn't normalize the mask or flows in [0,1], 
-            # but if you want to for some reason:
-            # flows = flows.astype(np.float32) / 255.0  # only if relevant
+            image = normalize_img(image, normalize=True, axis=0)
 
         # --------------------
         # 5) Build sample dict for v2 transforms
