@@ -47,6 +47,13 @@ def get_transform(train: bool):
     return transforms
 
 
+def get_image_mask_paths(dir: str):
+    files = [os.path.join(dir, f) for f in os.listdir(dir)]
+    image_files = [f for f in files if f.endswith(".tif")]
+    mask_files = [f.replace(".tif", "_seg.npy") for f in image_files]
+    return image_files, mask_files
+
+
 class CellposeDataset(Dataset):
     def __init__(
         self, 
