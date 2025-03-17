@@ -14,38 +14,36 @@ def get_transform(train: bool):
     """
     if train:
         transforms = v2.Compose([
-            v2.RandomHorizontalFlip(0.5),
-            v2.RandomVerticalFlip(0.5),
-            v2.RandomAffine(
-                degrees=(-10, 10),
-                scale=(0.8, 1.2),
-                translate=(0.1, 0.1),
-                shear=(-5, 5)
-            ),
-            v2.RandomZoomOut(
+            # v2.RandomHorizontalFlip(0.5),
+            # v2.RandomVerticalFlip(0.5),
+            # v2.RandomAffine(
+            #     degrees=(-10, 10),
+            #     scale=(0.8, 1.2),
+            #     translate=(0.1, 0.1),
+            #     shear=(-5, 5)
+            # ),
+            # v2.RandomZoomOut(
+            #     fill=0,
+            #     side_range=(1.0, 1.5)
+            # ),
+            # v2.RandomIoUCrop(
+            #     min_scale=0.5,
+            #     max_scale=1.0,
+            #     min_aspect_ratio=0.5,
+            #     max_aspect_ratio=2.0,
+            #     sampler_options=None,
+            #     trials=50
+            # ),
+            v2.RandomCrop(
+                size=(256, 256),
+                padding=0,
+                pad_if_needed=True,
                 fill=0,
-                side_range=(1.0, 1.5)
-            ),
-            v2.RandomIoUCrop(
-                min_scale=0.5,
-                max_scale=1.0,
-                min_aspect_ratio=0.5,
-                max_aspect_ratio=2.0,
-                sampler_options=None,
-                trials=50
-            ),
-            v2.GaussianBlur(kernel_size=(3, 3), sigma=(0.1, 1.0)),
-            # Optional color adjustments:
-            # v2.RandomAutocontrast(p=0.5),
-            # v2.ColorJitter(brightness=(0.8, 1.1), saturation=(0.8, 1.1), hue=0.05),
-            # If you have bounding boxes:
-            v2.SanitizeBoundingBoxes()
+                padding_mode='constant'
+            )
         ])
     else:
-        transforms = v2.Compose([
-            # If you need bounding boxes in inference:
-            v2.SanitizeBoundingBoxes()
-        ])
+        transforms = None
     return transforms
 
 
@@ -147,6 +145,18 @@ class CellposeDataset(Dataset):
         # --------------------
         if self.normalize:
             image = normalize_img(image, normalize=True, axis=0)
+            image = np.clip(image, 0, 1)
+
+        # Temp fix for no rescaling
+        if not self.test_mode:
+            height, width, _ = image.shape
+
+            # Crop randomly to 256x256
+            top = np.random.randint(0, height - 256)
+            left = np.random.randint(0, width - 256)
+            image = image[top:top+256, left:left+256, :]
+            mask = mask[top:top+256, left:left+256]
+            flows = flows[:, top:top+256, left:left+256]
 
         # --------------------
         # 5) Build sample dict for v2 transforms

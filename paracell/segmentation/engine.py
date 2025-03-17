@@ -6,7 +6,7 @@ from paracell.segmentation.config import CellposeTrainConfig
 from paracell.segmentation.eval import evaluate_cellpose_model
 
 
-def train_one_epoch(model: CellposeModel, optimizer, data_loader):
+def train_one_epoch(model: CellposeModel, optimizer, train_loader, writer):
     pass
 
 
