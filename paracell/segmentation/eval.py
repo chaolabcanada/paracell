@@ -191,11 +191,11 @@ def cellpose_dataset_to_coco(cellpose_dataset: CellposeDataset, iou_type: str = 
     return coco_ds
 
 
-def eval_results_from_coco(coco_eval: COCOeval) -> dict:
+def eval_results_from_coco(coco_eval_stats: np.ndarray) -> dict:
     """Convert COCOeval results to a dictionary.
 
     Args:
-        coco_eval(COCOeval): The COCOeval object.
+        coco_eval_stats(np.ndarray): Cocoeval's stats property.
 
     Returns:
         dict: Mapping between metric name and value.
@@ -217,7 +217,7 @@ def eval_results_from_coco(coco_eval: COCOeval) -> dict:
         "ARl"   # AR for large objects
     ]
     eval_results = {
-        name: coco_eval.stats[i] for i, name in enumerate(STATS_NAMES)
+        name: coco_eval_stats[i] for i, name in enumerate(STATS_NAMES)
     }
 
     return eval_results
@@ -255,6 +255,14 @@ def evaluate(
 
         predictions.extend(coco_preds)
 
+    # No predictions, but there aren't supposed to be any.
+    if not coco_ds.dataset["annotations"] and not predictions:
+        return eval_results_from_coco(np.full(12, 1.0))
+
+    # No predictions, but there are supposed to be some.
+    if not predictions:
+        return eval_results_from_coco(np.full(12, 0.0))
+
     coco_dt = coco_ds.loadRes(predictions)
 
     coco_eval = COCOeval(coco_ds, coco_dt, iou_type)
@@ -262,7 +270,7 @@ def evaluate(
     coco_eval.accumulate()
     coco_eval.summarize()
 
-    return eval_results_from_coco(coco_eval)
+    return eval_results_from_coco(coco_eval.stats)
 
 
 def evaluate_cellpose_model(
@@ -309,25 +317,25 @@ def evaluate_cellpose_model(
 
         # compute loss if requested
         if include_loss:
-            gt_flows = np.array([
-                target["flows"] for target in targets
-            ])
-
-            pred_flows = []
-            for flow in flows:
-                # The flow structure is y flow, x flow, cell probability
-                pred_flows.append(np.dstack([
+            # Compute losses per image. It's possible images aren't
+            # the same size.
+            for flow, target in zip(flows, targets):
+                gt_flows = target["flows"]
+                pred_flows = np.dstack([
                     # TODO: figure out if the order is XY or YX.
                     # Swapping them does not seem to make a large difference.
                     flow[1][0],
                     flow[1][1],
                     flow[2]
-                ]).transpose(2, 0, 1))
-            pred_flows = torch.from_numpy(np.array(pred_flows)).to(model.device)
+                ]).transpose(2, 0, 1)
+                pred_flows = torch.from_numpy(pred_flows).to(model.device)
 
-            loss = _loss_fn_seg(gt_flows, pred_flows, model.device)
-            test_loss_total += loss * len(targets)
-            test_image_count += len(targets)
+                # Pred/gt flows are [C, H, W], need to add a batch dimension
+                pred_flows = pred_flows.unsqueeze(0)
+                gt_flows = np.expand_dims(gt_flows, axis=0)
+
+                test_loss_total += _loss_fn_seg(gt_flows, pred_flows, model.device)
+                test_image_count += 1
 
         annotations = []
 
