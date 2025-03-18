@@ -148,12 +148,13 @@ class CellposeDataset(Dataset):
             image = np.clip(image, 0, 1)
 
         # Temp fix for no rescaling
-        if not self.test_mode:
+        if not self.test_mode and self.resize == None:
             height, width, _ = image.shape
-
+            print(height, width)
             # Crop randomly to 256x256
             top = np.random.randint(0, height - 256)
             left = np.random.randint(0, width - 256)
+            print(top, left)
             image = image[top:top+256, left:left+256, :]
             mask = mask[top:top+256, left:left+256]
             flows = flows[:, top:top+256, left:left+256]
