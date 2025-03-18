@@ -1,13 +1,20 @@
 paths:
-  train_dir: /mnt/FNX/paracell2_outputs/pseudolabel_training_outputs/CDH1_KO5/
-  validation_dir: /mnt/FNX/paracell2_outputs/pseudolabel_training_outputs/CDH1_KO5/
+  train_dir: /mnt/FNX/Datasets/cyto2/processed/train
+  validation_dir: /mnt/FNX/Datasets/cyto2/processed/test
   model_save_path: /mnt/FNX/paracell2_outputs/three_channel_models/
   tensorboard_dir: /mnt/FNX/paracell2_outputs/tensorboard_out/
+  image_suffix: .tif
+  mask_suffix: _seg.npy
 model:
+  name: 3ch_cyto2_debug3
   cell_diameter: 30
-  model_name: 3ch_cyto2
+  pretrained_model_path: null
 training:
   learning_rate: 0.1
+  batch_size: 16
   n_epochs: 300
-  save_every: 20
   normalize: true
+  resize: null # [H, W] otherwise
+  n_workers: 8
+  save_every: 20
+  device: cuda # default for auto detecting cpu/gpu
