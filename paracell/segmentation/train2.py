@@ -28,7 +28,7 @@ from cellpose import transforms as ctransforms
 # Logging Setup
 ###############################################################################
 train_logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.DEBUG)
+# logging.basicConfig(level=logging.DEBUG)
 
 
 ###############################################################################
@@ -79,8 +79,8 @@ def build_lbl_np(batch_targets):
         mask_np = (mask > 0.5).astype(np.float32)
         flows_np = flows.astype(np.float32)
 
-        flowY = flows_np[0]
-        flowX = flows_np[1]
+        flowY = flows_np[1]
+        flowX = flows_np[2]
         stacked = np.stack([mask_np, flowY, flowX], axis=0)
         all_lbl.append(stacked)
 
@@ -237,7 +237,7 @@ def train_pipeline(
     batch_size=2,
     learning_rate=1e-3,
     device=None,
-    resize=(256, 256),
+    resize=(256,256),
     normalize=True,
     save_path=None
 ):
@@ -276,7 +276,7 @@ def train_pipeline(
         image_paths=train_image_paths,
         mask_paths=train_mask_paths,
         resize=resize
-        # transforms=get_transform(train=True),  # or None if you prefer
+        # transforms=get_transform(train=True),
         # normalize=normalize
     )
     val_dataset = CellposeDataset(
@@ -404,14 +404,16 @@ def main():
     #     "/mnt/RSX/cellpose_3ch/Dataset/test/033_seg.npy",
     # ]
 
+    config_smth = config.get_config('/home/adrit/home/paracell/config_train.yaml')
+
     train_img_dir = "/mnt/RSX/cellpose_3ch/Dataset/train/"
     train_mask_dir = "/mnt/RSX/cellpose_3ch/Dataset/train/"
     val_img_dir   = "/mnt/RSX/cellpose_3ch/Dataset/test/"
     val_mask_dir  = "/mnt/RSX/cellpose_3ch/Dataset/test/"
 
     # 2) Basic hyperparams
-    n_epochs = 20
-    batch_size = 10
+    n_epochs = 5
+    batch_size = 16
     lr = 1e-3
     resize_dims = (256, 256)
 
@@ -426,7 +428,6 @@ def main():
         n_epochs=n_epochs,
         batch_size=batch_size,
         learning_rate=lr,
-        resize=resize_dims,
         normalize=True,
         nchan=3,  # we want 3-channel input
         save_path="/home/adrit/home/paracell/paracell/segmentation"
