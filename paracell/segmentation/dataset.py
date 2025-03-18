@@ -54,6 +54,57 @@ def get_image_mask_paths(dir: str):
     return image_files, mask_files
 
 
+def random_crop_reshape(image: np.ndarray, mask: np.ndarray, flows: np.ndarray):
+    """Randomly crops the image, mask, and flows to 256x256.
+    Pads smaller images with corresponding default values.
+
+    Args:
+        image (np.ndarray): The image to crop.
+        mask (np.ndarray): The mask to crop.
+        flows (np.ndarray): The flows to crop.
+
+    Returns:
+        tuple: A tuple containing the cropped image, mask,\
+            and flows. All cropped to 256x256.
+    """
+    height, width, _ = image.shape
+
+    if height < 256 or width < 256:
+        old_height, old_width = image.shape[:2]
+
+        # New height/width
+        height = max(height, 256)
+        width = max(width, 256)
+
+        old_image = image
+        old_masks = mask
+        old_flows = flows
+
+        # Create new image, mask, and flows
+        image = np.zeros((height, width, 3), dtype=image.dtype)
+        image[:old_height, :old_width, :] = old_image
+        mask = np.zeros((height, width), dtype=mask.dtype)
+        mask[:old_height, :old_width] = old_masks
+
+        flows = np.zeros((3, height, width), dtype=np.float32)
+        for i, flow in enumerate(old_flows):
+            flows[i][:old_height, :old_width] = flow
+
+
+    # Crop randomly to 256x256
+    top = 0 if height == 256 else np.random.randint(0, height - 256)
+    left = 0 if width == 256 else np.random.randint(0, width - 256)
+    
+    row_slice = slice(top, top+256)
+    col_slice = slice(left, left+256)
+
+    image = image[row_slice, col_slice, :]
+    mask = mask[row_slice, col_slice]
+    flows = flows[:, row_slice, col_slice]
+
+    return image, mask, flows
+
+
 class CellposeDataset(Dataset):
     def __init__(
         self, 
@@ -110,7 +161,7 @@ class CellposeDataset(Dataset):
         # Extract the single-channel segmentation mask
         mask = mask_data.get('masks', None)
         # Extract the flows from index [1:4]
-        flows = mask_data.get('cl_computed_flows2', None)
+        flows = mask_data.get('cl_computed_flows', None)
 
         if mask is None:
             raise ValueError(f"Could not find 'masks' in {mask_npy_path}")
@@ -144,19 +195,12 @@ class CellposeDataset(Dataset):
         # TODO: change this to use pytorch normalization in the future.
         # --------------------
         if self.normalize:
-            image = normalize_img(image, normalize=True, axis=0)
+            image = normalize_img(image, normalize=True, axis=-1)
             image = np.clip(image, 0, 1)
 
         # Temp fix for no rescaling
-        if not self.test_mode:
-            height, width, _ = image.shape
-
-            # Crop randomly to 256x256
-            top = np.random.randint(0, height - 256)
-            left = np.random.randint(0, width - 256)
-            image = image[top:top+256, left:left+256, :]
-            mask = mask[top:top+256, left:left+256]
-            flows = flows[:, top:top+256, left:left+256]
+        if not self.test_mode and self.resize is None:
+            image, mask, flows = random_crop_reshape(image, mask, flows)
 
         # --------------------
         # 5) Build sample dict for v2 transforms
@@ -192,7 +236,7 @@ class CellposeDataset(Dataset):
         target = {
             "image_id": idx,
             "mask": mask,        # shape (H, W) or (1, H, W)
-            "flows": flows   # shape (3, H, W)
+            "flows": flows,   # shape (3, H, W)
         }
 
         # Return the image, and the target dictionary
