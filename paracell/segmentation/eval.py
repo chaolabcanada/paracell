@@ -1,4 +1,4 @@
-from typing import List, Tuple, Callable, Optional
+from typing import List, Tuple, Callable, Optional, Union
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -9,7 +9,7 @@ from cellpose.models import CellposeModel
 from cellpose.train import _loss_fn_seg
 
 from paracell.segmentation.dataset import CellposeDataset
-from paracell.segmentation.utils import collate_fn
+from paracell.segmentation.utils import collate_fn, get_cell_probabilities
 
 
 def cellpose_masks_to_rles(masks: np.ndarray) -> List[dict]:
@@ -135,19 +135,17 @@ def pred_masks_to_annotations(
 
     mask_count = pred_masks.max()
 
+    if flows is None:
+        cell_probabilities = np.ones(mask_count)
+    else:
+        cell_probabilities = get_cell_probabilities(pred_masks, flows[2])
+
     for i in range(0, mask_count):
         pred_mask = (pred_masks == (i+1)).astype(np.uint8)
 
-        score = 1.0
-        # Set score to average of cell probabilities
-        # inside the cell mask.
-        if flows is not None:
-            cellprob = flows[2]
-            score = cellprob[pred_mask.view(bool)].mean()
-
         annotations.append({
             "image_id": image_id,
-            "score": score,
+            "score": cell_probabilities[i],
             **_binary_mask_to_annotation(pred_mask, iou_type)
         })
 
@@ -222,16 +220,33 @@ def eval_results_from_coco(coco_eval_stats: np.ndarray) -> dict:
 
     return eval_results
 
+
+def coco_eval_to_results(coco_eval: COCOeval) -> dict:
+    """Convert COCOeval after evaluating, to a dictionary of results.
+
+    Args:
+        coco_eval(COCOeval): COCOeval object.
+
+    Returns:
+        dict: Mapping between metric name and value.
+    """
+    coco_eval.accumulate()
+    coco_eval.summarize()
+
+    return eval_results_from_coco(coco_eval.stats)
+
+
 GetPredictionsType = Callable[
     [Tuple[np.ndarray, ...], Tuple[dict, ...]],
     List[dict]
 ]
 
+
 def evaluate(
     dataloader: DataLoader[CellposeDataset],
     get_predictions: GetPredictionsType,
     iou_type: str
-) -> dict:
+) -> Union[COCOeval, dict]:
     """Evaluate a generic model on the cellpose dataset.
 
     Args:
@@ -240,6 +255,10 @@ def evaluate(
             and returns a dictionary of predictions, in the cellpose format. id on are\
             optional for the annotations, and will be reassigned.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
+
+    Returns:
+        COCOeval | dict: The evaluator after calling evaluate, or a dictionary of\
+            results if the evaluator is not available.
     """
 
     coco_ds = cellpose_dataset_to_coco(dataloader.dataset, iou_type)
@@ -267,10 +286,7 @@ def evaluate(
 
     coco_eval = COCOeval(coco_ds, coco_dt, iou_type)
     coco_eval.evaluate()
-    coco_eval.accumulate()
-    coco_eval.summarize()
-
-    return eval_results_from_coco(coco_eval.stats)
+    return coco_eval
 
 
 def evaluate_cellpose_model(
@@ -279,7 +295,7 @@ def evaluate_cellpose_model(
     img_diam: int = 30,
     iou_type: str = "segm",
     include_loss: bool = False
-) -> dict:
+) -> Tuple[Union[COCOeval, dict], float]:
     """Evaluate the cellpose model on the cellpose dataset.
 
     Note: Due to tiling, the loss computed may be slightly different\
@@ -294,7 +310,8 @@ def evaluate_cellpose_model(
         include_loss(bool): Whether to include the loss in the evaluation results.
 
     Returns:
-        dict: The evaluation results.
+        Tuple[COCOeval | dict, float]: The evaluator or dictionary, and the loss.\
+            Loss is nan if there are no predictions or if not requested.
     """
 
     test_loss_total = 0
@@ -349,12 +366,10 @@ def evaluate_cellpose_model(
 
         return annotations
 
-    eval_results = evaluate(dataloader, get_predictions, iou_type)
+    evaluator = evaluate(dataloader, get_predictions, iou_type)
 
-    if include_loss:
-        if test_image_count > 0:
-            eval_results["loss"] = (test_loss_total / test_image_count)
-        else:
-            eval_results["loss"] = float("nan")
+    loss = float("nan")
+    if include_loss and test_image_count > 0:
+        loss = (test_loss_total / test_image_count)
 
-    return eval_results
+    return evaluator, loss
