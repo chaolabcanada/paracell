@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from torch import nn, optim
 from torch.utils.data import DataLoader
-from utils import collate_fn
+from paracell.segmentation.utils import collate_fn
 import matplotlib
 # Non-interactive backend so we can save plots over SSH
 matplotlib.use('Agg')
@@ -15,9 +15,9 @@ from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 from torch.utils.tensorboard import SummaryWriter
 
 # Import your dataset definitions
-from dataset import CellposeDataset, get_transform
-import engine
-import config
+from paracell.segmentation.dataset import CellposeDataset, get_transform
+# import engine
+from paracell.segmentation import config
 # If your dataset.py is in the same directory, the above import works directly.
 # Otherwise, adjust the path accordingly.
 
@@ -28,7 +28,7 @@ from cellpose import transforms as ctransforms
 # Logging Setup
 ###############################################################################
 train_logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.DEBUG)
+# logging.basicConfig(level=logging.DEBUG)
 
 
 ###############################################################################
@@ -79,8 +79,8 @@ def build_lbl_np(batch_targets):
         mask_np = (mask > 0.5).astype(np.float32)
         flows_np = flows.astype(np.float32)
 
-        flowY = flows_np[0]
-        flowX = flows_np[1]
+        flowY = flows_np[1]
+        flowX = flows_np[2]
         stacked = np.stack([mask_np, flowY, flowX], axis=0)
         all_lbl.append(stacked)
 
