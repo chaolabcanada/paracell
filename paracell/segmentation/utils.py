@@ -161,7 +161,7 @@ def get_lr_scheduler(
     main_scheduler = CosineAnnealingLR(optimizer, T_max=max(epochs - 10, 0))
     scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[10])
 
-    return scheduler #blew
+    return scheduler
 
 
 ###############################################################################
