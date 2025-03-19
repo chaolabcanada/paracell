@@ -9,12 +9,10 @@ from paracell.segmentation.config import CellposeTrainConfig
 from paracell.segmentation.eval import evaluate_cellpose_model, coco_eval_to_results
 from paracell.segmentation.dataset import CellposeDataset
 
+
 train_logger = logging.getLogger(__name__)
 
-# def train_one_epoch(model: CellposeModel, optimizer, train_loader, writer):
-#     pass
 
-# bleh
 def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_epochs, device):
     """
     Runs one epoch of training.
@@ -71,11 +69,7 @@ def checkpoint_model(
     model: CellposeModel,
     save_path: str,
     dataloader: DataLoader[CellposeDataset],
-    save_path: str,
-    dataloader: DataLoader[CellposeDataset],
     learning_rate: float,
-    writer: SummaryWriter,
-    epoch: int
     writer: SummaryWriter,
     epoch: int
 ) -> None:
@@ -92,11 +86,9 @@ def checkpoint_model(
         writer (SummaryWriter): Writer for AP, AR, loss and LR.
         epoch (int): One based epoch number.
     """
-    print(save_path)
     model.net.save_model(save_path)
 
     # Eval and save to tensorboard.
-    evaluator, loss = evaluate_cellpose_model(
     evaluator, loss = evaluate_cellpose_model(
         model, dataloader, int(model.net.diam_mean), include_loss=True
     )
@@ -122,7 +114,4 @@ def checkpoint_model(
         epoch
     )
     writer.add_scalar("learning_rate", learning_rate, epoch)
-    writer.add_scalars("loss", {
-        "test": loss
-        "test": loss
-    }, epoch)
+    writer.add_scalars("loss", {"test": loss}, epoch)
