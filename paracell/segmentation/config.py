@@ -1,5 +1,7 @@
 import torch
 from typing import Optional, Tuple
+import torch
+from typing import Optional, Tuple
 from dataclasses import dataclass
 from omegaconf import OmegaConf
 
@@ -11,12 +13,16 @@ class PathsConfig:
     tensorboard_dir: str
     image_suffix: str
     mask_suffix: str
+    image_suffix: str
+    mask_suffix: str
 
 
 @dataclass
 class ModelConfig:
     name: str
+    name: str
     cell_diameter: int
+    pretrained_model_path: Optional[str]
     pretrained_model_path: Optional[str]
 
 
@@ -24,11 +30,16 @@ class ModelConfig:
 class TrainingConfig:
     learning_rate: float
     batch_size: int
+    batch_size: int
     n_epochs: int
     normalize: bool
     resize: Optional[Tuple[int, int]]
     n_workers: int
+    normalize: bool
+    resize: Optional[Tuple[int, int]]
+    n_workers: int
     save_every: int
+    device: str
     device: str
 
 

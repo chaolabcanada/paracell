@@ -71,7 +71,11 @@ def checkpoint_model(
     model: CellposeModel,
     save_path: str,
     dataloader: DataLoader[CellposeDataset],
+    save_path: str,
+    dataloader: DataLoader[CellposeDataset],
     learning_rate: float,
+    writer: SummaryWriter,
+    epoch: int
     writer: SummaryWriter,
     epoch: int
 ) -> None:
@@ -93,8 +97,13 @@ def checkpoint_model(
 
     # Eval and save to tensorboard.
     evaluator, loss = evaluate_cellpose_model(
+    evaluator, loss = evaluate_cellpose_model(
         model, dataloader, int(model.net.diam_mean), include_loss=True
     )
+    if isinstance(evaluator, dict):
+        eval_results = evaluator
+    else:
+        eval_results = coco_eval_to_results(evaluator)
     if isinstance(evaluator, dict):
         eval_results = evaluator
     else:
@@ -114,5 +123,6 @@ def checkpoint_model(
     )
     writer.add_scalar("learning_rate", learning_rate, epoch)
     writer.add_scalars("loss", {
+        "test": loss
         "test": loss
     }, epoch)
