@@ -70,7 +70,7 @@ def train_pipeline(config: CellposeTrainConfig):
         shuffle=True,
         collate_fn=collate_fn
     )
-
+#blah
     val_loader = DataLoader(
         val_dataset,
         batch_size=config.training.batch_size,
