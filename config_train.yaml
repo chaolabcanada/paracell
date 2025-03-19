@@ -9,8 +9,10 @@ model:
   name: 3ch_cyto2_300
   cell_diameter: 30
   pretrained_model_path: null
+  pretrained_model_path: null
 training:
   learning_rate: 0.1
+  batch_size: 16
   batch_size: 16
   n_epochs: 300
   normalize: true
