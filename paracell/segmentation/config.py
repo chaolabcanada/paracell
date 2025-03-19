@@ -1,3 +1,5 @@
+import torch
+from typing import Optional, Tuple
 from dataclasses import dataclass
 from omegaconf import OmegaConf
 
@@ -7,20 +9,27 @@ class PathsConfig:
     validation_dir: str
     model_save_path: str
     tensorboard_dir: str
+    image_suffix: str
+    mask_suffix: str
 
 
 @dataclass
 class ModelConfig:
-    model_name: str
+    name: str
     cell_diameter: int
+    pretrained_model_path: Optional[str]
 
 
 @dataclass
 class TrainingConfig:
     learning_rate: float
+    batch_size: int
     n_epochs: int
-    save_every: int
     normalize: bool
+    resize: Optional[Tuple[int, int]]
+    n_workers: int
+    save_every: int
+    device: str
 
 
 @dataclass
@@ -32,4 +41,16 @@ class CellposeTrainConfig:
 
 def get_config(config_path: str) -> CellposeTrainConfig:
     config = OmegaConf.load(config_path)
-    return CellposeTrainConfig(**config)
+    config = CellposeTrainConfig(**config)
+
+    # Default the device to cpu/cuda depending on availability.
+    if (config.training.device is None or
+        config.training.device == "default"):
+        default_device = "cuda" if torch.cuda.is_available() else "cpu"
+        config.training.device = default_device
+
+    # Make resize a tuple if it's not None.
+    if config.training.resize is not None:
+        config.training.resize = tuple(config.training.resize)
+
+    return config
