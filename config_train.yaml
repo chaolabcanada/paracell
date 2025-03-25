@@ -2,7 +2,6 @@ paths:
   train_dir: /mnt/RSX/cellpose_3ch/Dataset/train
   validation_dir: /mnt/RSX/cellpose_3ch/Dataset/test
   model_save_path: /mnt/RSX/cellpose_3ch/models
-  tensorboard_dir: /mnt/RSX/cellpose_3ch/tensorboard
   image_suffix: .tif
   mask_suffix: _seg.npy
 model:
@@ -17,4 +16,5 @@ training:
   resize: null # [H, W] otherwise
   n_workers: 8
   save_every: 20
+  eval_every: 5
   device: cuda # default for auto detecting cpu/gpu

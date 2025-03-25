@@ -47,13 +47,6 @@ def get_transform(train: bool):
     return transforms
 
 
-def get_image_mask_paths(dir: str):
-    files = [os.path.join(dir, f) for f in os.listdir(dir)]
-    image_files = [f for f in files if f.endswith(".tif")]
-    mask_files = [f.replace(".tif", "_seg.npy") for f in image_files]
-    return image_files, mask_files
-
-
 def random_crop_reshape(image: np.ndarray, mask: np.ndarray, flows: np.ndarray):
     """Randomly crops the image, mask, and flows to 256x256.
     Pads smaller images with corresponding default values.

@@ -1,6 +1,6 @@
-import numpy as np
 import os
 import glob
+from typing import Tuple
 import numpy as np
 import torch
 from torch import nn, optim
@@ -172,7 +172,7 @@ def gather_image_mask_paths(
     mask_dir: str,
     image_ext: str = ".tif",
     mask_suffix: str = "_seg.npy",
-) -> (list, list):
+) -> Tuple[list, list]:
     """
     Gathers all image paths in `image_dir` that match `image_ext`.
     For each image named e.g. "foo.tif", expects a corresponding mask 
@@ -199,6 +199,50 @@ def gather_image_mask_paths(
         mask_paths.append(mask_path)
 
     return image_paths, mask_paths
+
+
+def add_file_number(file_name: str, file_number: int, extension: str) -> str:
+    """Adds a file number to the file name, only
+    if file_number is positive.
+
+    Args:
+        file_name (str): Name of file without extension.
+        file_number (int): Number to add to file name.
+        extension (str): Extension of file.
+
+    Returns:
+        str: File name with number added.
+    """
+    if file_number <= 0:
+        return f"{file_name}{extension}"
+
+    return f"{file_name}_{file_number}{extension}"
+
+
+def get_file_number(root_path: str, file_name: str, extension: str) -> int:
+    """Gets the number needed to be appended to the file
+    so that it does not overwrite an existing file.
+
+    Args:
+        root_path (str): Directory the file should go in.
+        file_name (str): Name of file without extension.
+        extension (str): Extension of file.
+
+    Returns:
+        int: Number needed to be added to file name,\
+            in the form `file_number.extension`, or 0\
+            if no number needs to be added.
+    """
+    if not os.path.exists(root_path):
+        raise FileNotFoundError(f"Directory {root_path} does not exist")
+
+    file_number = 0
+    file_name = add_file_number(file_name, file_number, extension)
+    while os.path.exists(os.path.join(root_path, file_name)):
+        file_number += 1
+        file_name = add_file_number(file_name, file_number, extension)
+
+    return file_number
 
 
 def collate_fn(batch):

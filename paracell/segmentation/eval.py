@@ -245,7 +245,8 @@ GetPredictionsType = Callable[
 def evaluate(
     dataloader: DataLoader[CellposeDataset],
     get_predictions: GetPredictionsType,
-    iou_type: str
+    iou_type: str,
+    coco_ds: Optional[COCO] = None
 ) -> Union[COCOeval, dict]:
     """Evaluate a generic model on the cellpose dataset.
 
@@ -255,13 +256,15 @@ def evaluate(
             and returns a dictionary of predictions, in the cellpose format. id on are\
             optional for the annotations, and will be reassigned.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
+        coco_ds(COCO, optional): The coco dataset to evaluate on. If not provided,\
+            the dataloder's dataset will be converted to coco format.
 
     Returns:
         COCOeval | dict: The evaluator after calling evaluate, or a dictionary of\
             results if the evaluator is not available.
     """
-
-    coco_ds = cellpose_dataset_to_coco(dataloader.dataset, iou_type)
+    if coco_ds is None:
+        coco_ds = cellpose_dataset_to_coco(dataloader.dataset, iou_type)
 
     # Run model inference
     predictions = []
@@ -292,6 +295,7 @@ def evaluate(
 def evaluate_cellpose_model(
     model: CellposeModel,
     dataloader: DataLoader[CellposeDataset],
+    coco_ds: Optional[COCO] = None,
     img_diam: int = 30,
     iou_type: str = "segm",
     include_loss: bool = False
@@ -305,6 +309,7 @@ def evaluate_cellpose_model(
         model(CellposeModel): The cellpose model to evaluate.
         dataloader(DataLoader[CellposeDataset]): The dataloader of the cellpose dataset.
             The underlying dataset needs to be in test mode, without image transforms.
+        coco_ds(COCO, optional): COCO dataset loaded from dataloader.
         img_diam(int): Median cell diamater of the cells in the images.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
         include_loss(bool): Whether to include the loss in the evaluation results.
@@ -366,7 +371,7 @@ def evaluate_cellpose_model(
 
         return annotations
 
-    evaluator = evaluate(dataloader, get_predictions, iou_type)
+    evaluator = evaluate(dataloader, get_predictions, iou_type, coco_ds)
 
     loss = float("nan")
     if include_loss and test_image_count > 0:
