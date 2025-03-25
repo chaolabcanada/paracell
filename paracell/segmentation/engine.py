@@ -1,16 +1,14 @@
-import os
 import torch
-import utils
 import logging
 from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
+from pycocotools.coco import COCO
 from cellpose.models import CellposeModel
-from paracell.segmentation.config import CellposeTrainConfig
 from paracell.segmentation.eval import evaluate_cellpose_model, coco_eval_to_results
 from paracell.segmentation.dataset import CellposeDataset
+from paracell.segmentation import utils
 
-
-train_logger = logging.getLogger(__name__)
+train_logger = logging.getLogger("cellpose_train")
 
 
 def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_epochs, device):
@@ -23,7 +21,7 @@ def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_
         scheduler (torch.optim.lr_scheduler): Learning rate scheduler.
         train_loader (DataLoader): Dataloader for training data.
         writer (SummaryWriter): TensorBoard writer.
-        epoch (int): The current epoch number.
+        epoch (int): Current epoch starting at 1.
         n_epochs (int): Total number of epochs.
         device (torch.device): The device to run training on.
     
@@ -57,45 +55,38 @@ def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_
 
     # Compute average loss
     avg_loss = epoch_loss / len(train_loader)
-    train_logger.info(f"Epoch [{epoch+1}/{n_epochs}] => Train Loss: {avg_loss:.4f}")
+    train_logger.info(f"Epoch [{epoch}/{n_epochs}] => Train Loss: {avg_loss:.4f}")
 
     # Log loss to TensorBoard
-    writer.add_scalar("Train Loss", avg_loss, epoch) # TODO: change this to add_scalars
+    writer.add_scalars("loss", {"train": avg_loss}, epoch)
 
     return avg_loss
 
 
-def checkpoint_model(
+def eval_checkpoint_model(
     model: CellposeModel,
-    save_path: str,
     dataloader: DataLoader[CellposeDataset],
+    coco_ds: COCO,
     learning_rate: float,
     writer: SummaryWriter,
     epoch: int
 ) -> None:
-    """Save a checkpoint of the model and runs eval
-    on the checkpoint intervals.
+    """Runs eval on the model and saves to tensorboard.
 
     Args:
-        model (CellposeModel): The model to save.
-        save_path (str): File path to save this epoch model.
+        model (CellposeModel): The model to evaluate.
         dataloader (DataLoader): Dataloader for validation set,\
             with test mode enabled.
+        coco_ds (COCO): COCO dataset created from the dataloader.
         learning_rate (float): Learning rate at the start of the\
             epoch.
         writer (SummaryWriter): Writer for AP, AR, loss and LR.
         epoch (int): One based epoch number.
     """
-    model.net.save_model(save_path)
-
     # Eval and save to tensorboard.
     evaluator, loss = evaluate_cellpose_model(
-        model, dataloader, int(model.net.diam_mean), include_loss=True
+        model, dataloader, coco_ds, int(model.net.diam_mean), include_loss=True
     )
-    if isinstance(evaluator, dict):
-        eval_results = evaluator
-    else:
-        eval_results = coco_eval_to_results(evaluator)
     if isinstance(evaluator, dict):
         eval_results = evaluator
     else:

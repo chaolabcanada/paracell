@@ -8,23 +8,32 @@ from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 from torch.utils.tensorboard import SummaryWriter
 from cellpose.models import CellposeModel
 
-from paracell.segmentation.utils import collate_fn, gather_image_mask_paths, get_lr_scheduler
+from paracell.segmentation.utils import collate_fn, gather_image_mask_paths, get_lr_scheduler, get_file_number, add_file_number
 from paracell.segmentation.config import get_config, CellposeTrainConfig
 from paracell.segmentation.dataset import CellposeDataset
-from paracell.segmentation.engine import checkpoint_model, train_one_epoch
+from paracell.segmentation.eval import cellpose_dataset_to_coco
+from paracell.segmentation.engine import eval_checkpoint_model, train_one_epoch
 
-TRAIN_LOGGER_NAME = "train"
+TRAIN_LOGGER_NAME = "cellpose_train"
 app = typer.Typer(pretty_exceptions_enable=False)
 
 
 def train_pipeline(config: CellposeTrainConfig):
     train_logger = logging.getLogger(TRAIN_LOGGER_NAME)
 
-    device = torch.device(config.training.device)
+    # 1) Create the save directory.
+    dir_num = get_file_number(config.paths.model_save_path, config.model.name, "")
+    save_dir = os.path.join(config.paths.model_save_path, add_file_number(config.model.name, dir_num, ""))
+    os.makedirs(save_dir, exist_ok=True)
 
+    train_logger.addHandler(logging.FileHandler(os.path.join(save_dir, "train.log")))
+    train_logger.debug("Saving into %s", save_dir)
+
+    # 2) Set up
+    device = torch.device(config.training.device)
     train_logger.info(f"Using device: {device}")
 
-    # 1) Create the training & validation datasets
+    # 3) Create the training & validation datasets
     train_dataset = CellposeDataset(
         *gather_image_mask_paths(
             config.paths.train_dir,
@@ -65,7 +74,10 @@ def train_pipeline(config: CellposeTrainConfig):
         collate_fn=collate_fn
     )
 
-    # 2) Build the Cellpose model
+    # Prevent this from being reloaded each validation.
+    coco_ds = cellpose_dataset_to_coco(val_dataset)
+
+    # 4) Build the Cellpose model
     #    We'll get its internal torch net for direct training.
     cp_model = CellposeModel(
         gpu=(device.type == "cuda"),
@@ -74,28 +86,22 @@ def train_pipeline(config: CellposeTrainConfig):
     )
     net = cp_model.net.to(device)
 
-    # 3) Setup an optimizer
+    # 5) Setup an optimizer
     # optimizer = optim.AdamW(net.parameters(), lr=learning_rate, weight_decay=1e-5) # was using this just coz
     optimizer = optim.SGD(net.parameters(), lr=config.training.learning_rate, momentum=0.9)
     scheduler = get_lr_scheduler(optimizer=optimizer, epochs=config.training.n_epochs)
 
-    # 4) Setup a writer for tensorboard.
-    writer = SummaryWriter(config.paths.tensorboard_dir)
+    # 6) Setup a writer for tensorboard. Save tensorboard inside our model dir.
+    writer = SummaryWriter(os.path.join(save_dir, "tensorboard"))
 
-    # 5) Create the save directory.
-    save_dir = os.path.join(config.paths.model_save_path, config.model.name)
-    os.makedirs(save_dir, exist_ok=True)
-
-    # 6) Train the model.
-    # TODO: maybe just make this 1, n_eph +1 and then use 1 based everywhere.
-    for epoch in range(config.training.n_epochs):
+    # 7) Train the model.
+    for epoch in range(1, config.training.n_epochs + 1):
         # Save the lr at the start of the epoch.
         lr = scheduler.get_last_lr()[-1]
         train_one_epoch(net, optimizer, scheduler, train_loader, writer, epoch, config.training.n_epochs, device)
 
         save_every = config.training.save_every
-        epoch += 1 # convert to 1 based.
-        # Save each checkpoint including the final one.
+        # Save the model on checkpoint epochs.
         if epoch % save_every == 0 or epoch == config.training.n_epochs:
             # Name of model, with epoch for all but the final one.
             model_name = config.model.name
@@ -107,9 +113,14 @@ def train_pipeline(config: CellposeTrainConfig):
                 save_dir,
                 model_name
             )
-            
-            checkpoint_model(
-                cp_model, save_path, val_loader,
+
+            cp_model.net.save_model(save_path)
+        
+        eval_every = config.training.eval_every
+        # Evaluate the model on eval epochs.
+        if epoch % eval_every == 0 and epoch != config.training.n_epochs:
+            eval_checkpoint_model(
+                cp_model, val_loader, coco_ds,
                 lr, writer, epoch
             )
 
