@@ -14,7 +14,7 @@ import pandas as pd
 from paracell.paradata import Cell, Well, Plate, FOV
 from paracell.manager import FOVManager
 import paracell.paracell_io as pclio
-from paracell.segmentors import DefaultCellposeSegmentor, CellposeLoadSegmentor
+from paracell.segmentation.segmentors import DefaultCellposeSegmentor, CellposeLoadSegmentor
 from paracell.improcess.maskremover import export_filtered_dat
 from paracell.paralog import get_paralogger
 

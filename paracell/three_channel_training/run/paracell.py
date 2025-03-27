@@ -11,7 +11,7 @@ from feature_extraction.analysis import CellAnalysisMixin
 from paracell.paradata import Cell, FOV, Well
 from paracell.improcess import illumination
 from paracell.manager import PlateFactory, WellManager
-from paracell.segmentors import DefaultCellposeSegmentor
+from paracell.segmentation.segmentors import DefaultCellposeSegmentor
 from paracell.three_channel_training.config import Config
 from paracell.improcess.ops import cropped_img
 from paracell.paralog import get_paralogger

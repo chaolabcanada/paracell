@@ -12,7 +12,7 @@ from tqdm import tqdm
 import pandas as pd
 from paracell.config import AnalysisPipelineConfig, IlluminationCorrectionConfig, SegmentationConfig
 from paracell.improcess.illumination import BaSiCPyWrapper
-from paracell.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
+from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
 from paracell.paralog import get_paralogger
 from paracell.paracell_io import PlateDeserializer
 from paracell.manager import PlateFactory, FOVManager
