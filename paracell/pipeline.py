@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, FIRST_CO
 from torch.utils.data import Dataset, DataLoader
 from tqdm import tqdm
 import pandas as pd
+import numpy as np
 from paracell.config import AnalysisPipelineConfig, IlluminationCorrectionConfig, SegmentationConfig
 from paracell.improcess.illumination import BaSiCPyWrapper
 from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
@@ -165,6 +166,7 @@ def _update_and_add_fov_metadata(
 def analyze_fov(
     fov: FOV,
     analyses: List[CellAnalysisMixin],
+    cell_probabilities: np.ndarray,
     well_idx: int,
     output_dir: Optional[str] = None,
     deallocate_when_done: bool = True
@@ -179,7 +181,7 @@ def analyze_fov(
         output_dir: The directory to save the output files. None if not saving.
         deallocate_when_done: Whether to deallocate the FOV when done.
     """
-    FOVManager.construct_cells(fov)
+    FOVManager.construct_cells(fov, cell_probabilities)
 
     for cell in fov.cells:
         for analysis in analyses:
@@ -300,12 +302,12 @@ def segment_and_analyze_batch(
                 # Saving(multithreaded) deallocates the FOV,
                 # which is pickled and sent to analysis processes.
                 # Both saving and analysis needs to deallocate FOVs due to the copying.
-                for fov, data in batch:
+                for (fov, data), seg_outs in zip(batch, seg_outputs):
                     well_idx = data["well_idx"]
                     # Run analysis.
                     future = analysis_pool.submit(
                         analyze_fov,
-                        fov, analyses, well_idx,
+                        fov, analyses, seg_outs.mask_probabilities, well_idx,
                         output_dir, True
                     )
                     analysis_pool_futures.add(future)
