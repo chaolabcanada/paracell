@@ -106,3 +106,10 @@ def eval_checkpoint_model(
     )
     writer.add_scalar("learning_rate", learning_rate, epoch)
     writer.add_scalars("loss", {"test": loss}, epoch)
+
+    # Log a short summary.
+    if train_logger.isEnabledFor(logging.INFO):
+        STATS = ["AP", "AP50", "AP75", "AR100", "AR10"]
+        train_logger.info("Short eval summary:")
+        for stat in STATS:
+            train_logger.info("  %s: %f", stat, eval_results[stat])
