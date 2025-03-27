@@ -1,4 +1,6 @@
 from typing import List, Tuple, Callable, Optional, Union
+import sys
+import os
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -6,10 +8,19 @@ from pycocotools.coco import COCO
 from pycocotools import mask as mask_utils
 from pycocotools.cocoeval import COCOeval
 from cellpose.models import CellposeModel
-from cellpose.train import _loss_fn_seg
 
 from paracell.segmentation.dataset import CellposeDataset
-from paracell.segmentation.utils import collate_fn, get_cell_probabilities
+from paracell.segmentation.utils import collate_fn, get_cell_probabilities, _loss_fn_seg
+
+
+class HiddenPrints:
+    def __enter__(self):
+        self._original_stdout = sys.stdout
+        sys.stdout = open(os.devnull, 'w')
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        sys.stdout.close()
+        sys.stdout = self._original_stdout
 
 
 def cellpose_masks_to_rles(masks: np.ndarray) -> List[dict]:
@@ -182,9 +193,10 @@ def cellpose_dataset_to_coco(cellpose_dataset: CellposeDataset, iou_type: str = 
             coco_dict["images"].append(image_dict)
             coco_dict["annotations"].extend(annotations)
 
-    coco_ds = COCO()
-    coco_ds.dataset = coco_dict
-    coco_ds.createIndex()
+    with HiddenPrints():
+        coco_ds = COCO()
+        coco_ds.dataset = coco_dict
+        coco_ds.createIndex()
 
     return coco_ds
 
@@ -230,7 +242,8 @@ def coco_eval_to_results(coco_eval: COCOeval) -> dict:
     Returns:
         dict: Mapping between metric name and value.
     """
-    coco_eval.accumulate()
+    with HiddenPrints():
+        coco_eval.accumulate()
     coco_eval.summarize()
 
     return eval_results_from_coco(coco_eval.stats)
@@ -285,10 +298,11 @@ def evaluate(
     if not predictions:
         return eval_results_from_coco(np.full(12, 0.0))
 
-    coco_dt = coco_ds.loadRes(predictions)
+    with HiddenPrints():
+        coco_dt = coco_ds.loadRes(predictions)
 
-    coco_eval = COCOeval(coco_ds, coco_dt, iou_type)
-    coco_eval.evaluate()
+        coco_eval = COCOeval(coco_ds, coco_dt, iou_type)
+        coco_eval.evaluate()
     return coco_eval
 
 

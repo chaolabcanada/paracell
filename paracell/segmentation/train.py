@@ -1,6 +1,8 @@
 import logging
 import os
+from dataclasses import asdict
 import typer
+import yaml
 import torch
 from torch import optim
 from torch.utils.data import DataLoader
@@ -9,7 +11,7 @@ from torch.utils.tensorboard import SummaryWriter
 from cellpose.models import CellposeModel
 
 from paracell.segmentation.utils import collate_fn, gather_image_mask_paths, get_lr_scheduler, get_file_number, add_file_number
-from paracell.segmentation.config import get_config, CellposeTrainConfig
+from paracell.segmentation.config import get_config, CellposeTrainConfig, save_config
 from paracell.segmentation.dataset import CellposeDataset
 from paracell.segmentation.eval import cellpose_dataset_to_coco
 from paracell.segmentation.engine import eval_checkpoint_model, train_one_epoch
@@ -22,12 +24,15 @@ def train_pipeline(config: CellposeTrainConfig):
     train_logger = logging.getLogger(TRAIN_LOGGER_NAME)
 
     # 1) Create the save directory.
-    dir_num = get_file_number(config.paths.model_save_path, config.model.name, "")
+    dir_num = get_file_number(config.paths.model_save_path, config.model.name)
     save_dir = os.path.join(config.paths.model_save_path, add_file_number(config.model.name, dir_num, ""))
     os.makedirs(save_dir, exist_ok=True)
 
+    # Copy over the yaml file.
+    save_config(config, os.path.join(save_dir, "config.yaml"))
+
     train_logger.addHandler(logging.FileHandler(os.path.join(save_dir, "train.log")))
-    train_logger.debug("Saving into %s", save_dir)
+    train_logger.info("Saving into %s", save_dir)
 
     # 2) Set up
     device = torch.device(config.training.device)
@@ -74,6 +79,14 @@ def train_pipeline(config: CellposeTrainConfig):
         collate_fn=collate_fn
     )
 
+    train_logger.info("Train dataset size: %d. Test dataset size: %d", len(train_dataset), len(val_dataset))
+    if len(train_dataset) == 0:
+        train_logger.critical("No training data found. Cannot train model.")
+        return
+
+    if len(val_dataset) == 0:
+        train_logger.warning("No validation data found. Cannot evaluate model.")
+
     # Prevent this from being reloaded each validation.
     coco_ds = cellpose_dataset_to_coco(val_dataset)
 
@@ -90,6 +103,7 @@ def train_pipeline(config: CellposeTrainConfig):
     # optimizer = optim.AdamW(net.parameters(), lr=learning_rate, weight_decay=1e-5) # was using this just coz
     optimizer = optim.SGD(net.parameters(), lr=config.training.learning_rate, momentum=0.9)
     scheduler = get_lr_scheduler(optimizer=optimizer, epochs=config.training.n_epochs)
+    train_logger.info("Optimizing with SGD for %d epochs. LR=%f", config.training.n_epochs, config.training.learning_rate)
 
     # 6) Setup a writer for tensorboard. Save tensorboard inside our model dir.
     writer = SummaryWriter(os.path.join(save_dir, "tensorboard"))
@@ -119,6 +133,7 @@ def train_pipeline(config: CellposeTrainConfig):
         eval_every = config.training.eval_every
         # Evaluate the model on eval epochs.
         if epoch % eval_every == 0 and epoch != config.training.n_epochs:
+            train_logger.info("Evaluating model at the end of epoch %d...", epoch)
             eval_checkpoint_model(
                 cp_model, val_loader, coco_ds,
                 lr, writer, epoch

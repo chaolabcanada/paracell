@@ -1,7 +1,9 @@
+import yaml
+from typing import Optional, Tuple, Any
+from dataclasses import dataclass, is_dataclass, fields
 import torch
-from typing import Optional, Tuple
-from dataclasses import dataclass
-from omegaconf import OmegaConf
+from omegaconf import OmegaConf, dictconfig
+
 
 @dataclass
 class PathsConfig:
@@ -55,3 +57,30 @@ def get_config(config_path: str) -> CellposeTrainConfig:
         config.training.resize = tuple(config.training.resize)
 
     return config
+
+
+def clean_dataclass_export(obj: Any) -> Any:
+    """Recursively converts dataclass to plain dict, filtering unwanted fields"""
+    if isinstance(obj, dictconfig.DictConfig):
+        obj = OmegaConf.to_container(obj, resolve=True)
+
+    if is_dataclass(obj):
+        result = {}
+        for field in fields(obj):
+            value = getattr(obj, field.name)
+            # Skip private/internal fields and None values
+            if not field.name.startswith('_') and value is not None:
+                result[field.name] = clean_dataclass_export(value)
+        return result
+    elif isinstance(obj, (list, tuple)):
+        return [clean_dataclass_export(item) for item in obj]
+    elif isinstance(obj, dict):
+        return {k: clean_dataclass_export(v) for k, v in obj.items()}
+    else:
+        return obj
+
+def save_config(config: CellposeTrainConfig, save_path: str):
+    """Saves a cellpose training config to a yaml file."""
+    config_dict = clean_dataclass_export(config)
+    with open(save_path, 'w') as f:
+        yaml.dump(config_dict, f, default_flow_style=False)

@@ -219,7 +219,7 @@ def add_file_number(file_name: str, file_number: int, extension: str) -> str:
     return f"{file_name}_{file_number}{extension}"
 
 
-def get_file_number(root_path: str, file_name: str, extension: str) -> int:
+def get_file_number(root_path: str, file_name: str, extension: str = "") -> int:
     """Gets the number needed to be appended to the file
     so that it does not overwrite an existing file.
 
@@ -237,10 +237,10 @@ def get_file_number(root_path: str, file_name: str, extension: str) -> int:
         raise FileNotFoundError(f"Directory {root_path} does not exist")
 
     file_number = 0
-    file_name = add_file_number(file_name, file_number, extension)
-    while os.path.exists(os.path.join(root_path, file_name)):
+    file_name_inc = add_file_number(file_name, file_number, extension)
+    while os.path.exists(os.path.join(root_path, file_name_inc)):
         file_number += 1
-        file_name = add_file_number(file_name, file_number, extension)
+        file_name_inc = add_file_number(file_name, file_number, extension)
 
     return file_number
 
