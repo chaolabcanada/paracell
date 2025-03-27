@@ -20,7 +20,7 @@ import paracell.paradata as paradata
 from paracell.paralog import get_paralogger, add_default_paralog_handlers
 import paracell.manager as manager
 import paracell.paracell_io as pclio
-import paracell.segmentors as segmentation
+import paracell.segmentation.segmentors as segmentation
 import paracell.improcess as improcess
 from feature_extraction.analysis import get_cell_analysis_classes
 from paracell.feature_extraction import dfe, crop, vision
