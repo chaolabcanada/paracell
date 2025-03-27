@@ -10,10 +10,10 @@ import cellpose.utils as cp_utils
 
 def get_cell_indices(cp_masks: np.ndarray) -> List[int]:
     """Get cell indices from Cellpose masks.
-    
+
     Args:
         cp_masks (np.ndarray): Cellpose masks.
-    
+
     Returns: List of cell indices.
     """
     cell_indices = np.unique(cp_masks)
@@ -37,19 +37,19 @@ def get_single_idx(idx_img: np.ndarray, idx: int, dtype: np.dtype = np.uint8) ->
         dtype (np.dtype, optional): Data type of the output image. Defaults to np.uint8.
 
     Returns:
-        np.ndarray: 2D array of 0s and 1s where 1s are pixels of idx. 
+        np.ndarray: 2D array of 0s and 1s where 1s are pixels of idx.
     """
     return np.asarray(idx_img == idx, dtype=dtype)
 
 
 def get_bbox(obj: np.ndarray) -> tuple:
     """Get x1, y1, x2, y2 coordinates for bounding box of object.
-    
-    Args: 
+
+    Args:
         obj (np.ndarray): 2D array of the cell only.\
         Can be cell mask or outline with data type of np.uint8.\
         Note: there must be ONLY the cell in the image.
-    
+
     Returns:
         tuple: of bounding box coordinates (x1, y1, x2, y2).
     """
@@ -59,11 +59,11 @@ def get_bbox(obj: np.ndarray) -> tuple:
 
 def crop_image(image: np.ndarray, bbox: tuple):
     """Crop image based on bounding box coordinates.
-    
+
     Args:
         image (np.ndarray): Image to crop.
         bbox (tuple): Bounding box coordinates (x1, y1, x2, y2).
-    
+
     Returns: Cropped image.
     """
     x1, y1, x2, y2 = bbox
@@ -102,7 +102,7 @@ def get_outline_coords(dat_outlines: np.ndarray, idx: int, mode: str = "npwhere"
 
 
 def npwhere_to_xy_coords(coords: tuple):
-    """Cellpose output format 
+    """Cellpose output format
     All (x, y) pairs form the outline of the cell"""
     y_coords = coords[0]
     x_coords = coords[1]
@@ -122,27 +122,25 @@ def xy_coords_to_npwhere(xy_coords: list):
     return coords
 
 
-def thicken_outline(outline_img: np.ndarray, thickness: int = 0, dtype=np.uint16) -> np.ndarray:
+def thicken_outline(outline_img: np.ndarray, thickness: int = 0) -> np.ndarray:
     """Dilates outline of cell by specified thickness
 
     Args:
         outline_img (np.ndarray): Image to dilate
         thickness (int, optional): Level of thickness (iterations). Defaults to 0.
-        dtype (_type_, optional): dtype of original image. Defaults to np.uint16.
 
     Returns:
         np.ndarray: _description_
     """
     kernel = np.ones((2, 2), np.uint8)
     outline_dilated = cv2.dilate(outline_img, kernel, iterations=thickness)
-    outline_dilated[np.where(outline_dilated > 0)] == np.iinfo(dtype).max
 
     return outline_dilated
 
 
 def show_outline(dat_outlines, outline_coords, dtype: np.dtype = np.uint16, thickness=0) -> np.ndarray:
     """Show outlines (can alter thickness)
-    
+
     Returns image to show"""
     outline_img = np.zeros_like(dat_outlines, dtype=dtype)
     outline_img[outline_coords] = np.iinfo(dtype).max
@@ -150,7 +148,7 @@ def show_outline(dat_outlines, outline_coords, dtype: np.dtype = np.uint16, thic
     if thickness > 0:
         outline_dilated = thicken_outline(outline_img, thickness=thickness, dtype=dtype)
         plt.imshow(outline_dilated)
-        
+
         return outline_dilated
     else:
         plt.imshow(outline_img)
@@ -177,7 +175,7 @@ def masks_to_outlines(masks: np.ndarray) -> np.ndarray:
 
 def validate_mask_outline_parity(masks: np.ndarray, outlines: np.ndarray):
     """Validate that the mask and outline are of the same cell.
-    
+
     MUST be Cellpose inputs dat['masks'] and dat['outlines'] for a SINGLE image."""
 
     cells = np.unique(masks)
@@ -200,15 +198,14 @@ def validate_mask_outline_parity(masks: np.ndarray, outlines: np.ndarray):
         # check if outline_coords_xy contains any elements not in mask_coords_xy
         if not set(outline_coords_xy).issubset(mask_coords_xy):
             print(f"Cell {i} has outline not matching mask.")
-            
+
             # calculate percent of outline not matching mask
             outline_not_in_mask = len(set(outline_coords_xy) - set(mask_coords_xy))
             outline_proportion = outline_not_in_mask / len(outline_coords_xy)
 
             if outline_proportion < 0.8:
                 print(f"Outline not matching mask: {outline_proportion * 100:.2f}%")
-            
+
             return False
         else:
             return True
-        
