@@ -1,6 +1,5 @@
 # general
 from collections import OrderedDict
-import warnings
 import numpy as np
 import cv2
 from skimage import filters, util
@@ -14,6 +13,7 @@ from torchvision.models.feature_extraction import create_feature_extractor, get_
 
 # enum
 from enum import Enum
+from paracell.paralog import get_paralogger
 
 class RGBColor(Enum):
     RED = (1, 0, 0)
@@ -299,7 +299,7 @@ def centre_paste(to_paste: np.ndarray, canvas: np.ndarray, mode="static", inplac
         h, w = to_paste.shape[0], to_paste.shape[1]
     elif to_paste.ndim == 3:
         if np.argmin(to_paste.shape) != 2:
-            warnings.warn("Image may not in the correct format. Should be H x W x C.")
+            get_paralogger().warning("Image may not in the correct format. Should be H x W x C. Got format: %s", to_paste.shape)
 
         h, w, _ = to_paste.shape
 

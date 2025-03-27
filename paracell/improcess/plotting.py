@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Tuple, Union
 import cv2
 import numpy as np
 import random
@@ -23,7 +23,7 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None, chan_colors: Op
             raise ValueError(f"n={n} exceeds the number of cells in the list")
         else:
             cells = cells[:n]
-    
+
     # default channel colours
     if chan_colors is None:
         chan_colors = {
@@ -44,21 +44,21 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None, chan_colors: Op
 
             # Get square crop of image
             sqcrop_cell_chan_im = ops.centre_paste(cell_chan_im, cell_chan_im, mode="dynamic")
-            
+
             curr_im = ops.colour_image(
                 cv2.normalize(sqcrop_cell_chan_im, None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX).astype(np.uint8),
                 colour.value
             )
             cell_im_chans.append(curr_im)
-        
+
         cell_images.append(ops.get_composite(cell_im_chans))
-    
-        
+
+
     # Get closest square grid size
     grid_size = int(np.floor(np.sqrt(len(cells))))
 
     fig = plt.figure(figsize=(grid_size, grid_size))
-                 
+
     grid = ImageGrid(
         fig,
         111,
@@ -70,7 +70,7 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None, chan_colors: Op
     for ax, im in zip(grid, cell_images):
         ax.imshow(im)
         ax.axis('off')
-    
+
     # Add legend to final plot (RGBColor.ENUM.name: channel)
     patches = [mpatches.Patch(color=colour.value, label=f"{colour.name}") for colour in chan_colors.values()]
     plt.legend(handles=patches, bbox_to_anchor=(1.05, 1), loc=2, borderaxespad=0.)
@@ -84,7 +84,7 @@ def get_merged_fov_image(fov: FOV, chan_colors: Optional[Dict[str, RGBColor]] = 
     image.
 
     Note the FOV channels are normalized to 0-255.
-    
+
     Args:
         fov (FOV): FOV with loaded channels.
         chan_colors (Optional[Dict[str, RGBColor]]): Mapping of chanel names to their colouring.\
@@ -114,74 +114,111 @@ def get_merged_fov_image(fov: FOV, chan_colors: Optional[Dict[str, RGBColor]] = 
         chan = cv2.normalize(fov.get_channel(chan_name), None, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX)
         coloured_im = ops.colour_image(chan, color.value)
         coloured_chans.append(coloured_im)
-    
+
     return ops.get_composite(coloured_chans).astype(np.uint8)
 
 
-def get_outlined_merged_fov(fov: FOV, thickness: int = 10,
-                            merged_fov: Optional[np.ndarray] = None,
-                            outlines: Optional[np.ndarray] = None) -> np.ndarray:
+OutlineColouring = Union[List[Tuple[int, int, int]], np.ndarray]
+
+
+def colour_mapping_to_list(
+    mapping: Dict[Tuple[int, int, int], List[int]]
+) -> np.ndarray:
+    """Converts a mapping of colours to outline idx to a list of colours.
+
+    Args:
+        mapping (Dict[Tuple[int, int, int], List[int]]): A mapping of RGB\
+            colours to outline indicies.
+
+    Returns:
+        np.ndarray: A [C, 3] array of colours, where C is the maximum\
+            outline idx in the mapping. Note the first item is the\
+            first cell, not background. Gaps are filled with white.
+    """
+    max_idx = 0
+    for key, value in mapping.items():
+        if len(value) > 0:
+            max_idx = max(max_idx, max(value))
+
+    colouring = np.full((max_idx, 3), 255, dtype=np.uint8)
+    for key, value in mapping.items():
+        for idx in value:
+            # to exclude background
+            colouring[idx-1] = key
+    return colouring
+
+
+def get_outlined_image(
+    image: np.ndarray,
+    outlines: np.ndarray,
+    thickness: int = 5,
+    colouring: Optional[OutlineColouring] = None
+) -> np.ndarray:
+    """Adds outlines to an rgb image.
+
+    Args:
+        image (np.ndarray): The image to add outlines to.
+        outlines (np.ndarray): Cellpose styled outlines of cells.\
+            The idx of the outlines are 0 for background,\
+            and 1, 2, 3, ... for different cells.
+        thickness (int, optional): The thickness of the outlines.\
+            Defaults to 5.
+        colouring (OutlineColouring, optional): The\
+            colouring of the outlines. Should correspond to the\
+            cells in order. First item should be first cell, not\
+            background. If None, the outlines will be white.
+
+    Returns:
+        np.ndarray: Copy of the image with outlines added.
+
+    Raises:
+        ValueError: If the colouring is not the same length as the number of cells.
+    """
+    if colouring is not None and len(colouring) != np.max(outlines):
+        raise ValueError(
+            f"Colouring must be the same length as the number of cells. "
+            f"Got {len(colouring)} for {np.max(outlines)} cells."
+        )
+
+    thickened_outlines = manip.thicken_outline(outlines, thickness)
+    foreground_mask = (thickened_outlines != 0)
+    outlined_image = image.copy()
+
+    # Can just colour the outlines to be all white.
+    if colouring is None:
+        outlined_image[foreground_mask] = np.array([255, 255, 255])
+        return outlined_image
+
+    # Colour outlines with given colouring. Add extend
+    colouring = np.insert(colouring, 0, (0, 0, 0), axis=0)
+    outlined_image[foreground_mask] = colouring[thickened_outlines[foreground_mask]]
+
+    return outlined_image
+
+
+def get_outlined_fov(
+    fov: FOV,
+    thickness: int = 5
+) -> np.ndarray:
     """Merges all channels into one using paracell's `get_merged_fov_image`.
     Then, outlines around cells are added with specified thickness.
 
     Args:
         fov (FOV): FOV of the cells and channels.
         thickness (int, optional): Thickness of outlines. Defaults to 10.
-        merged_fov (Optional[np.ndarray]): The merged image. If None, it will generate a new one.
-        outlines (Optional[np.ndarray]): Outlines to apply on the FOV. Defaults to the FOV outlines.
-        
+
     Returns:
         np.ndarray: Combined and outlined image.
     """
+    merged_fov = get_merged_fov_image(fov)
 
-    if merged_fov is None:
-        outlined_fov = get_merged_fov_image(fov)
-    else: 
-        outlined_fov = np.copy(merged_fov)
+    return get_outlined_image(merged_fov, fov.outlines, thickness)
 
-    outlines = fov.outlines if outlines is None else outlines
-    thickened_outlines = manip.thicken_outline(
-        (outlines > 0).astype(np.uint8), thickness=thickness
-    )
-    outlined_fov[np.where(thickened_outlines > 0)] = 255
-    
-    return outlined_fov
-
-
-def get_coloured_outlined(merged_fov: np.ndarray, thickness: int, outlines: np.ndarray,
-                          idx_colouring: List[tuple[RGBColor, List[int]]]) -> np.ndarray:
-    """Creates an outlined image, similar to `get_outlined_merged_fov`, but 
-    different outlines can be coloured differently.
-
-    Args:
-        merged_fov (np.ndarray): Coloured image of the FOV.
-        thickness (int): Thickness of outlines.
-        outlines (np.ndarray): Outlines of cells.\
-            The idx of the outlines are 0 for background,\
-            and 1, 2, 3, ... for different cells.
-        idx_colouring (List[tuple[RGBColor, List[int]]]): List of tuples,\
-            where each tuple has:
-            - an outline colour
-            - a list of outline idx to outline in that colour
-    Returns:
-        np.ndarray: Combined and outlined image.
-    """
-
-    outlined_fov = np.copy(merged_fov)
-    for colour, idx_list in idx_colouring:
-        thickened_outlines = manip.thicken_outline(
-            np.isin(outlines, idx_list).view(np.uint8),
-            thickness=thickness,
-            dtype=bool
-        )
-        outlined_fov[thickened_outlines] = colour.value
-
-    return outlined_fov
 
 def visualize_fov(fov: FOV, outlines_arr: Optional[np.ndarray] = None,
                   masks_arr: Optional[np.ndarray] = None,
                   title: str = "visualized fov"):
-    """Creates a matplotlib plot of the images: 
+    """Creates a matplotlib plot of the images:
         - combined and coloured FOVs
         - FOVs with outlines
         - masks
@@ -197,7 +234,7 @@ def visualize_fov(fov: FOV, outlines_arr: Optional[np.ndarray] = None,
     # default parameters
     if outlines_arr is None:
         outlines_arr = fov.outlines
-    
+
     if masks_arr is None:
         masks_arr = fov.masks
 
@@ -211,14 +248,14 @@ def visualize_fov(fov: FOV, outlines_arr: Optional[np.ndarray] = None,
     axs[0].set_title("merged fov")
 
     # show thickened outlines_arr; set on top of merged_fov
-    outlined_fov = get_outlined_merged_fov(fov, merged_fov=merged_fov, outlines=outlines_arr)
+    outlined_fov = get_outlined_fov(fov, merged_fov=merged_fov, outlines=outlines_arr)
     axs[1].imshow(outlined_fov)
     axs[1].set_title("outline overlay")
-    
+
     # show fov masks
     axs[2].imshow(masks_arr)
     axs[2].set_title("masks")
-    
+
     # right-most pane
     masked_fov = merged_fov * np.repeat((masks_arr > 0)[:, :, np.newaxis], 3, axis=2)
     axs[3].imshow(masked_fov)

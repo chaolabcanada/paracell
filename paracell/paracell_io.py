@@ -9,7 +9,7 @@ import glob
 import pandas as pd
 import numpy as np
 from paradata import Plate, Well, FOV, Cell
-import segmentation
+import paracell.segmentors as segmentors
 from paracell.manager import PlateFactory, WellManager, FOVManager
 from paracell.improcess import manipulation as manip
 from paracell.paralog import get_paralogger
@@ -74,12 +74,12 @@ class CellDeserializer(Deserializer):
 
 class FOVDeserializer(Deserializer):
     @classmethod
-    def from_dict(cls, fov_dict: dict, segmentor: segmentation.Segmentor = None) -> FOV:
+    def from_dict(cls, fov_dict: dict, segmentor: segmentors.Segmentor = None) -> FOV:
         """Deserialize FOV object from dictionary.
 
         Args:
             fov_dict (dict): Dict containing FOV metadata
-            segmentor (segmentation.Segmentor, optional): Segmentor used to segment FOV. Defaults to None.
+            segmentor (segmentors.Segmentor, optional): Segmentor used to segment FOV. Defaults to None.
                 If None, only metadata is loaded. Cells are not loaded.
 
         Returns:
@@ -101,12 +101,12 @@ class FOVDeserializer(Deserializer):
         return fov
 
     @classmethod
-    def read_cells(cls, fov: FOV, segmentor: segmentation.Segmentor) -> FOV:
+    def read_cells(cls, fov: FOV, segmentor: segmentors.Segmentor) -> FOV:
         """Read FOV CSV containing cell info and load them into the FOV.
 
         Args:
             fov (FOV): FOV object to load cells into
-            segmentor (segmentation.Segmentor): Segmentor used to segment FOV
+            segmentor (segmentors.Segmentor): Segmentor used to segment FOV
 
         Returns:
             FOV: FOV object with cells loaded into it.
@@ -149,12 +149,12 @@ class FOVDeserializer(Deserializer):
         return fov
 
     @classmethod
-    def from_json(cls, fpath: str, segmentor: segmentation.Segmentor) -> FOV:
+    def from_json(cls, fpath: str, segmentor: segmentors.Segmentor) -> FOV:
         """Deserialize FOV object from JSON output.
 
         Args:
             fpath (str): File path to JSON file
-            segmentor (segmentation.Segmentor): Segmentor used to segment FOV
+            segmentor (segmentors.Segmentor): Segmentor used to segment FOV
 
         Returns:
             FOV object.
