@@ -35,8 +35,9 @@ SegmentationOutputGeneric = TypeVar("SegmentationOutputGeneric", bound=Segmentat
 class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
     """Base class for anything relted to the segmentation of FOVs."""
 
-    def __init__(self):
+    def __init__(self, save_compressed: bool = True):
         self._seg_dir = None
+        self.save_compressed = save_compressed
 
     @abstractmethod
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
@@ -101,7 +102,8 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
         if not seg_dir:
             raise ValueError("No segmentation directory set.")
 
-        seg_path = os.path.join(seg_dir, f"{fov.prefix}_seg.npy")
+        ext = ".npz" if self.save_compressed else ".npy"
+        seg_path = os.path.join(seg_dir, f"{fov.prefix}_seg{ext}")
         if update_fov:
             fov.set_seg_path(seg_path)
 
@@ -110,6 +112,9 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
 
 class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
     """Pseudosegmentor that loads presegmented cellpose masks from file."""
+
+    def __init__(self, save_compressed: bool = True):
+        super().__init__(save_compressed)
 
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
                     update_fov: Optional[bool] = True) -> CellposeSegmentationOutput:
@@ -139,7 +144,8 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
 class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
     """Segmentor used for segmenting FOVs into masks and outlines."""
 
-    def __init__(self):
+    def __init__(self, save_compressed: bool = True):
+        super().__init__(save_compressed)
         self._model = self.create_model()
         self._seg_chans = []
 
@@ -231,13 +237,12 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
     def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI",
                  image_diam: int = 30, output_path: str = "", save_flows: bool = False,
                  save_compressed: bool = True):
-        super().__init__()
+        super().__init__(save_compressed)
         self.params = params
         self._seg_chans = [seg_chan1, seg_chan2]
         self.set_seg_dir(output_path)
 
         self.save_flows = save_flows
-        self.save_compressed = save_compressed
 
         # Diameter of cells in FOV used for segmentation.
         # This is NOT the diameter for the model!
@@ -249,15 +254,6 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
 
     def create_model(self):
         return models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
-
-    def get_seg_path(self, fov: FOV) -> np.ndarray:
-        seg_path = super().get_seg_path(fov)
-
-        if self.save_compressed:
-            seg_path = seg_path[:seg_path.rfind(".npy")]
-            seg_path += ".npz"
-
-        return seg_path
 
     def save_seg_output(self, seg_output: CellposeSegmentationOutput, save_path: str):
         """Save segmentation output to file."""
