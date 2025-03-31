@@ -146,7 +146,9 @@ class FOVManager:
 
     @staticmethod
     def load_presegmented_fov(fov_prefix_name: str, parent_dir: str, seg_dir: str) -> FOV:
-        """Loads an FOV with its channels and cell masks presegmented.
+        """Loads an FOV with its channels and cell masks presegmented. This
+        automatically detects if there is a compressed or uncompressed
+        segmentation file.
 
         The default channels are loaded into the FOV.
 
@@ -157,12 +159,22 @@ class FOVManager:
 
         Returns:
             FOV: FOV with channels and cells loaded.
+        
+        Raises:
+            FileNotFoundError: If there is no _seg.npy or _seg.npz file\
+                corresponding to the fov in the seg_dir.
         """
+        seg_path = os.path.join(seg_dir, f"{fov_prefix_name}_seg")
+        if os.path.exists(seg_path + ".npy"):
+            seg_path += ".npy"
+        elif os.path.exists(seg_path + ".npz"):
+            seg_path += ".npz"
+        else:
+            raise FileNotFoundError(f"Segmentation file not found for {fov_prefix_name} in {seg_dir}.")
+
         fov = FOV(fov_prefix_name)
         fov.set_parent_path(parent_dir)
-        fov.set_seg_path(
-            f"{os.path.join(seg_dir, fov_prefix_name)}_seg.npy"
-        )
+        fov.set_seg_path(seg_path)
         fov.load_channels()
 
         # Add masks/outlines to FOV.

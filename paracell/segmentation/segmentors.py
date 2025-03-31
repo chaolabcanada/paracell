@@ -8,7 +8,8 @@ import torch
 from cellpose import models, utils
 from paradata import FOV
 import paracell.improcess.manipulation as manip
-from paracell.segmentation.utils import get_cell_probabilities
+from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
+
 
 class SegmentationOutput:
     def __init__(self, masks: np.ndarray, outlines: np.ndarray):
@@ -28,6 +29,7 @@ class CellposeSegmentationOutput(SegmentationOutput):
         super().__init__(masks, outlines)
         self.flows = flows
         self.mask_probabilities = mask_probabilities
+
 
 SegmentationOutputGeneric = TypeVar("SegmentationOutputGeneric", bound=SegmentationOutput)
 
@@ -257,8 +259,14 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
 
     def save_seg_output(self, seg_output: CellposeSegmentationOutput, save_path: str):
         """Save segmentation output to file."""
+        # These flows are in the model eval flow format.
+        # Typically cellpose saves them in the save format.
+        # Save format: https://cellpose.readthedocs.io/en/latest/outputs.html
         flows = seg_output.flows
-        if not self.save_flows:
+        if self.save_flows:
+            Ly, Lx = seg_output.masks.shape[-2:]
+            flows = cellpose_flows_to_save_flows(flows, Ly, Lx)
+        else:
             # Cellpose gui sometimes saves flows like this.
             # But they may also save it as [[], [], [], [], [[]]]
             # Based on the docs the last two arrays are used internally.
