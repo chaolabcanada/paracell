@@ -15,6 +15,7 @@ from paracell.segmentation.config import get_config, CellposeTrainConfig, save_c
 from paracell.segmentation.dataset import CellposeDataset
 from paracell.segmentation.eval import cellpose_dataset_to_coco
 from paracell.segmentation.engine import eval_checkpoint_model, train_one_epoch
+from paracell.segmentation.transforms import get_transform
 
 TRAIN_LOGGER_NAME = "cellpose_train"
 app = typer.Typer(pretty_exceptions_enable=False)
@@ -37,6 +38,9 @@ def train_pipeline(config: CellposeTrainConfig):
     # 2) Set up
     device = torch.device(config.training.device)
     train_logger.info(f"Using device: {device}")
+
+    # train_transforms = get_transform(train=True)
+    # val_transforms = get_transform(train=False)
 
     # 3) Create the training & validation datasets
     train_dataset = CellposeDataset(
@@ -132,7 +136,7 @@ def train_pipeline(config: CellposeTrainConfig):
         
         eval_every = config.training.eval_every
         # Evaluate the model on eval epochs.
-        if epoch % eval_every == 0 and epoch != config.training.n_epochs:
+        if (epoch % eval_every == 0) or (epoch == config.training.n_epochs): # replaced this to fix the issue
             train_logger.info("Evaluating model at the end of epoch %d...", epoch)
             eval_checkpoint_model(
                 cp_model, val_loader, coco_ds,
