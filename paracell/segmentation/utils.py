@@ -14,30 +14,60 @@ from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 ###############################################################################
 # Example Loss Function
 ###############################################################################
-def _loss_fn_seg(lbl, y, device):
+def _loss_fn_seg(lbl: torch.Tensor, y: torch.Tensor, device: torch.device):
     """
-    Calculates the loss function between true labels lbl and prediction y.
+    Calculates the loss function between true labels (lbl) and prediction (y).
 
-    lbl: shape (B, 3, H, W) => [0]=cellprob, [1]=flowY, [2]=flowX
-    y:   shape (B, 3, H, W) => we expect [0]=flowY, [1]=flowX, [2]=cellprob
+    Args:
+        lbl (torch.Tensor): shape (B, 3, H, W) => channels:
+            [0] = cellprob, [1] = flowY, [2] = flowX
+        y (torch.Tensor): shape (B, 3, H, W) => channels:
+            [0] = flowY, [1] = flowX, [2] = cellprob
+        device (torch.device): The device to put tensors on.
 
-    We'll do MSE on the flows, BCEWithLogits on the cellprob.
+    Returns:
+        torch.Tensor: scalar loss
     """
-    criterion = nn.MSELoss(reduction="mean")
-    criterion2 = nn.BCEWithLogitsLoss(reduction="mean")
+    criterion_flow = nn.MSELoss(reduction="mean")
+    criterion_cellprob = nn.BCEWithLogitsLoss(reduction="mean")
 
-    # flows in lbl[:, 1:] => shape (B, 2, H, W)
-    flows_target = 5.0 * torch.from_numpy(lbl[:, 1:]).to(device)
-    flows_pred = y[:, :2]  # predicted flowY, flowX
-    loss_flows = criterion(flows_pred, flows_target) / 2.0
+    # Move labels to the correct device
+    lbl = lbl.to(device)
 
-    # cellprob in lbl[:, 0]
-    cellprob_target = (torch.from_numpy(lbl[:, 0]) > 0.5).float().to(device)
-    cellprob_pred = y[:, 2]  # predicted cellprob is channel 2
-    loss_cellprob = criterion2(cellprob_pred, cellprob_target)
+    flows_target = 5.0 * lbl[:, 1:]  # channels [flowY, flowX]
+    flows_pred = y[:, :2]           # predicted [flowY, flowX]
+    loss_flows = criterion_flow(flows_pred, flows_target) / 2.0
+
+    # cellprob => shape (B, H, W), threshold at 0.5
+    cellprob_target = (lbl[:, 0] > 0.5).float()  # channel 0 is cellprob
+    cellprob_pred = y[:, 2]                     # predicted cellprob is channel 2
+    loss_cellprob = criterion_cellprob(cellprob_pred, cellprob_target)
 
     return loss_flows + loss_cellprob
 
+# def _loss_fn_seg(lbl, y, device):
+#     """
+#     Calculates the loss function between true labels lbl and prediction y.
+
+#     lbl: shape (B, 3, H, W) => [0]=cellprob, [1]=flowY, [2]=flowX
+#     y:   shape (B, 3, H, W) => we expect [0]=flowY, [1]=flowX, [2]=cellprob
+
+#     We'll do MSE on the flows, BCEWithLogits on the cellprob.
+#     """
+#     criterion = nn.MSELoss(reduction="mean")
+#     criterion2 = nn.BCEWithLogitsLoss(reduction="mean")
+
+#     # flows in lbl[:, 1:] => shape (B, 2, H, W)
+#     flows_target = 5.0 * torch.from_numpy(lbl[:, 1:]).to(device)
+#     flows_pred = y[:, :2]  # predicted flowY, flowX
+#     loss_flows = criterion(flows_pred, flows_target) / 2.0
+
+#     # cellprob in lbl[:, 0]
+#     cellprob_target = (torch.from_numpy(lbl[:, 0]) > 0.5).float().to(device)
+#     cellprob_pred = y[:, 2]  # predicted cellprob is channel 2
+#     loss_cellprob = criterion2(cellprob_pred, cellprob_target)
+
+#     return loss_flows + loss_cellprob
 
 ###############################################################################
 # Helper to Build Ground Truth from the Dataset Targets
@@ -65,6 +95,31 @@ def build_lbl_np(batch_targets):
         all_lbl.append(stacked)
 
     return np.stack(all_lbl, axis=0)  # shape => (B, 3, H, W)
+
+
+################################
+def build_lbl_tensor(batch_targets):
+    all_lbl = []
+    for t in batch_targets:
+        mask = t["mask"]       # torch.Tensor, shape (H, W)
+        flows = t["flows"]     # torch.Tensor, shape (3, H, W)
+        # print(type(flows))
+        # Ensure float32
+        # mask = mask.float()
+        flows = flows.float()
+
+        # Binary mask → cellprob [0 or 1]
+        # mask_bin = (mask > 0.5).float()
+        mask_np = (mask > 0.5).astype(np.float32)
+        # Grab flowY = flows[1], flowX = flows[2]
+        flowY = flows[1]
+        flowX = flows[2]
+
+        stacked = torch.stack([flowY, flowX], dim=0)  # shape (3, H, W)
+        all_lbl.append(stacked)
+
+    return torch.stack(all_lbl, dim=0)  # shape (B, 3, H, W)
+
 
 
 ###############################################################################
