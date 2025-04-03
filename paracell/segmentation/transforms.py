@@ -20,25 +20,27 @@ class MyCompose(nn.Module):
         return sample
     
 
-def get_transform(train: bool):
-    if train:
-        return MyCompose([
-            RandomRotate(p=0.5, max_angle=180.0),
-        ])
-    else:
-        return None
-
 # def get_transform(train: bool):
-#     """
-#     Get the transformations to be applied to both image and target (mask/bboxes).
-#     """
 #     if train:
-#         transforms = v2.Compose([
+#         return MyCompose([
 #             RandomRotate(p=0.5, max_angle=180.0),
+#             RandomFlip(p=0.5)
 #         ])
 #     else:
-#         transforms = None
-#     return transforms
+#         return None
+
+def get_transform(train: bool):
+    """
+    Get the transformations to be applied to both image and target (mask/bboxes).
+    """
+    if train:
+        transforms = v2.Compose([
+            RandomRotate(p=0.5, max_angle=180.0),
+            RandomFlip(p=0.5)
+        ])
+    else:
+        transforms = None
+    return transforms
 
 
 #TODO: we dont need to do aug on masks. (no aug for eval)
@@ -152,7 +154,7 @@ class RandomRotate(nn.Module):
 
 # class CellposeAnnotations(TypedDict):
 #     image_id: int
-#     mask: np.ndarray #TODO:
+#     mask: np.ndarray
 #     flows: np.ndarray
 # CellposeSample = Tuple[torch.Tensor, CellposeAnnotations]
 # # TODO: expected [C, H, W] before augmentation
@@ -174,3 +176,42 @@ class RandomRotate(nn.Module):
 #         annotations["flows"] = flip_fn(annotations["flows"])
 #         annotations["mask"] = flip_fn(annotations["mask"]) # assumes masks are torch tensors
 #         return image, annotations
+
+
+class RandomFlip(nn.Module):
+    """
+    Randomly flips (image, flows) horizontally or vertically with probability `p`.
+    Updates the flow vector directions correctly.
+
+    Does NOT flip the mask (as per your requirements).
+    """
+    def __init__(self, p: float = 0.5):
+        super().__init__()
+        self.p = p
+
+    def forward(self, sample):
+        image, target = sample
+
+        if torch.rand(1) > self.p:
+            return image, target  # No flip
+
+        flip_horizontal = torch.rand(1) < 0.5
+
+        # Flip image
+        if flip_horizontal:
+            image = F.hflip(image)
+        else:
+            image = F.vflip(image)
+
+        # Flip flows
+        flows = target["flows"]  # torch.Tensor, shape [3, H, W]
+        if flip_horizontal:
+            flows = F.hflip(flows)
+            flows[1] = -flows[1]  # Flip X-direction
+        else:
+            flows = F.vflip(flows)
+            flows[0] = -flows[0]
+
+        target["flows"] = flows
+
+        return image, target
