@@ -115,7 +115,7 @@ def build_lbl_tensor(batch_targets):
         flowY = flows[1]
         flowX = flows[2]
 
-        stacked = torch.stack([flowY, flowX], dim=0)  # shape (3, H, W)
+        stacked = torch.stack([torch.from_numpy(mask_np),flowY, flowX], dim=0)  # shape (3, H, W)
         all_lbl.append(stacked)
 
     return torch.stack(all_lbl, dim=0)  # shape (B, 3, H, W)
