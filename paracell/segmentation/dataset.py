@@ -6,45 +6,9 @@ from torch.utils.data import Dataset
 import torchvision.transforms.v2 as v2
 from cellpose.dynamics import labels_to_flows
 from cellpose.transforms import normalize_img
+from paracell.segmentation.transforms import get_transform
 
 
-def get_transform(train: bool):
-    """
-    Get the transformations to be applied to both image and target (mask/bboxes).
-    """
-    if train:
-        transforms = v2.Compose([
-            # v2.RandomHorizontalFlip(0.5),
-            # v2.RandomVerticalFlip(0.5),
-            # v2.RandomAffine(
-            #     degrees=(-10, 10),
-            #     scale=(0.8, 1.2),
-            #     translate=(0.1, 0.1),
-            #     shear=(-5, 5)
-            # ),
-            # v2.RandomZoomOut(
-            #     fill=0,
-            #     side_range=(1.0, 1.5)
-            # ),
-            # v2.RandomIoUCrop(
-            #     min_scale=0.5,
-            #     max_scale=1.0,
-            #     min_aspect_ratio=0.5,
-            #     max_aspect_ratio=2.0,
-            #     sampler_options=None,
-            #     trials=50
-            # ),
-            v2.RandomCrop(
-                size=(256, 256),
-                padding=0,
-                pad_if_needed=True,
-                fill=0,
-                padding_mode='constant'
-            )
-        ])
-    else:
-        transforms = None
-    return transforms
 
 
 def random_crop_reshape(image: np.ndarray, mask: np.ndarray, flows: np.ndarray):
@@ -103,7 +67,7 @@ class CellposeDataset(Dataset):
         self, 
         image_paths, 
         mask_paths,
-        transforms=None,   # We'll apply v2 transforms if provided
+        transforms=None,
         resize=None,
         normalize=True,
         test_mode=False
@@ -195,31 +159,8 @@ class CellposeDataset(Dataset):
         if not self.test_mode and self.resize is None:
             image, mask, flows = random_crop_reshape(image, mask, flows)
 
-        # --------------------
-        # 5) Build sample dict for v2 transforms
-        # --------------------
-        # v2 transforms typically look for sample["image"] and sample["mask"] by default.
-        # If you want the transforms to apply to flows, you can store them under "mask" 
-        # or define a custom key. But usually these transforms won't apply to flows 
-        # unless you define a transform that specifically modifies them.
-        sample = {
-            "image": image,  # shape (H, W, C)
-            "mask": mask     # shape (H, W)
-        }
-        # We'll keep flows separate in the "target" dictionary, so it won't get overwritten 
-        # by the transforms pipeline. The v2 transforms won't know about "flows" by default.
-        # If you want to apply the same transforms to flows, you'd have to unify the logic.
-
-        # --------------------
-        # 6) Apply the v2 transform pipeline (if any)
-        # --------------------
-        if self.transforms and not self.test_mode:
-            sample = self.transforms(sample)
-            # -> This might return Tensors for sample["image"] & sample["mask"]
-
-        # Extract or convert image/mask from the transform pipeline
-        image = sample["image"]
-        mask = sample["mask"]
+        # if isinstance(flows_np, np.ndarray):
+        flows = torch.from_numpy(flows)
 
         # If they come back as NumPy arrays, convert them to Torch Tensors.
         if isinstance(image, np.ndarray) and not self.test_mode:
@@ -232,6 +173,18 @@ class CellposeDataset(Dataset):
             "flows": flows,   # shape (3, H, W)
         }
 
-        # Return the image, and the target dictionary
+
+        # TODO: transform right before returning. pass image and target as arguments for the augmentations
+
+        sample = (image, target)
+
+        if self.transforms and not self.test_mode:
+            sample = self.transforms(sample)   # <--- calls RandomRotate
+
+        # After transform, unpack the sample so we can turn the image
+        # into a torch.Tensor, etc.
+        image, target = sample
+
+        
         return image, target
 # return image and target dictionary (mask, cl_computed_flows(a big array from 1 to 3))
