@@ -369,6 +369,7 @@ def evaluate_cellpose_model(
                 # Pred/gt flows are [C, H, W], need to add a batch dimension
                 pred_flows = pred_flows.unsqueeze(0)
                 gt_flows = np.expand_dims(gt_flows, axis=0)
+                gt_flows = torch.from_numpy(gt_flows)
 
                 test_loss_total += _loss_fn_seg(gt_flows, pred_flows, model.device)
                 test_image_count += 1
