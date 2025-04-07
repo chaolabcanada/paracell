@@ -136,7 +136,7 @@ def train_pipeline(config: CellposeTrainConfig):
         
         eval_every = config.training.eval_every
         # Evaluate the model on eval epochs.
-        if (epoch % eval_every == 0) or (epoch == config.training.n_epochs): # replaced this to fix the issue
+        if epoch % eval_every == 0 or epoch == config.training.n_epochs:
             train_logger.info("Evaluating model at the end of epoch %d...", epoch)
             eval_checkpoint_model(
                 cp_model, val_loader, coco_ds,

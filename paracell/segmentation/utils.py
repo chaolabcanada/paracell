@@ -1,7 +1,8 @@
 import os
 import glob
-from typing import Tuple
+from typing import Tuple, List, Optional
 import numpy as np
+import cv2
 import torch
 from torch import nn, optim
 import matplotlib
@@ -9,7 +10,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
-
+from cellpose.transforms import normalize99
 
 ###############################################################################
 # Example Loss Function
@@ -77,7 +78,7 @@ def build_lbl_np(batch_targets):
     batch_targets is a list of length B, each entry is a dict with:
         target["mask"] => shape (H, W)
         target["flows"] => shape (3, H, W) => [flowY, flowX, ???]
-    
+
     We'll produce a NumPy array of shape (B, 3, H, W):
       [0]=cellprob, [1]=flowY, [2]=flowX
     """
@@ -127,7 +128,7 @@ def build_lbl_tensor(batch_targets):
 ###############################################################################
 def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
     """
-    Iterates over a few batches in the given dataloader, 
+    Iterates over a few batches in the given dataloader,
     saves each image+mask+flows as a single figure (PNG) to output_dir.
 
     max_samples: how many samples to save in total (not number of batches)
@@ -230,7 +231,7 @@ def gather_image_mask_paths(
 ) -> Tuple[list, list]:
     """
     Gathers all image paths in `image_dir` that match `image_ext`.
-    For each image named e.g. "foo.tif", expects a corresponding mask 
+    For each image named e.g. "foo.tif", expects a corresponding mask
     named "foo_seg.npy" in `mask_dir`.
 
     If the naming differs, adjust mask_suffix or the logic below.
@@ -345,3 +346,44 @@ def get_cell_probabilities(masks: np.ndarray, cellprob: np.ndarray) -> np.ndarra
 
     # Remove the background.
     return prob_averages[1:]
+
+
+def cellpose_flows_to_save_flows(flows: List[np.ndarray], Ly: Optional[int] = None, Lx: Optional[int] = None) -> List[np.ndarray]:
+    """Converts cellpose flows from eval to save format.
+
+    The code is taken from cellpose.io.masks_to_flows.
+
+    Args:
+        flows (List[np.ndarray]): List of flows from cellpose.eval.
+        Ly (Optional[int]): Height of the image.
+        Lx (Optional[int]): Width of the image.
+    """
+    flowi = []
+    if flows[0].ndim == 3:
+        if Ly is None or Lx is None:
+            Ly, Lx = flows[0].shape[-2:]
+        flowi.append(
+            cv2.resize(flows[0], (Lx, Ly), interpolation=cv2.INTER_NEAREST)[np.newaxis,
+                                                                            ...])
+    else:
+        flowi.append(flows[0])
+
+    if flows[0].ndim == 3:
+        cellprob = (np.clip(normalize99(flows[2]), 0, 1) * 255).astype(
+            np.uint8)
+        cellprob = cv2.resize(cellprob, (Lx, Ly), interpolation=cv2.INTER_NEAREST)
+        flowi.append(cellprob[np.newaxis, ...])
+        flowi.append(np.zeros(flows[0].shape, dtype=np.uint8))
+        flowi[-1] = flowi[-1][np.newaxis, ...]
+    else:
+        flowi.append(
+            (np.clip(normalize99(flows[2]), 0, 1) * 255).astype(np.uint8))
+        flowi.append((flows[1][0] / 10 * 127 + 127).astype(np.uint8))
+    if len(flows) > 2:
+        if len(flows) > 3:
+            flowi.append(flows[3])
+        else:
+            flowi.append([])
+        flowi.append(np.concatenate((flows[1], flows[2][np.newaxis, ...]), axis=0))
+
+    return flowi
