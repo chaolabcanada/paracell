@@ -29,8 +29,10 @@ def create_plate(
     image_dir: str,
     output_dir: str,
     is_new_plate: bool,
-    plate_type: str
+    plate_type: str,
+    channels: Optional[List[str]] = None
 ):
+    # Channels is for cell painting only.
     if plate_type == "chao_lab":
         # Load plate, either from scratch (dir) or from specified JSON file
         if is_new_plate:
@@ -43,7 +45,8 @@ def create_plate(
         # The cellpainting project dir is actually the batch's dir.
         plate = create_cell_painting_plate(
             image_dir,
-            plate_name
+            plate_name,
+            channels
         )
     else:
         raise ValueError(f"Invalid plate type: {plate_type}")
@@ -493,7 +496,8 @@ def run_analysis(config: AnalysisPipelineConfig):
         image_path,
         config.output_dir,
         config.is_new_plate,
-        config.plate_type
+        config.plate_type,
+        channels
     )
 
     logger.info(

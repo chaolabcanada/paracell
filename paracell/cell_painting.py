@@ -1,50 +1,25 @@
 import os
-from typing import Optional
-import pandas as pd
+from collections import OrderedDict
 import cv2
 from paracell.paradata import FOV, Plate, Well
 
 
 class CellPaintingFOV(FOV):
-    def __init__(self, prefix: str, project_dir: str, batch: str, plate_name: str):
+    def __init__(self, prefix: str, project_dir: str, channel_to_image_name: dict):
         super().__init__(prefix)
 
         self._project_dir = project_dir
-        self._batch = batch
-        self._plate_name = plate_name
-
-        self._channel_path_map = {}
-        analysis_dir = CellPaintingFOV.get_analysis_folder_path(
-            project_dir, batch, plate_name
-        )
-        self._image_csv_path = os.path.join(analysis_dir, prefix, "Image.csv")
-        self._image_folder_path = CellPaintingFOV.get_image_folder_path(
-            project_dir, batch, plate_name
-        )
-
-    def _load_channel_path_map(self):
-        images = pd.read_csv(self._image_csv_path)
-
-        channel_path_map = {}
-        for key in images.keys():
-            if not key.startswith("FileName_Orig"):
-                continue
-
-            # remove the "FileName_Orig" prefix
-            chan_name = key[13:]
-            chan_path = os.path.join(self._image_folder_path, images[key][0])
-            channel_path_map[chan_name] = chan_path
-
-        self._channel_path_map = channel_path_map
+        self._channel_to_image_name = channel_to_image_name
 
     def load_channels(self, reload=False) -> None:
         if self.is_channels_loaded() and not reload:
             return
 
-        self._load_channel_path_map()
-
-        for key, path in self._channel_path_map.items():
-            self.channels[key] = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+        for key, name in self._channel_to_image_name.items():
+            self.channels[key] = cv2.imread(
+                os.path.join(self._project_dir, name),
+                cv2.IMREAD_UNCHANGED
+            )
 
         # To remain compatible with chao_lab analysis
         self.channels["DAPI"] = self.channels["DNA"]
@@ -61,64 +36,79 @@ class CellPaintingFOV(FOV):
 def create_cell_painting_plate(
     project_dir: str,
     plate_name: str,
-    batch: Optional[str] = None
+    channel_order: list[str]
 ) -> Plate:
     """Create a CellPainting plate of CellPaintingFOVs.
 
-    This only supports datasets with an workspace/analysis folder.
+    This has limited support for broad institute cell painting datasets.
 
     Args:
-        project_dir(str): Root most directory containing the experiments(batches).
+        project_dir(str): Directory containing the raw cell painting images.
         plate_name(str): Name of the plate.
-        batch(str, optional): Batch of the plate. Defaults to the\
-            first batch in the workspace/analysis directory.
-
+        channel_order(list[str]): Order of the channel names corresponding to the\
+            w1, w2, ... ordering used by the cell painting pipeline.
     Returns:
         A CellPainting plate of CellPaintingFOVs.
     """
     plate = Plate(
         name=plate_name,
-        # the concept of a project path doesn't really work here.
         path=project_dir
     )
 
-    if batch is None:
-        batches_dir = os.path.join(project_dir, "workspace", "analysis")
-        batch = os.listdir(batches_dir)[0]
+    image_files = os.listdir(os.path.join(project_dir))
 
-    # Search for the wells
-    # cellpainting-gallery/cpg0031-caicedo-cmvip/broad/workspace/analysis/BBBC043/52649/analysis
-    # project_dir is the broad folder.
+    wells = OrderedDict()
 
-    analysis_fov_dir = CellPaintingFOV.get_analysis_folder_path(
-        project_dir, batch, plate_name
-    )
-    fov_folders = sorted(os.listdir(analysis_fov_dir))
+    # Image format is typically: <plate>_<well>_<site>_<channel><uuid>.tif
+    # Example: HCT116 bortezomib_B03_s1_w177CD0F55-20FF-48D6-9015-99E679E6CCBF.tif
+    # site is FOV
+    for image in image_files:
+        # Skip thumbnail images.
+        if "thumb" in image:
+            continue
 
-    # folder format: <plate>-<well>-<site>, so 52649-a01-s1 is well a1.
-    # site is fov
+        tokens = image.split("_")
 
-    # Find all the wells
-    well_count = 0
-    for fov_folder in fov_folders:
-        well_name = fov_folder.split("-")[1]
+        well_name = tokens[1]
+        fov_name = tokens[2]
+        # The UUID is glued to the channel name.
+        channel_name = tokens[3][:2]
 
-        well = plate.get_well(well_name)
-        if well is None:
-            loc = well_count
-            well_count += 1
+        if well_name not in wells:
+            wells[well_name] = OrderedDict()
+        if fov_name not in wells[well_name]:
+            wells[well_name][fov_name] = [None] * len(channel_order)
 
-            well = Well(name=well_name, loc=loc, parent_plate=plate)
-            plate.add_well(well)
+        channels_list = wells[well_name][fov_name]
+        # the name is w1, w2, ...
+        channel_idx = int(channel_name[1:])-1
+        channels_list[channel_idx] = image
 
-        # create FOV
-        fov = CellPaintingFOV(
-            prefix=fov_folder,
-            project_dir=project_dir,
-            batch=batch,
-            plate_name=plate_name
-        )
-        fov.set_parent(well)
-        well.add_fov(fov)
+    # Sort wells lexographically.
+    wells = OrderedDict(sorted(wells.items()))
+
+    loc = 0
+    # Construct all the wells and FOVs
+    for well_name, fovs in wells.items():
+        well = Well(name=well_name, loc=loc, parent_plate=plate)
+        plate.add_well(well)
+        loc += 1
+
+        fovs = OrderedDict(sorted(fovs.items()))
+
+        for fov_name, fov_images in fovs.items():
+            channel_to_image_map = {
+                chan_name: file_name for chan_name, file_name in zip(channel_order, fov_images)
+            }
+            # FOV prefix is the same as the analyis folder name
+            # that goes: <plate>-<well>-<site>
+            prefix = f"{plate_name}_{well_name}_{fov_name}"
+            fov = CellPaintingFOV(
+                prefix=prefix,
+                project_dir=project_dir,
+                channel_to_image_name=channel_to_image_map
+            )
+            fov.set_parent(well)
+            well.add_fov(fov)
 
     return plate
