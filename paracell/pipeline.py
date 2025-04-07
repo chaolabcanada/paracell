@@ -5,14 +5,16 @@ import glob
 import logging
 import warnings
 from typing import Optional, List, Union, Tuple
+from uuid import UUID
 from multiprocessing import set_start_method
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, FIRST_COMPLETED, wait, as_completed
 from torch.utils.data import Dataset, DataLoader
 from tqdm import tqdm
 import pandas as pd
+import numpy as np
 from paracell.config import AnalysisPipelineConfig, IlluminationCorrectionConfig, SegmentationConfig
 from paracell.improcess.illumination import BaSiCPyWrapper
-from paracell.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
+from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
 from paracell.paralog import get_paralogger
 from paracell.paracell_io import PlateDeserializer
 from paracell.manager import PlateFactory, FOVManager
@@ -66,15 +68,37 @@ def create_segmentor(
             config.seg_model_path,
             *channels,
             image_diam=config.image_cell_diam,
-            output_path=output_dir
+            output_path=output_dir,
+            save_compressed=config.save_compressed
         )
     else:
         return DefaultCellposeSegmentor(
             {},
             *channels,
             image_diam=config.image_cell_diam,
-            output_path=output_dir
+            output_path=output_dir,
+            save_compressed=config.save_compressed
         )
+
+
+class _MockWell:
+    """Mock well to simulate parent plate/well.
+    Used by FOVTorchDataset to prevent the neeed
+    to pickle the entire plate/well, as they may
+    contain references to other FOVs.
+    FOV.get_metadata_dict uses this to get the
+    parent plate/well metadata.
+    """
+    def __init__(self, plate_uuid: UUID, well_uuid: UUID):
+        self.uuid = well_uuid
+        self.plate_uuid = plate_uuid
+
+    def get_parent(self):
+        class MockPlate:
+            def __init__(self, plate_uuid: UUID):
+                self.uuid = plate_uuid
+                
+        return MockPlate(self.plate_uuid)
 
 
 class FOVTorchDataset(Dataset):
@@ -115,7 +139,14 @@ class FOVTorchDataset(Dataset):
         for fov in well.fovs:
             fov: FOV
             # Prevent unnecessary picking.
-            fov._parent = None
+            try:
+                fov._parent = _MockWell(
+                    fov.get_parent().get_parent().uuid,
+                    fov.get_parent().uuid
+                )
+            except Exception as e:
+                get_paralogger().warning("Error getting parent for FOV %s: %s", fov.prefix, e)
+                fov._parent = None
 
         self._wells.append(well)
         self._fovs.extend(well.fovs)
@@ -149,22 +180,10 @@ def collate_fovs(batch) -> List[Tuple[FOV, dict]]:
     return batch
 
 
-def _update_and_add_fov_metadata(
-    well: Well,
-    fov_metadata_dict: dict
-):
-    """Add well and plate metadata to a FOV metadata dictionary.
-    Needed so Plates and Wells don't have to be pickled each time.
-    """
-    fov_metadata_dict["METADATA__Well"] = well.uuid.hex
-    fov_metadata_dict["METADATA__Plate"] = well.get_parent().uuid.hex
-
-    well.add_fov_metadata_dict(fov_metadata_dict)
-
-
 def analyze_fov(
     fov: FOV,
     analyses: List[CellAnalysisMixin],
+    cell_probabilities: np.ndarray,
     well_idx: int,
     output_dir: Optional[str] = None,
     deallocate_when_done: bool = True
@@ -179,7 +198,7 @@ def analyze_fov(
         output_dir: The directory to save the output files. None if not saving.
         deallocate_when_done: Whether to deallocate the FOV when done.
     """
-    FOVManager.construct_cells(fov)
+    FOVManager.construct_cells(fov, cell_probabilities)
 
     for cell in fov.cells:
         for analysis in analyses:
@@ -217,7 +236,7 @@ def segment_and_analyze_batch(
 ):
     # For comaptibility with cuda and deep feature extraction.
     set_start_method("spawn", force=True)
-    load_segmentor = CellposeLoadSegmentor()
+    load_segmentor = CellposeLoadSegmentor(segmentor.save_compressed)
     load_segmentor.set_seg_dir(output_dir)
     io_pool_futures = set()
     analysis_pool_futures = set()
@@ -241,26 +260,29 @@ def segment_and_analyze_batch(
 
             def analysis_completed(future):
                 well_idx, fov_metadata_dict = future.result()
-                _update_and_add_fov_metadata(
-                    dataloader.dataset._wells[well_idx],
-                    fov_metadata_dict
-                )
+
+                # Add the FOV metadata to its parent well.
+                # It's not automatically done because we use a mock well
+                # in FOVTorchDataset, to reduce pickling.
+                dataloader.dataset._wells[well_idx].add_fov_metadata_dict(fov_metadata_dict)
 
                 progress_bar.update(1)
-                
+
                 fov_prefix = fov_metadata_dict["METADATA__Prefix"]
                 deallocate_when_done(fov_prefix)
 
             for batch in iter(dataloader):
                 # Some FOVs may have already been segmented.
                 to_segment = []
+                seg_outputs = []
 
                 for fov, _ in batch:
                     seg_path = load_segmentor.get_seg_path(fov, update_fov=True)
                     process_count = 2
                     if not seg_override and os.path.exists(seg_path):
                         # This could benefit from parallel loading in the future.
-                        load_segmentor.segment_fov(fov)
+                        seg_out = load_segmentor.segment_fov(fov)
+                        seg_outputs.append(seg_out)
                         process_count = 1
                     else:
                         to_segment.append(fov)
@@ -272,7 +294,6 @@ def segment_and_analyze_batch(
 
                 # TODO: use the bulk segmentation in the future.
                 # Right now it leaks memory for some reason.
-                seg_outputs = []
                 for fov in to_segment:
                     seg_outputs.append(segmentor.segment_fov(fov))
 
@@ -285,10 +306,10 @@ def segment_and_analyze_batch(
                     )
                     for future in done:
                         analysis_completed(future)
-                
+
                 # Free up memory of FOVs for IO tasks.
                 done_io, _ = wait(
-                    io_pool_futures, 
+                    io_pool_futures,
                     timeout=0,  # Non-blocking check
                     return_when=FIRST_COMPLETED
                 )
@@ -300,12 +321,12 @@ def segment_and_analyze_batch(
                 # Saving(multithreaded) deallocates the FOV,
                 # which is pickled and sent to analysis processes.
                 # Both saving and analysis needs to deallocate FOVs due to the copying.
-                for fov, data in batch:
+                for (fov, data), seg_outs in zip(batch, seg_outputs):
                     well_idx = data["well_idx"]
                     # Run analysis.
                     future = analysis_pool.submit(
                         analyze_fov,
-                        fov, analyses, well_idx,
+                        fov, analyses, seg_outs.mask_probabilities, well_idx,
                         output_dir, True
                     )
                     analysis_pool_futures.add(future)
@@ -443,7 +464,10 @@ def run_quality_control(
 
 
 def run_analysis(config: AnalysisPipelineConfig):
-    # TODO: find out why pytorch is giving warning hat xformers is avaliable.
+    """Main entry point for the analysis pipeline.
+    Segments cells, and then preforms feature extraction.
+    """
+
     warnings.filterwarnings("ignore", message=".*xFormers is available.*")
     logging.getLogger("torch.hub").setLevel(logging.ERROR)
 
@@ -480,7 +504,7 @@ def run_analysis(config: AnalysisPipelineConfig):
     # load segmentor
     segmentor = create_segmentor(
         config.segmentation_config,
-        config.output_dir
+        config.output_dir,
     )
 
     analyses = [

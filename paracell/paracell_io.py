@@ -9,7 +9,7 @@ import glob
 import pandas as pd
 import numpy as np
 from paradata import Plate, Well, FOV, Cell
-import paracell.segmentors as segmentors
+import paracell.segmentation.segmentors as segmentors
 from paracell.manager import PlateFactory, WellManager, FOVManager
 from paracell.improcess import manipulation as manip
 from paracell.paralog import get_paralogger

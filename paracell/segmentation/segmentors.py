@@ -8,6 +8,8 @@ import torch
 from cellpose import models, utils
 from paradata import FOV
 import paracell.improcess.manipulation as manip
+from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
+
 
 class SegmentationOutput:
     def __init__(self, masks: np.ndarray, outlines: np.ndarray):
@@ -22,9 +24,12 @@ class SegmentationOutput:
 
 
 class CellposeSegmentationOutput(SegmentationOutput):
-    def __init__(self, masks: np.ndarray, outlines: np.ndarray, flows: np.ndarray):
+    def __init__(self, masks: np.ndarray, outlines: np.ndarray,
+                 flows: np.ndarray, mask_probabilities: Optional[np.ndarray] = None):
         super().__init__(masks, outlines)
         self.flows = flows
+        self.mask_probabilities = mask_probabilities
+
 
 SegmentationOutputGeneric = TypeVar("SegmentationOutputGeneric", bound=SegmentationOutput)
 
@@ -32,8 +37,9 @@ SegmentationOutputGeneric = TypeVar("SegmentationOutputGeneric", bound=Segmentat
 class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
     """Base class for anything relted to the segmentation of FOVs."""
 
-    def __init__(self):
+    def __init__(self, save_compressed: bool = True):
         self._seg_dir = None
+        self.save_compressed = save_compressed
 
     @abstractmethod
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
@@ -70,7 +76,7 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
         4. FOV's parent dir
 
         The dirs have the FOV prefix and _seg.npy appended.
-        
+
         Args:
             fov (FOV): FOV to get the segmentation path for.
             update_fov (bool, optional): Whether or not to update the\
@@ -98,7 +104,8 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
         if not seg_dir:
             raise ValueError("No segmentation directory set.")
 
-        seg_path = os.path.join(seg_dir, f"{fov.prefix}_seg.npy")
+        ext = ".npz" if self.save_compressed else ".npy"
+        seg_path = os.path.join(seg_dir, f"{fov.prefix}_seg{ext}")
         if update_fov:
             fov.set_seg_path(seg_path)
 
@@ -108,20 +115,27 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
 class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
     """Pseudosegmentor that loads presegmented cellpose masks from file."""
 
+    def __init__(self, save_compressed: bool = True):
+        super().__init__(save_compressed)
+
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
                     update_fov: Optional[bool] = True) -> CellposeSegmentationOutput:
         seg_path = self.get_seg_path(fov)
-        dat = np.load(seg_path, allow_pickle=True).item()
+        dat = np.load(seg_path, allow_pickle=True)
+        if isinstance(dat, np.lib.npyio.NpzFile):
+            dat = dat["arr_0"]
+        dat = dat.item()
 
         masks = dat["masks"]
         outlines = dat["outlines"]
         flows = dat["flows"]
+        mask_probabilities = dat.get("mask_probabilities", None)
 
-        output = CellposeSegmentationOutput(masks, outlines, flows)
+        output = CellposeSegmentationOutput(masks, outlines, flows, mask_probabilities)
 
         if include_outlines_list:
             output.add_outlines_list()
-        
+
         if update_fov:
             fov.set_masks(masks)
             fov.set_outlines(outlines)
@@ -132,10 +146,11 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
 class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
     """Segmentor used for segmenting FOVs into masks and outlines."""
 
-    def __init__(self):
+    def __init__(self, save_compressed: bool = True):
+        super().__init__(save_compressed)
         self._model = self.create_model()
         self._seg_chans = []
-    
+
     @abstractmethod
     def create_model(self):
         """Create the inner default model for segmentation."""
@@ -148,7 +163,7 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
     def deallocate(self):
         """Deallocate the inner model."""
         self._model = None
-    
+
     def is_loaded(self) -> bool:
         """Check if the inner model is loaded."""
         return self._model is not None
@@ -173,11 +188,11 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
                     update_fov: Optional[bool] = True) -> SegmentationOutputGeneric:
         return self.bulk_segment_fovs(fovs=[fov], update_fovs=update_fov,
                                        include_outlines_list=include_outlines_list)[0]
-    
+
     def bulk_segment_fovs(self, fovs: List[FOV], update_fovs: Optional[bool] = True,
                           include_outlines_list: Optional[bool] = False) -> List[SegmentationOutputGeneric]:
         """Segment FOVs in bulk, typically in list of batch sizes.
-        
+
         This method loads required FOV channels, if not already loaded.
 
         Args:
@@ -220,33 +235,38 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         return seg_outputs
 
 
-class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]): 
+class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
     def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI",
-                 output_path: str = "", image_diam: int = 30):
-        super().__init__()
+                 image_diam: int = 30, output_path: str = "", save_flows: bool = False,
+                 save_compressed: bool = True):
+        super().__init__(save_compressed)
         self.params = params
         self._seg_chans = [seg_chan1, seg_chan2]
         self.set_seg_dir(output_path)
 
-        self._save_flows = False
+        self.save_flows = save_flows
 
         # Diameter of cells in FOV used for segmentation.
         # This is NOT the diameter for the model!
-        self._diameter = image_diam
+        self.per_image_diam = image_diam
+
+        # These parameters are to support the 2ch images.
         self._channel_axis = None
         self._channels = [1, 2]
-
-    @property
-    def save_flows(self):
-        return self._save_flows
 
     def create_model(self):
         return models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
 
     def save_seg_output(self, seg_output: CellposeSegmentationOutput, save_path: str):
         """Save segmentation output to file."""
+        # These flows are in the model eval flow format.
+        # Typically cellpose saves them in the save format.
+        # Save format: https://cellpose.readthedocs.io/en/latest/outputs.html
         flows = seg_output.flows
-        if not self._save_flows:
+        if self.save_flows:
+            Ly, Lx = seg_output.masks.shape[-2:]
+            flows = cellpose_flows_to_save_flows(flows, Ly, Lx)
+        else:
             # Cellpose gui sometimes saves flows like this.
             # But they may also save it as [[], [], [], [], [[]]]
             # Based on the docs the last two arrays are used internally.
@@ -257,6 +277,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
         dat = {
             "outlines": seg_output.outlines,
             "masks": seg_output.masks,
+            "mask_probabilities": seg_output.mask_probabilities,
             # This is for cellpose gui. Generally the pseudolabelled image
             # have green/blue as the cyto and nuc channels.
             "chan_choose": [2, 3],
@@ -266,13 +287,21 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
             "diameter": None
         }
 
-        np.save(save_path, dat)
+        if self.save_compressed and save_path.endswith(".npy"):
+            raise ValueError("Use .npz to save when compression is turned on.")
+        elif not self.save_compressed and save_path.endswith(".npz"):
+            raise ValueError("Use .npy to save when compression is turned off.")
+
+        if self.save_compressed:
+            np.savez_compressed(save_path, dat)
+        else:
+            np.save(save_path, dat)
 
     def segment_images(self, images: List[np.ndarray]) -> List[CellposeSegmentationOutput]:
         masks, flows, styles = self._model.eval(
             images,
             channels=self._channels,
-            diameter=self._diameter,
+            diameter=self.per_image_diam,
             batch_size=8,
             channel_axis=self._channel_axis,
             normalize=True,
@@ -283,36 +312,40 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
 
         for mask, flow in zip(masks, flows):
             outlines = manip.masks_to_outlines(mask)
-            seg_outputs.append(CellposeSegmentationOutput(mask, outlines, flow))
+            cell_prob = get_cell_probabilities(mask, flow[2])
+            seg_outputs.append(CellposeSegmentationOutput(mask, outlines, flow, cell_prob))
 
         return seg_outputs
 
 
 class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
     def __init__(self, model_path: str,
-                 seg_chan1: str = "FITC", seg_chan2: str = "Cyan", seg_chan3: str = "DAPI",
-                 output_path: str = "", channel_axis: int = -1, image_diam: int = 100):
-        self.params = {
-            'flow_threshold': 0.7,
-            'cellprob_threshold': -3,
-        }
-        self._seg_chans = [seg_chan1, seg_chan2, seg_chan3]
-        self.set_seg_dir(output_path)
+                 seg_chan1: str = "DAPI", seg_chan2: str = "Cyan", seg_chan3: str = "FITC",
+                 image_diam: int = 100, output_path: str = "", save_flows: bool = False,
+                 save_compressed: bool = True, channel_axis: int = -1):
+        self._model_path = model_path
+        super().__init__(
+            params={
+                'flow_threshold': 0.7,
+                'cellprob_threshold': -3,
+            },
+            seg_chan1=seg_chan1, seg_chan2=seg_chan2,
+            image_diam=image_diam, output_path=output_path, save_flows=save_flows,
+            save_compressed=save_compressed
+        )
 
-        self.model_path = model_path
-        self._model = self.create_model()
+        # Add the 3rd channel
+        self._seg_chans.append(seg_chan3)
 
-        self._save_flows = False
-
-        # These are params for the default CellposeSegmentor to seg the images.
-        self._diameter = image_diam
+        # Overrite properties for 3ch.
         self._channels = None
         self._channel_axis = channel_axis
+
 
     def create_model(self):
         # diam_mean isn't specified since it'll be overwritten
         # by the value from the loaded model.
         return models.CellposeModel(
-            gpu=True, pretrained_model=self.model_path,
+            gpu=True, pretrained_model=self._model_path,
             device=torch.device('cuda'), nchan=3
         )

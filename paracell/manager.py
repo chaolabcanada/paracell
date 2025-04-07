@@ -13,7 +13,7 @@ import cv2
 
 from paradata import Cell, FOV, Well, Plate
 from paralog import get_paralogger
-from paracell.segmentors import CellposeLoadSegmentor
+from paracell.segmentation.segmentors import CellposeLoadSegmentor
 import paracell.improcess.manipulation as manip
 import paracell.feature_extraction.analysis as analysis
 
@@ -67,31 +67,26 @@ class FOVManager:
         CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
 
     @staticmethod
-    def construct_cells(fov: FOV, masks: Optional[np.ndarray] = None) -> None:
+    def construct_cells(fov: FOV, mask_probabilities: Optional[np.ndarray] = None) -> None:
         """Adds the cells from the masks as cell objects to the FOV.
         
         Args:
             fov (FOV): FOV to update cells of.\
                 Previous cells are overwritten!
-            masks (Optional[np.ndarray]): Masks to use.\
-                Takes precedence over FOV masks, if specified.
+            mask_probabilities (Optional[np.ndarray]): List of\
+                probabilities per cell 1, ..., n.
         Raises:
-            ValueError: If masks is None and fov.masks is None.
+            ValueError: If fov.masks is None.
         """
-        if masks is None:
-            masks = fov.masks
-
-        # This means that there are no masks for the
-        # FOV or the function args.
-        if masks is None:
-            raise ValueError("No masks provided or found in FOV.")
+        if fov.masks is None:
+            raise ValueError("FOV requires masks to construct cells.")
 
         # Overwrite any existing FOV cells.
         for cell in fov.cells:
             cell.deallocate()
         fov._cells = []
 
-        cell_idxs = manip.get_cell_indices(masks)
+        cell_idxs = manip.get_cell_indices(fov.masks)
         for idx in cell_idxs:
             cell = Cell(idx)
             cell.set_outline_idx(idx)
@@ -99,6 +94,10 @@ class FOVManager:
 
             fov.add_cell(cell)
             cell.update_seg(cell._outline_idx)
+
+            if mask_probabilities is not None:
+                cell_prob = mask_probabilities[idx-1]
+                cell.add_statistic("METADATA__Segmentation_Probability", cell_prob)
 
     @staticmethod
     def fov_from_image_dir(prefix: str, image_dir: str, well: Optional[Well] = None) -> FOV:
@@ -147,7 +146,9 @@ class FOVManager:
 
     @staticmethod
     def load_presegmented_fov(fov_prefix_name: str, parent_dir: str, seg_dir: str) -> FOV:
-        """Loads an FOV with its channels and cell masks presegmented.
+        """Loads an FOV with its channels and cell masks presegmented. This
+        automatically detects if there is a compressed or uncompressed
+        segmentation file.
 
         The default channels are loaded into the FOV.
 
@@ -158,19 +159,29 @@ class FOVManager:
 
         Returns:
             FOV: FOV with channels and cells loaded.
+        
+        Raises:
+            FileNotFoundError: If there is no _seg.npy or _seg.npz file\
+                corresponding to the fov in the seg_dir.
         """
+        seg_path = os.path.join(seg_dir, f"{fov_prefix_name}_seg")
+        if os.path.exists(seg_path + ".npy"):
+            seg_path += ".npy"
+        elif os.path.exists(seg_path + ".npz"):
+            seg_path += ".npz"
+        else:
+            raise FileNotFoundError(f"Segmentation file not found for {fov_prefix_name} in {seg_dir}.")
+
         fov = FOV(fov_prefix_name)
         fov.set_parent_path(parent_dir)
-        fov.set_seg_path(
-            f"{os.path.join(seg_dir, fov_prefix_name)}_seg.npy"
-        )
+        fov.set_seg_path(seg_path)
         fov.load_channels()
 
         # Add masks/outlines to FOV.
-        CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
+        seg_output = CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
 
         # Construct the cells
-        FOVManager.construct_cells(fov)
+        FOVManager.construct_cells(fov, seg_output.mask_probabilities)
 
         return fov
 
