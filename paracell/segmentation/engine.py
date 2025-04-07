@@ -40,10 +40,10 @@ def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_
         preds = preds_tuple[0] if isinstance(preds_tuple, tuple) else preds_tuple
 
         # Build ground-truth label tensor for loss calculation
-        lbl_np = utils.build_lbl_np(targets)
+        lbl = utils.build_lbl_tensor(targets)
 
         # Compute loss
-        loss = utils._loss_fn_seg(lbl_np, preds, device)
+        loss = utils._loss_fn_seg(lbl, preds, device)
 
         # Backpropagation
         optimizer.zero_grad()
