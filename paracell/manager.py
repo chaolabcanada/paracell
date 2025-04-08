@@ -11,8 +11,8 @@ import fnmatch
 import numpy as np
 import cv2
 
-from paradata import Cell, FOV, Well, Plate
-from paralog import get_paralogger
+from paracell.paradata import Cell, FOV, Well, Plate
+from paracell.paralog import get_paralogger
 from paracell.segmentation.segmentors import CellposeLoadSegmentor
 import paracell.improcess.manipulation as manip
 import paracell.feature_extraction.analysis as analysis

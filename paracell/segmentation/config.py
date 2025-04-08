@@ -41,7 +41,7 @@ class CellposeTrainConfig:
     training: TrainingConfig
 
 
-def get_config(config_path: str) -> CellposeTrainConfig:
+def get_training_config(config_path: str) -> CellposeTrainConfig:
     """Loads a cellpose training config from a yaml file."""
     config = OmegaConf.load(config_path)
     config = CellposeTrainConfig(**config)

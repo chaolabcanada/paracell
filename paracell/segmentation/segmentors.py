@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from cellpose import models, utils
-from paradata import FOV
+from paracell.paradata import FOV
 import paracell.improcess.manipulation as manip
 from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
 
