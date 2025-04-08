@@ -1,8 +1,8 @@
 from abc import ABC, abstractmethod
 from collections import OrderedDict
-from paradata import Plate, FOV, Cell
 import numpy as np
-from improcess import ops
+from paracell.paradata import Plate, FOV, Cell
+from paracell.improcess import ops
 
 class CropGenerator(ABC):
     """Generates cropped cell image for all 5 channels.

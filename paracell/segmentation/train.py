@@ -11,7 +11,7 @@ from torch.utils.tensorboard import SummaryWriter
 from cellpose.models import CellposeModel
 
 from paracell.segmentation.utils import collate_fn, gather_image_mask_paths, get_lr_scheduler, get_file_number, add_file_number
-from paracell.segmentation.config import get_config, CellposeTrainConfig, save_config
+from paracell.segmentation.config import CellposeTrainConfig, save_config
 from paracell.segmentation.dataset import CellposeDataset
 from paracell.segmentation.eval import cellpose_dataset_to_coco
 from paracell.segmentation.engine import eval_checkpoint_model, train_one_epoch
@@ -143,24 +143,3 @@ def train_pipeline(config: CellposeTrainConfig):
                 lr, writer, epoch
             )
 
-
-@app.command("train")
-def run_train(config_path: str):
-    """Train a three channel Cellpose model.
-
-    Args:
-        config_path (str): The path to the config file.
-    """
-
-    # Set up logging.
-    train_logger = logging.getLogger(TRAIN_LOGGER_NAME)
-    train_logger.setLevel(logging.INFO)
-    train_logger.addHandler(logging.StreamHandler())
-
-    # Load config and train.
-    config = get_config(config_path)
-    train_pipeline(config)
-
-
-if __name__ == "__main__":
-    app()

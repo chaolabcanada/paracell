@@ -2,7 +2,7 @@ import inspect
 from abc import ABC, abstractmethod
 from types import ModuleType
 from typing import List, Type, Optional
-from paradata import FOV, Cell
+from paracell.paradata import FOV, Cell
 
 
 class CellAnalysisMixin(ABC):

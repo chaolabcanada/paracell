@@ -14,8 +14,8 @@ import asyncio
 import warnings
 import json
 import copy
-from improcess import ops
-from improcess import manipulation as manip
+from paracell.improcess import ops
+from paracell.improcess import manipulation as manip
 from torch import Value
 
 logger = logging.getLogger(__name__)
