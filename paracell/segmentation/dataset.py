@@ -136,9 +136,7 @@ class CellposeDataset(Dataset):
         if self.resize is not None:
             w, h = self.resize
             image = cv2.resize(image, (w, h), interpolation=cv2.INTER_LINEAR)
-            # For discrete masks, we usually do NEAREST:
             mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
-            # If flows has shape (3, H, W), you must resize each channel:
             resized_flows = []
             for c in range(flows.shape[0]):
                 flow_c = cv2.resize(flows[c], (w, h), interpolation=cv2.INTER_LINEAR)
@@ -146,45 +144,39 @@ class CellposeDataset(Dataset):
             flows = np.stack(resized_flows, axis=0)  # shape (3, h, w)
 
         # --------------------
-        # 4) Applies cellpose normalization to have 0.0 as 1st percentile and 1.0
-        # as 99th percentile.
-        # Loaded image may not be in range [0, 1]
-        # TODO: change this to use pytorch normalization in the future.
+        # 4) (Optional) narmalize
         # --------------------
         if self.normalize:
             image = normalize_img(image, normalize=True, axis=-1)
             image = np.clip(image, 0, 1)
 
-        # Temp fix for no rescaling
+        # --------------------
+        # 5) fix the size
+        # --------------------
         if not self.test_mode and self.resize is None:
             image, mask, flows = random_crop_reshape(image, mask, flows)
 
-        # if isinstance(flows_np, np.ndarray):
         flows = torch.from_numpy(flows)
 
         # If they come back as NumPy arrays, convert them to Torch Tensors.
         if isinstance(image, np.ndarray) and not self.test_mode:
-            # For 3D images (H, W, C)
             image = torch.from_numpy(image).permute(2, 0, 1).float()
 
         target = {
             "image_id": idx,
-            "mask": mask,        # shape (H, W) or (1, H, W)
-            "flows": flows,   # shape (3, H, W)
+            "mask": mask,
+            "flows": flows,
         }
-
-
-        # TODO: transform right before returning. pass image and target as arguments for the augmentations
 
         sample = (image, target)
 
+        # --------------------
+        # 6) (Optional) apply the transformations
+        # --------------------
         if self.transforms and not self.test_mode:
-            sample = self.transforms(sample)   # <--- calls RandomRotate
+            sample = self.transforms(sample)
 
-        # After transform, unpack the sample so we can turn the image
-        # into a torch.Tensor, etc.
         image, target = sample
 
         
         return image, target
-# return image and target dictionary (mask, cl_computed_flows(a big array from 1 to 3))
