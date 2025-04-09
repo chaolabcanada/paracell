@@ -40,6 +40,8 @@ Full Configuration Example
       - DINOv2
       - RGBDINOv2
 
+.. _analysis_pipeline_config_fields:
+
 Config Fields
 ^^^^^^^^^^^^^^^^^
 - ``plate_name``: The name of the plate. Can be anything for Chao lab format, but must be the name of the plate inside the cell painting directory.
@@ -50,7 +52,7 @@ Config Fields
 - ``is_new_plate``: Whether the plate is a new plate. Recommended to set to true.
 - ``quality_control``: Whether to run quality control. This aggregates all the cell csvs into a single parquet.
 - ``well_range``: [start_well, end_well] to analyze. Uses python slice notation, and end_well is not included. Recommended to set to ``[null, null]`` to analyze all wells from first to last.
-- ``n_workers``: The number of workers to use for analysis.
+- ``n_workers``: The number of workers to use for analysis. More workers use more memory. If you're running out of memory, try lowering this parameter.
 - ``illumination_correction_config``:
    - ``use_illumcor``: Whether to use illumination correction. Use if images aren't illumination corrected.
    - ``illumcor_model_path``: Recommended to use default.

@@ -1,6 +1,6 @@
 Pipeline Output
 ===============
-Below is the folder structure for the ``output_dir`` of the :ref:`feature extraction pipeline <_pipeline_cli>`.
+Below is the folder structure for the ``output_dir`` of the :ref:`feature extraction pipeline <pipeline_cli>`.
 
 .. code-block:: text
 
@@ -20,7 +20,7 @@ Analysis Files
 --------------
 These fils contain the segmentation data and the extracted features for the cells.
 
-``<fov prefix>_seg.npy`` :ref:`cellpose segmentation <cell_segmentation_format>` file for the FOV.
+``<fov prefix>_seg.npy`` :doc:`cellpose segmentation <seg>` file for the FOV.
 
    - Contains masks, outlines and other properties.
    - Either ``_seg.npy`` or ``_seg.npz`` depending if compression is enabled in config.
