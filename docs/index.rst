@@ -1,6 +1,6 @@
 Welcome To Paracell
 ====================================
-Paracell is a cell analysis pipeline that segments, extracts features and analyzes cells from raw microscopy data.
+Paracell is a cell analysis pipeline that segments, extracts features, and analyzes cells from raw microscopy data.
 
 Paracell is both a CLI and a python package.
 

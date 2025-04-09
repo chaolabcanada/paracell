@@ -20,18 +20,18 @@ Analysis Files
 --------------
 These fils contain the segmentation data and the extracted features for the cells.
 
-``<fov prefix>_seg.npy`` :doc:`cellpose segmentation <seg>` file for the FOV.
+``<fov_prefix>_seg.npy`` is the :doc:`cellpose segmentation <seg>` file for the FOV.
 
    - Contains masks, outlines and other properties.
    - Either ``_seg.npy`` or ``_seg.npz`` depending if compression is enabled in config.
 
-``<fov prefix>_cells.csv`` contains the cells of the FOV with corresponding analysis properties.
+``<fov_prefix>_cells.csv`` contains the cells of the FOV with corresponding analysis properties.
 
-   Table where the columns are the per cell features and the rows are the cells.
+   Table where the columns are per cell features and the rows are the cells.
 
    .. warning::
 
-      This doesn't exist if ``quality_control`` is enabled as that aggregates all cells into ``all_cells.parquet``.
+      This doesn't exist if ``quality_control`` is enabled, as that aggregates all cells into ``all_cells.parquet``.
 
 Aggregate Files
 ---------------
@@ -40,7 +40,7 @@ These files are only generated when ``quality_control`` is enabled.
 
 ``all_cells.parquet`` contains all cells with corresponding analysis properties.
 
-   Parquet version of ``<fov prefix>_cells.csv``, but this contains all cells from all FOVs.
+   Parquet version of ``<fov_prefix>_cells.csv``, but this contains all cells from all FOVs.
 
 ``plate_cells.parquet`` same format as all_cells, but each feature is averaged across the wells.
 
@@ -74,7 +74,7 @@ Metadata Files
 
 .. _im_data_format:
 
-``<fov prefix>_imdata.json`` contains FOV metadata.
+``<fov_prefix>_imdata.json`` contains FOV metadata.
 
    Per FOV image data.
 

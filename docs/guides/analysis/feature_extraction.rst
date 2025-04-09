@@ -28,7 +28,7 @@ First, a ``config.yaml`` file is needed. Create a file named ``config.yaml``. Th
       seg_model_path: "/mnt/FNX/paracell2_outputs/three_channel_models/3ch_gfp_fs_v3/3ch_gfp_fs_v3.pt"
       seg_override: false
       save_compressed: true
-      batch_size: 8
+      batch_size: 5
       load_workers: 2
       image_cell_diam: 100
    analyses:
@@ -41,18 +41,19 @@ First, a ``config.yaml`` file is needed. Create a file named ``config.yaml``. Th
       - DINOv2
       - RGBDINOv2
 
-A few important fields should be changed for every experiment.
+The following fields should be changed every experiment:
 
-- ``plate_name``: Make this the name of the plate.
+- ``plate_name``: Name of the plate, eg CDH1_KO6_Oct
 - ``image_dir``: This is the folder of the *raw* microscopy images.
 - ``output_dir``: This is the folder where the extracted features and segmentation will be saved to.
-- ``use_illumcor``: If the images need to be illumination corrected. Set this to true if they haven't been already, ie there was no ScanR image correction applied.
+- ``use_illumcor``: If the images need to be illumination corrected. Set this to true if they haven't been already, ie there was no ScanR illumination correction applied.
 
-The other import parameters are:
+The following fields may require changing:
 
-- ``analyses``: This is a list of which analyses to run. These correspond to the names inside the Paracell `feature_extraction classes <https://github.com/chaolabcanada/paracell/blob/main/paracell/feature_extraction>`_ and are case sensitive. In the example, DINOv2 and RGBDINOv2 are deep features, while the rest are conventional features.
-- ``seg_model_path``: This can be changed to use a different GFP detection model. Can be set to ``null`` to use Cyto3 and segment *all* cells.
-- ``channels`` (the one inside ``segmentation_config``): This is the order of channels used by the GFP model. Ensure this matches the order of channels the model expects.
+- | ``analyses``: This is a list of which analyses to run. These correspond to the names inside the Paracell `feature_extraction classes <https://github.com/chaolabcanada/paracell/blob/main/paracell/feature_extraction>`_ and are case sensitive.
+  | The example includes all of Paracell's feature extraction analyses. DINOv2 and RGBDINOv2 are deep features, while the rest are conventional features.
+- ``seg_model_path``: This can be changed to use a different GFP detection model. Set this to ``null`` to use Cyto3 and segment *all* cells.
+- ``channels`` (the one inside ``segmentation_config``): These are the channels used for segmentation. Ensure this matches the order of channels the model expects.
 
 .. note::
 
@@ -63,21 +64,24 @@ Running Paracell CLI
 
 After finishing the config, the CLI can be run.
 
-First, open a terminal and activate a Conda environment with Paracell installed. See :doc:`installation instructions <../../install>` to get paracell installed in a new environment.
+First, open a terminal and activate a Conda environment with Paracell installed. See :doc:`installation instructions <../../install>` to get Paracell installed in a new environment.
 
 For example:
 
 .. code-block:: bash
+
    conda activate microscopy_experimental
 
-With the Paracell environment activated, run the Paracell CLI to analyze the images. Run with the following command:
+With the Paracell environment activated, run the Paracell CLI to analyze the images. Use the following command:
 
 .. code-block:: bash
+
    paracell analyze /path/to/config.yaml
 
-Make sure to replace ``/path/to/config.yaml`` with the path to your yaml file. For more info, see the :doc:`CLI documentation <../../cli>`.
+.. caution::
+
+   Make sure to replace ``/path/to/config.yaml`` with the path to your yaml file. For more info, see the :doc:`CLI documentation <../../cli>`.
 
 .. note::
-   
-   The segmentation and feature extraction often takes some time. Depending on the amount of cells in total, it may take upwards of 10 hours. The CLI will show the ETA as it process the cells.
- 
+
+   Segmentation and feature extraction often takes some time. Depending on the amount of cells in total, it may take upwards of 10 hours. The CLI will show the ETR as it process the FOVs.

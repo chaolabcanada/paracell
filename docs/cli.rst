@@ -1,11 +1,11 @@
 Command Line Interface
 ======================
 
-After installing, Paracell can be run directly through the terminal by running ``paracell``. This runs the ``cli.py`` file in the Paracell module.
+After installing, Paracell can be run directly through the terminal with the ``paracell`` command. This runs the ``cli.py`` file in the Paracell module.
 
 Commands
 --------
-Paracell will list commands when running ``paracell`` or the help command (``paracell --help``).
+Paracell will list its commands when running ``paracell`` or the help command (``paracell --help``).
 
 Run ``paracell --help <command>`` to get more information on a command.
 
@@ -26,7 +26,7 @@ Pipeline
    * - **Argument**
      - **Description**
    * - ``path-to-config``
-     - | Optional path to a yaml config file.
+     - | Optional path to the feature extraction/analysis yaml config file.
        | Defaults to the ``config.yaml`` inside Paracell's code directory.
        | See :ref:`config <analysis-pipeline-config>` for the format.
 
@@ -35,12 +35,12 @@ Pipeline
    This command does illumination correction, segmentation, and feature extraction.
 
    1. It begins by illumination correcting all images, if enabled.
-   2. It preforms segmentation, with specified channels and Cellpose model.
+   2. It preforms segmentation, with specified Cellpose model and channels.
    3. Runs specified analyses on every segmented cell.
 
 Training
 ^^^^^^^^
-.. code-blocks:: bash
+.. code-block:: bash
 
    paracell train <path-to-config>
 
@@ -51,7 +51,7 @@ Training
 
    * - **Argument**
      - **Description**
-   * - `path-to-config``
+   * - ``path-to-config``
      - | Path to the training yaml config.
        | This is a **different** from the analysis pipeline config.
        | See :ref:`config <training-script-config>` for format.
