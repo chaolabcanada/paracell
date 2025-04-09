@@ -17,7 +17,7 @@ Typically, the red channel is DAPI, and the green channel is Cyan. This is the s
 Seg Files
 ---------
 
-Segmentation files containing at least ``masks``. It's highly recommended that ``cl_computed_flows`` is included as well. These fils typically have the format described :doc:`here <seg>`, however, ``masks`` and ``cl_computed_flows`` are required for the Paracell training script.
+Segmentation files containing at least ``masks``. It's highly recommended that ``cl_computed_flows`` is included as well. These fils typically have the format described :doc:`here <seg>`, however, only ``masks`` and ``cl_computed_flows`` are required for the Paracell training script.
 
-.. warning::
+.. caution::
    Training recomputes ``cl_computed_flows`` if not present, but this happens every epoch. Computing flows is a slow operation.

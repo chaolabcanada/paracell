@@ -8,19 +8,19 @@ Naming Convention
 Chao Lab Format
 ^^^^^^^^^^^^^^^
 
-.. block-text:: text
+.. code-block:: text
 
    <well>--<well_number>--<fov_position>--Z00002--T00000--3D Decon_<channel>.tif
 
 Example
 ~~~~~~~
 
-.. block-text:: text
+.. code-block:: text
 
    B3--W00009--P00001--Z00002--T00000--3D Decon_Cy5.tif
 
 - ``well``: A1, A2, ..., D6.
-- ``well_number``: ``W<number>``. The number is the number of the well. The A wells come first, then the B wells.
+- ``well_number``: ``W<number>``. The number is the number of the well. The A wells come first, then the B wells, and so on...
 - ``fov_position``: ``P<number>``. Number of the FOV inside the well.
 - ``channel``: Fluorescence channel. Typically, we have:
    - DAPI
@@ -36,14 +36,14 @@ Example
 Cell Painting Format
 ^^^^^^^^^^^^^^^^^^^^
 
-.. block-text:: text
+.. code-block:: text
 
    <plate>_<well>_<site>_<channel><uuid>.tif
 
 Example
 ~~~~~~~
 
-.. block-text:: text
+.. code-block:: text
 
    7149-01 berger 3-10-13_a01_s1_w13c56c22c-8e0a-4348-9ae5-e8c3c2f873a7.tif
 

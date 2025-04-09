@@ -17,7 +17,7 @@ Paracell uses various dataset formats for each of its pipelines. This page will 
 Folder containing ``.tif`` files for the raw microscopy images.
 
 :doc:`Pipeline Output <pipeline_output>`
------------------------------------
+----------------------------------------
 Folder containing extracted features and cell segmentation data.
 
 :doc:`Training Dataset <training>`
