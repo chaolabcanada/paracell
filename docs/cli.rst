@@ -9,6 +9,8 @@ Paracell will list commands when running ``paracell`` or the help command (``par
 
 Run ``paracell --help <command>`` to get more information on a command.
 
+.. _pipeline_cli:
+
 Pipeline
 ^^^^^^^^^^^^^^^^^
 .. code-block:: bash
