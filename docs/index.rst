@@ -9,7 +9,7 @@ Paracell is both a CLI and a python package.
    :hidden:
 
    install
-   analysis_guide
+   guides/analysis/index
    cli
    config
    dataset/index
