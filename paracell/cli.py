@@ -100,7 +100,7 @@ def clear(config_path: str, illumcor: bool = False, seg: bool = False, outputs: 
     logger.info(f"Number of illumination correction files to be deleted: {len(illumcor_files)}")
     logger.info(f"All files: {len(output_files)}")
     logger.info(f"Files to be deleted: {seg_files + output_files}")
-    logger.info(f"Sleeping for 10 seconds before deletion...")
+    logger.info("Sleeping for 10 seconds before deletion...")
     
     time.sleep(10)
     
