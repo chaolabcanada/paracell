@@ -13,6 +13,7 @@ Paracell is both a CLI and a python package.
    cli
    config
    dataset/index
+   api/index
 
 Indices and tables
 ==================
