@@ -2,6 +2,7 @@ import os
 from collections import OrderedDict
 import cv2
 from paracell.paradata import FOV, Plate, Well
+from paracell.paralog import get_paralogger
 
 
 class CellPaintingFOV(FOV):
@@ -16,13 +17,19 @@ class CellPaintingFOV(FOV):
             return
 
         for key, name in self._channel_to_image_name.items():
+            image_path = os.path.join(self._project_dir, name)
             self.channels[key] = cv2.imread(
-                os.path.join(self._project_dir, name),
+                image_path,
                 cv2.IMREAD_UNCHANGED
             )
 
-        # To remain compatible with chao_lab analysis
-        self.channels["DAPI"] = self.channels["DNA"]
+            if self.channels[key] is None:
+                get_paralogger().warning(
+                    "Failed to load channel %s for FOV at image '%s'.",
+                    key, image_path
+                )
+
+                del self.channels[key]
 
     @staticmethod
     def get_image_folder_path(project_dir: str, batch: str, plate_name: str) -> str:
