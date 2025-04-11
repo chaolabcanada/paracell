@@ -14,7 +14,28 @@ from paracell.improcess import manipulation as manip
 from paracell.improcess import ops
 from paracell.improcess.ops import RGBColor
 
-def get_cell_gallery(cells: List[Cell], n: Optional[int] = None, chan_colors: Optional[Dict[str, RGBColor]] = None):
+ChannelColourMap = Dict[str, RGBColor]
+
+
+def get_cell_gallery(
+    cells: List[Cell],
+    n: Optional[int] = None,
+    chan_colors: Optional[ChannelColourMap] = None,
+    mask_cells: Optional[bool] = False
+):
+    """Create a matplotlib plot of many cells in a square grid.
+
+    Args:
+        cells (FOV): FOV with loaded channels.
+        n (int, optional): Amount of cells to show. This is a random subset.
+        chan_colors (ChannelColourMap, optional): Mapping of chanel names to\
+            their colouring.\
+            Defaults to red for FITC, blue for DAPI and green for Cyan.
+        mask_cells (bool, optional): Only show region of cell within cell mask. 
+
+    Raises:
+        ValueError: If n > amount of cells.
+    """
     # Shuffle to get diverse selection
     random.Random(0).shuffle(cells)
 
@@ -40,7 +61,11 @@ def get_cell_gallery(cells: List[Cell], n: Optional[int] = None, chan_colors: Op
         curr_fov.load_channels(suffixes=list(chan_colors.keys()))
         cell_im_chans = []
         for channel, colour in chan_colors.items():
-            cell_chan_im = ops.cropped_img(curr_fov.get_channel(channel), cell.bbox)
+            cell_chan_im = ops.cropped_img(curr_fov.get_channel(channel), cell.bbox).copy()
+
+            if mask_cells:
+                # Clear region outside of cell mask.
+                cell_chan_im[~cell.mask.view(bool)] = 0
 
             # Get square crop of image
             sqcrop_cell_chan_im = ops.centre_paste(cell_chan_im, cell_chan_im, mode="dynamic")
