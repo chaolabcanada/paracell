@@ -100,26 +100,27 @@ def build_lbl_np(batch_targets):
 
 ################################
 def build_lbl_tensor(batch_targets):
-    all_lbl = []
-    for t in batch_targets:
-        mask = t["mask"]       # torch.Tensor, shape (H, W)
-        flows = t["flows"]     # torch.Tensor, shape (3, H, W)
-        # print(type(flows))
-        # Ensure float32
-        # mask = mask.float()
-        flows = flows.float()
+    return torch.stack([t["flows"] for t in batch_targets], dim=0)
+    # all_lbl = []
+    # for t in batch_targets:
+    #     mask = t["mask"]       # torch.Tensor, shape (H, W)
+    #     flows = t["flows"]     # torch.Tensor, shape (3, H, W)
+    #     # print(type(flows))
+    #     # Ensure float32
+    #     # mask = mask.float()
+    #     flows = flows.float()
 
-        # Binary mask → cellprob [0 or 1]
-        # mask_bin = (mask > 0.5).float()
-        mask_np = (mask > 0.5).astype(np.float32)
-        # Grab flowY = flows[1], flowX = flows[2]
-        flowY = flows[1]
-        flowX = flows[2]
+    #     # Binary mask → cellprob [0 or 1]
+    #     # mask_bin = (mask > 0.5).float()
+    #     mask_np = (mask > 0.5).astype(np.float32)
+    #     # Grab flowY = flows[1], flowX = flows[2]
+    #     flowY = flows[1]
+    #     flowX = flows[2]
 
-        stacked = torch.stack([torch.from_numpy(mask_np),flowY, flowX], dim=0)  # shape (3, H, W)
-        all_lbl.append(stacked)
+    #     stacked = torch.stack([flowY, flowX], dim=0)  # shape (3, H, W)
+    #     all_lbl.append(stacked)
 
-    return torch.stack(all_lbl, dim=0)  # shape (B, 3, H, W)
+    # return torch.stack(all_lbl, dim=0)  # shape (B, 3, H, W)
 
 
 
@@ -192,9 +193,10 @@ def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
                 return  # stop after max_samples
 
 
-def get_lr_scheduler(
+def get_lr_scheduler( #issue is we cal it every time we finish a batch. the LR schedular gets reset
     optimizer: optim.Optimizer,
-    epochs: int
+    epochs: int,
+    steps_per_epoch: int
 ) -> SequentialLR:
     """Creates a cosine annealing scheduler with linear warmup.
 
@@ -210,13 +212,26 @@ def get_lr_scheduler(
     Returns:
         SequentialLR: The scheduler.
     """
-    warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=min(10, epochs))
-    if epochs <= 10:
-        return warmup_scheduler
+    # warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=min(10, epochs))
+    # # warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=min(10, epochs)*batch)
+    # if epochs <= 10:
+    #     return warmup_scheduler
 
-    main_scheduler = CosineAnnealingLR(optimizer, T_max=max(epochs - 10, 0))
-    scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[10])
+    # main_scheduler = CosineAnnealingLR(optimizer, T_max=max(epochs - 10, 0))
+    # scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[10])
 
+    # return scheduler
+    total_steps = epochs * steps_per_epoch
+    warmup_steps = min(10, epochs) * steps_per_epoch  # warmup in steps
+    if total_steps <= warmup_steps:
+        return LinearLR(optimizer, start_factor=0.05, total_iters=total_steps)
+
+    warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=warmup_steps)
+
+    main_steps = total_steps - warmup_steps
+    main_scheduler = CosineAnnealingLR(optimizer, T_max=main_steps)
+
+    scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[warmup_steps])
     return scheduler
 
 

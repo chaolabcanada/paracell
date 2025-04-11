@@ -10,7 +10,7 @@ from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 from torch.utils.tensorboard import SummaryWriter
 from cellpose.models import CellposeModel
 
-from paracell.segmentation.utils import collate_fn, gather_image_mask_paths, get_lr_scheduler, get_file_number, add_file_number
+from paracell.segmentation.utils import collate_fn, gather_image_mask_paths, get_lr_scheduler, get_file_number, add_file_number, save_sample_images
 from paracell.segmentation.config import CellposeTrainConfig, save_config
 from paracell.segmentation.dataset import CellposeDataset
 from paracell.segmentation.eval import cellpose_dataset_to_coco
@@ -51,6 +51,7 @@ def train_pipeline(config: CellposeTrainConfig):
             config.paths.mask_suffix
         ),
         resize=config.training.resize,
+        transforms=get_transform(train=True),
         normalize=config.training.normalize,
         test_mode=False
     )
@@ -74,6 +75,9 @@ def train_pipeline(config: CellposeTrainConfig):
         shuffle=True,
         collate_fn=collate_fn
     )
+
+    # Below function is useful for debugging 
+    # save_sample_images(train_loader, output_dir="/home/adrit/RoughOutputs", max_samples=6)
 
     val_loader = DataLoader(
         val_dataset,
@@ -105,8 +109,9 @@ def train_pipeline(config: CellposeTrainConfig):
 
     # 5) Setup an optimizer
     # optimizer = optim.AdamW(net.parameters(), lr=learning_rate, weight_decay=1e-5) # was using this just coz
+    steps_per_epoch = len(train_loader)
     optimizer = optim.SGD(net.parameters(), lr=config.training.learning_rate, momentum=0.9)
-    scheduler = get_lr_scheduler(optimizer=optimizer, epochs=config.training.n_epochs)
+    scheduler = get_lr_scheduler(optimizer=optimizer, epochs=config.training.n_epochs, steps_per_epoch=steps_per_epoch)
     train_logger.info("Optimizing with SGD for %d epochs. LR=%f", config.training.n_epochs, config.training.learning_rate)
 
     # 6) Setup a writer for tensorboard. Save tensorboard inside our model dir.

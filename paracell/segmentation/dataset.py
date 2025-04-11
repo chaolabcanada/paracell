@@ -9,59 +9,6 @@ from cellpose.transforms import normalize_img
 from paracell.segmentation.transforms import get_transform
 
 
-
-
-def random_crop_reshape(image: np.ndarray, mask: np.ndarray, flows: np.ndarray):
-    """Randomly crops the image, mask, and flows to 256x256.
-    Pads smaller images with corresponding default values.
-
-    Args:
-        image (np.ndarray): The image to crop.
-        mask (np.ndarray): The mask to crop.
-        flows (np.ndarray): The flows to crop.
-
-    Returns:
-        tuple: A tuple containing the cropped image, mask,\
-            and flows. All cropped to 256x256.
-    """
-    height, width, _ = image.shape
-
-    if height < 256 or width < 256:
-        old_height, old_width = image.shape[:2]
-
-        # New height/width
-        height = max(height, 256)
-        width = max(width, 256)
-
-        old_image = image
-        old_masks = mask
-        old_flows = flows
-
-        # Create new image, mask, and flows
-        image = np.zeros((height, width, 3), dtype=image.dtype)
-        image[:old_height, :old_width, :] = old_image
-        mask = np.zeros((height, width), dtype=mask.dtype)
-        mask[:old_height, :old_width] = old_masks
-
-        flows = np.zeros((3, height, width), dtype=np.float32)
-        for i, flow in enumerate(old_flows):
-            flows[i][:old_height, :old_width] = flow
-
-
-    # Crop randomly to 256x256
-    top = 0 if height == 256 else np.random.randint(0, height - 256)
-    left = 0 if width == 256 else np.random.randint(0, width - 256)
-    
-    row_slice = slice(top, top+256)
-    col_slice = slice(left, left+256)
-
-    image = image[row_slice, col_slice, :]
-    mask = mask[row_slice, col_slice]
-    flows = flows[:, row_slice, col_slice]
-
-    return image, mask, flows
-
-
 class CellposeDataset(Dataset):
     def __init__(
         self, 
@@ -150,12 +97,7 @@ class CellposeDataset(Dataset):
             image = normalize_img(image, normalize=True, axis=-1)
             image = np.clip(image, 0, 1)
 
-        # --------------------
-        # 5) fix the size
-        # --------------------
-        if not self.test_mode and self.resize is None:
-            image, mask, flows = random_crop_reshape(image, mask, flows)
-
+            
         flows = torch.from_numpy(flows)
 
         # If they come back as NumPy arrays, convert them to Torch Tensors.
@@ -171,7 +113,7 @@ class CellposeDataset(Dataset):
         sample = (image, target)
 
         # --------------------
-        # 6) (Optional) apply the transformations
+        # 5) (Optional) apply the transformations (only on image and masks)
         # --------------------
         if self.transforms and not self.test_mode:
             sample = self.transforms(sample)
