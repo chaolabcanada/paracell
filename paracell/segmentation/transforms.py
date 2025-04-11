@@ -5,6 +5,7 @@ import random
 import math
 import numpy as np
 import torchvision.transforms.v2 as v2
+import torchvision.transforms as T
 import torchvision.transforms.functional as F
 from torchvision.transforms.functional import InterpolationMode
 
@@ -76,14 +77,14 @@ class RandomRotate(nn.Module):
         cosA = math.cos(angle_radians)
         sinA = math.sin(angle_radians)
 
-        flowY = flows_torch[0]
-        flowX = flows_torch[1]
+        flowY = flows_torch[1]
+        flowX = flows_torch[2]
 
         new_flowY = cosA * flowY - sinA * flowX
         new_flowX = sinA * flowY + cosA * flowX
 
-        flows_torch[0] = new_flowY
-        flows_torch[1] = new_flowX
+        flows_torch[1] = new_flowY
+        flows_torch[2] = new_flowX
 
         if isinstance(flows_torch, np.ndarray):
             target["flows"] = torch.from_numpy(flows_torch)
@@ -122,10 +123,10 @@ class RandomFlip(nn.Module):
         flows = target["flows"]
         if flip_horizontal:
             flows = F.hflip(flows)
-            flows[1] = -flows[1]  # Flip X-direction
+            flows[2] = -flows[2]  # Flip X-direction
         else:
             flows = F.vflip(flows)
-            flows[0] = -flows[0]
+            flows[1] = -flows[1]
 
         target["flows"] = flows
 
@@ -134,47 +135,48 @@ class RandomFlip(nn.Module):
 
 class RandomCrop(nn.Module):
     """
-    Randomly crops (image, flows, mask) to the specified crop_size.
-    Keeps them spatially aligned.
+    Randomly crops (image, flows) to the given crop_size. If either the
+    image height or width is smaller than the crop size, we skip the crop
+    and return the original sample (no padding added).
 
-    If p < 1.0, there's a chance we skip cropping entirely.
+    Args:
+        crop_size (int or tuple): Desired (height, width) to crop.
+        p (float): Probability of applying the transform.
     """
+
     def __init__(self, crop_size=256, p=1.0):
-        """
-        Args:
-            crop_size (int): The output height & width.
-            p (float): Probability of applying the crop.
-        """
         super().__init__()
+        if isinstance(crop_size, int):
+            crop_size = (crop_size, crop_size)
         self.crop_size = crop_size
         self.p = p
 
     def forward(self, sample):
         image, target = sample
+        if torch.rand(1).item() > self.p:
+            return image, target  # Skip
 
-        if random.random() > self.p:
-            return sample  # Skip cropping
+        # Our input image is shape [C, H, W].
+        _, h_img, w_img = image.shape
+        crop_h, crop_w = self.crop_size
 
-        C, H, W = image.shape
+        # If the image is smaller than the desired crop, skip the transform
+        if h_img < crop_h or w_img < crop_w:
+            return image, target
 
+        # Pick a random i, j, for the crop
+        # Using PyTorch's built-in helper (note that it expects an image Tensor)
+        i, j, h, w = T.RandomCrop.get_params(
+            image, output_size=(crop_h, crop_w)
+        )
+
+        # Crop the image
+        image = F.crop(image, top=i, left=j, height=h, width=w)
+
+        # Crop the flows in the same manner
         flows = target["flows"]
-        mask = target["mask"]
-
-        if H <= self.crop_size or W <= self.crop_size:
-            return sample
-
-        # 1) Choose random offsets
-        top = random.randint(0, H - self.crop_size)
-        left = random.randint(0, W - self.crop_size)
-        bottom = top + self.crop_size
-        right = left + self.crop_size
-
-        # 2) Crop the image
-        image = image[:, top:bottom, left:right]
-
-        # 3) Crop flows
-        flows = flows[:, top:bottom, left:right]
+        flows = F.crop(flows, top=i, left=j, height=h, width=w)
 
         target["flows"] = flows
-
-        return (image, target)
+       
+        return image, target
