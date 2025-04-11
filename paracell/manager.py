@@ -138,7 +138,8 @@ class FOVManager:
         elif len(image.shape) == 4:
             image = cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA)
 
-        fov = FOV("unnamed-fov")
+        fov_prefix = os.path.splitext(os.path.basename(image_path))[0]
+        fov = FOV(fov_prefix)
         for i, channel in enumerate(channel_order):
             fov.channels[channel] = image[:, :, i]
 
