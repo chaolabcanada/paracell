@@ -1,7 +1,6 @@
 import torch
 import torch.nn as nn
 import random
-import random
 import math
 import numpy as np
 import torchvision.transforms.v2 as v2
@@ -144,31 +143,33 @@ class RandomCrop(nn.Module):
         p (float): Probability of applying the transform.
     """
 
-    def __init__(self, crop_size=256, p=1.0):
+    def __init__(self, crop_size=256, p=1.0, fill=0):
         super().__init__()
         if isinstance(crop_size, int):
             crop_size = (crop_size, crop_size)
         self.crop_size = crop_size
         self.p = p
+        self.fill = fill
 
     def forward(self, sample):
         image, target = sample
         if torch.rand(1).item() > self.p:
             return image, target  # Skip
 
-        # Our input image is shape [C, H, W].
-        _, h_img, w_img = image.shape
         crop_h, crop_w = self.crop_size
+        _, h_img, w_img = image.shape
 
-        # If the image is smaller than the desired crop, skip the transform
-        if h_img < crop_h or w_img < crop_w:
-            return image, target
+        # Step 1: Pad if needed
+        pad_h = max(crop_h - h_img, 0)
+        pad_w = max(crop_w - w_img, 0)
 
-        # Pick a random i, j, for the crop
-        # Using PyTorch's built-in helper (note that it expects an image Tensor)
-        i, j, h, w = T.RandomCrop.get_params(
-            image, output_size=(crop_h, crop_w)
-        )
+        if pad_h > 0 or pad_w > 0:
+            padding = [pad_w // 2, pad_h // 2, pad_w - pad_w // 2, pad_h - pad_h // 2]  # left, top, right, bottom
+            image = F.pad(image, padding, fill=self.fill)
+            target["flows"] = F.pad(target["flows"], padding, fill=self.fill)
+
+        # Step 2: Now image is big enough to crop — safe to do
+        i, j, h, w = T.RandomCrop.get_params(image, output_size=(crop_h, crop_w))
 
         # Crop the image
         image = F.crop(image, top=i, left=j, height=h, width=w)
