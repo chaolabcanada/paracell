@@ -370,7 +370,16 @@ class ObjectAnalysis(CellAnalysisMixin):
 class CompartmentAnalysis(CellAnalysisMixin):
     name = 'Compartment Analysis'
     prefix = 'COMPARTMENT'
-    nuclear_chan_name = 'DAPI'
+
+    @staticmethod
+    def get_nuclear_chan(fov: FOV):
+        if "DAPI" in fov.channels:
+            return fov.channels["DAPI"]
+
+        if "DNA" in fov.channels:
+            return fov.channels["DNA"]
+        
+        raise ValueError("No nuclear channel found on FOV.", fov)
 
     @classmethod
     def analyze_cell(cls, cell: Cell, fov: FOV):
@@ -390,7 +399,7 @@ class CompartmentAnalysis(CellAnalysisMixin):
 
         cell_outline = cv2.subtract(cell.mask, eroded)
 
-        nuclear_chan = fov.get_channel(cls.nuclear_chan_name)
+        nuclear_chan = CompartmentAnalysis.get_nuclear_chan(fov)
         cropped_nuclear_fill = ops.cropped_img(nuclear_chan, cell.bbox)
         iter_threshold = []
         li_threshold = threshold_li(cropped_nuclear_fill, iter_callback=iter_threshold.append)
