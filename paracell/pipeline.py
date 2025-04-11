@@ -422,7 +422,7 @@ def run_quality_control(
 
         try:
             df = pd.read_csv(csv_path, low_memory=False)
-        except pd.errors.EmptyDataError as e:
+        except pd.errors.EmptyDataError:
             df = pd.DataFrame()
         cell_csv_dfs.append(df)
 
