@@ -5,6 +5,8 @@ This consists of raw microscopy images, ``.tif`` files, for each channel. There 
 Naming Convention
 -----------------
 
+.. _chao_lab_image_name_format:
+
 Chao Lab Format
 ^^^^^^^^^^^^^^^
 
@@ -31,7 +33,7 @@ Example
 
 .. note::
 
-   The part before the ``--3D Decon``, eg ``B3--W00009--P00001--Z00002--T00000``, is often referred to as the FOV prefix.
+   The part before the ``--3D Decon``, eg ``B3--W00009--P00001--Z00002--T00000``, is often referred to as the **FOV prefix**.
 
 Cell Painting Format
 ^^^^^^^^^^^^^^^^^^^^
