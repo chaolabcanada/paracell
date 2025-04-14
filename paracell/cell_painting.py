@@ -1,3 +1,7 @@
+"""
+Classes and functions to support analysis of cell painting plates.
+"""
+
 import os
 from collections import OrderedDict
 import cv2

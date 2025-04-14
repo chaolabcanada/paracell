@@ -254,8 +254,15 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
         self._channel_axis = None
         self._channels = [1, 2]
 
+    def _get_device_and_gpu(self):
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        return {
+            "gpu": device == "cuda",
+            "device": torch.device(device)
+        }
+
     def create_model(self):
-        return models.CellposeModel(gpu=True, model_type="cyto3", device=torch.device('cuda'))
+        return models.CellposeModel(model_type="cyto3", **self._get_device_and_gpu())
 
     def save_seg_output(self, seg_output: CellposeSegmentationOutput, save_path: str):
         """Save segmentation output to file."""
@@ -346,6 +353,6 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
         # diam_mean isn't specified since it'll be overwritten
         # by the value from the loaded model.
         return models.CellposeModel(
-            gpu=True, pretrained_model=self._model_path,
-            device=torch.device('cuda'), nchan=3
+            pretrained_model=self._model_path, nchan=3,
+            **self._get_device_and_gpu()
         )

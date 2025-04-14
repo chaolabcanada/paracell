@@ -20,13 +20,13 @@ import paracell.feature_extraction.analysis as analysis
 class FOVManager:
     @staticmethod
     def get_prefix(fpath: str, divider: str = "--3D Decon_") -> str:
-        """Get prefix from file path.
+        r"""Get prefix from file path.
 
         Args:
-            fpath (str): File path._
-            divider (str, optional): String that divides channel name and FOV prefix. Defaults to "--3D Decon_".
+            fpath (str): File path.
+            divider (str, optional): String that divides channel name and FOV prefix. Defaults to "--3D Decon\_".
 
-            Example (--3D Decon_): A1--W00001--P00004--Z00002--T00000--3D Decon_Cyan.tif
+            Example (--3D Decon\_): A1--W00001--P00004--Z00002--T00000--3D Decon_Cyan.tif
 
         Returns:
             str: Prefix common to all images in the FOV (e.g., A1--W00001--P00004--Z00002--T00000)
@@ -138,7 +138,8 @@ class FOVManager:
         elif len(image.shape) == 4:
             image = cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA)
 
-        fov = FOV("unnamed-fov")
+        fov_prefix = os.path.splitext(os.path.basename(image_path))[0]
+        fov = FOV(fov_prefix)
         for i, channel in enumerate(channel_order):
             fov.channels[channel] = image[:, :, i]
 

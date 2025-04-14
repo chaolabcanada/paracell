@@ -1,3 +1,7 @@
+"""
+Data classes and utility for Paracell analysis and pseudolabelling config.
+"""
+
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 from omegaconf import OmegaConf

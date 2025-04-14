@@ -1,3 +1,6 @@
+"""
+Abstract class definitions and helper functions for analysis/feature extraction.
+"""
 import inspect
 from abc import ABC, abstractmethod
 from types import ModuleType
@@ -16,9 +19,11 @@ class CellAnalysisMixin(ABC):
 
         Preconditions:
             - The cell should already be segmented.
+
         Args:
-            cell (Cell): Cell to add statistcis to.
+            cell (Cell): Cell to add statistics to.
             fov (FOV): FOV the cell belongs to.
+
         Return:
             bool: If the analysis was successful.
         """
@@ -48,7 +53,7 @@ def get_cell_analysis_classes(modules: List[ModuleType], names: Optional[List[st
     outputs = []
 
     def filter_class(cls):
-        return (inspect.isclass(cls) and 
+        return (inspect.isclass(cls) and
                 issubclass(cls, CellAnalysisMixin) and
                 cls != CellAnalysisMixin and
                 (names is None or cls.name in names))
@@ -57,5 +62,5 @@ def get_cell_analysis_classes(modules: List[ModuleType], names: Optional[List[st
         filtered_modules = inspect.getmembers(mod, predicate=filter_class)
         # Extend by the classes.
         outputs.extend([x[1] for x in filtered_modules])
-    
+
     return outputs

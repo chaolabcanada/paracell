@@ -1,3 +1,7 @@
+"""
+Analysis classes for conventional feature extraction.
+"""
+
 from collections import defaultdict
 import math
 import itertools
@@ -5,17 +9,17 @@ import warnings
 import logging
 import cv2
 import mahotas.features as mhf
+import numpy as np
+# import cupy as cp
+# from cucim.skimage import measure
+from skimage import measure
+from scipy import ndimage as ndi
+from skimage.filters import threshold_li
 from paracell.improcess import ops, illumination
 from paracell.improcess.channels import add_thresh_channels
 from paracell.feature_extraction.analysis import CellAnalysisMixin
 from paracell.paradata import Cell, FOV
 from paracell.utils.general import safe_divide
-import numpy as np
-# import cupy as cp
-from skimage import measure
-# from cucim.skimage import measure
-from scipy import ndimage as ndi
-from skimage.filters import threshold_li
 
 logger = logging.getLogger(__name__)
 
@@ -77,9 +81,11 @@ class ColocalizationAnalysis(CellAnalysisMixin):
         Precondition:
             - There are at least two channels in the FOV.
             - The cell has been segmented.
+
         Params:
             cell (Cell): Cell to add stats to.
             fov (FOV): FOV containing the cell.
+
         Additional Info:
             - Pearson and Mander's overlap coefficients default to 0 for empty and identical images.
             - Channels are added in alphabetical order.
@@ -146,6 +152,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
 
         Precondition:
             - The cell has been segmented.
+
         Args:
             cell (Cell): Cell to add stats to.
             fov (FOV): FOV the cell belongs to.
@@ -155,7 +162,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         # Cell mask is assumed to be an uint8 array
         # Contours for shape analysis using cv2
         contours, _ = cv2.findContours(cell.mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-        
+
         largest_contour = max(contours, key=cv2.contourArea)
 
         convex_hull = cv2.convexHull(largest_contour)
@@ -165,7 +172,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         if M["m00"] == 0:
             centroid_x = 0
             centroid_y = 0
-        else: 
+        else:
             centroid_x = int(M["m10"] / M["m00"]) + x1
             centroid_y = int(M["m01"] / M["m00"]) + y1
         cell.add_statistic(f"{cls.prefix}__Centroid_X", centroid_x)
@@ -286,9 +293,11 @@ class ObjectAnalysis(CellAnalysisMixin):
 
         Precondition:
             - The cell has been segmented.
+
         Args:
             cell (Cell): Cell to add stats to.
             fov (FOV): FOV the cell belongs to.
+
         Additional Info:
             The object analysis property will be False for\
             channels where no objects could be detected.
