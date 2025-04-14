@@ -8,6 +8,7 @@ Dataset Formats
    raw_image_dir
    pipeline_output
    training
+   model
    seg
 
 Paracell uses various dataset formats for each of its pipelines. This page will provide a brief description on each. A more detailed explanation can be found on the following pages.
@@ -23,6 +24,10 @@ Folder containing extracted features and cell segmentation data.
 :doc:`Training Dataset <training>`
 ----------------------------------
 Folder with pairs of ``.tif`` files and corresponding ``_seg.npy`` files, for Cellpose model training or validation.
+
+:doc:`Model Output <model>`
+---------------------------
+Contains TensorBoard data, config, logs, and the models on every checkpoint.
 
 :doc:`Seg Files <seg>`
 ----------------------
