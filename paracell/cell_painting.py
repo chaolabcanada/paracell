@@ -57,13 +57,13 @@ def create_cell_painting_plate(
     Returns:
         A CellPainting plate of CellPaintingFOVs.
     """
+    logger = get_paralogger()
+
     plate = Plate(
         name=plate_name,
         path=project_dir
     )
-
     image_files = os.listdir(os.path.join(project_dir))
-
     wells = OrderedDict()
 
     # Image format is typically: <plate>_<well>_<site>_<channel><uuid>.tif
@@ -71,10 +71,16 @@ def create_cell_painting_plate(
     # site is FOV
     for image in image_files:
         # Skip thumbnail images.
-        if "thumb" in image:
+        if ("thumb" in image or
+            image.startswith("._") or
+            not image.endswith(".tif")):
             continue
 
         tokens = image.split("_")
+
+        if len(tokens) < 4:
+            logger.debug("Failed to parse image file name %s.", image)
+            continue
 
         well_name = tokens[1]
         fov_name = tokens[2]
@@ -91,6 +97,9 @@ def create_cell_painting_plate(
         channel_idx = int(channel_name[1:])-1
         channels_list[channel_idx] = image
 
+        if not channel_name.startswith("w") or channel_idx > 5:
+            logger.warning("Possibly unexpected channel name %s.", channel_name)
+
     # Sort wells lexographically.
     wells = OrderedDict(sorted(wells.items()))
 
@@ -104,9 +113,17 @@ def create_cell_painting_plate(
         fovs = OrderedDict(sorted(fovs.items()))
 
         for fov_name, fov_images in fovs.items():
-            channel_to_image_map = {
-                chan_name: file_name for chan_name, file_name in zip(channel_order, fov_images)
-            }
+            channel_to_image_map = {}
+
+            for chan_name, file_name in zip(channel_order, fov_images):
+                if file_name is None:
+                    logger.warning(
+                        "Missing channel %s found for FOV %s in well %s.",
+                        chan_name, fov_name, well_name
+                    )
+
+                channel_to_image_map[chan_name] = file_name
+
             # FOV prefix is the same as the analyis folder name
             # that goes: <plate>-<well>-<site>
             prefix = f"{plate_name}_{well_name}_{fov_name}"
