@@ -20,6 +20,8 @@ Analysis Files
 --------------
 These fils contain the segmentation data and the extracted features for the cells.
 
+.. _seg_file_output_format:
+
 ``<fov_prefix>_seg.npy`` is the :doc:`cellpose segmentation <seg>` file for the FOV.
 
    - Contains masks, outlines and other properties.

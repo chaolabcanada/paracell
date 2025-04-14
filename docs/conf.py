@@ -6,8 +6,8 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-project = 'paracell'
-copyright = '2025, Chao Lab'
+project = 'Paracell'
+copyright = '2025, David Nguyen and Chao Lab'
 author = 'David Nguyen and Chao Lab'
 release = '0.0.1'
 
@@ -25,10 +25,10 @@ templates_path = ['_templates']
 exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 
 
-
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 html_show_sourcelink = True
+html_title = f"Paracell v{release}"
 html_theme = 'furo'
 html_theme_options = {}
 html_static_path = ['_static']
