@@ -187,7 +187,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         cell.add_statistic(f"{cls.prefix}__Total_Cell_Fill", total_cell_fill)
         cell.add_statistic(f"{cls.prefix}__Total_BBox_Area", bbox_area)
         # ratio of bbox that is filled by the cell (not particularly useful)
-        cell.add_statistic(f"{cls.prefix}__Fill_Coverage", total_cell_fill / bbox_area)
+        cell.add_statistic(f"{cls.prefix}__Fill_Coverage", safe_divide(total_cell_fill, bbox_area))
 
         # shape analysis
         area = cv2.contourArea(largest_contour)
@@ -196,7 +196,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
          # len(cell.outline) # Perimeter in pixels (# of coordinate points in outline)
         cell.add_statistic(f"{cls.prefix}__Perimeter", perimeter)
         # width of bbox over length of bbox
-        cell.add_statistic(f"{cls.prefix}__Elongation", (x2 - x1) / (y2 - y1))
+        cell.add_statistic(f"{cls.prefix}__Elongation", safe_divide(x2 - x1, y2 - y1))
 
         convex_perimeter = cv2.arcLength(convex_hull, True)
         convex_area = cv2.contourArea(convex_hull)
@@ -208,7 +208,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         cell.add_statistic(f"{cls.prefix}__Circularity", circularity)
         cell.add_statistic(f"{cls.prefix}__Convexity", safe_divide(convex_perimeter, perimeter))
         cell.add_statistic(f"{cls.prefix}__Solidity", safe_divide(area, convex_area))
-        cell.add_statistic(f"{cls.prefix}__Aspect_Ratio", (y2-y1) / (x2-x1)) # height / width
+        cell.add_statistic(f"{cls.prefix}__Aspect_Ratio", safe_divide(y2-y1, x2-x1)) # height / width
         cell.add_statistic(f"{cls.prefix}__Compactness", safe_divide((4 * math.pi * area), (perimeter ** 2)))
 
         # TODO: try removing this since this is done in intensity analysis and this is confusing.
