@@ -4,23 +4,25 @@ Plates, Wells, and Bulk Processing
 Wells
 -----
 
-A container of FOVs. Represents a physical well on a plate. Wells aren't used much other than being an FOV container.
+- A container of FOVs.
+- Represents a physical well on a plate.
+- Aren't used much other than being an FOV container.
 
-The rows are lettered and the columns are numbered. So the wells generally have names being letter number, eg ``A1``. On the 24 well plates, often used in Paracell, we have the wells named ``A1``, ``A2``, ..., ``A6``, ``B1``, ..., ``B6``, ..., ``D1``, ``D6``.
+The rows are lettered and the columns are numbered. So the wells generally have names being letter number, eg ``A1``. On the 24 well plates, often used in Paracell, we have the wells named ``A1``, ``A2``, ..., ``A6``, ``B1``, ..., ``B6``, ..., ``D1``, ..., ``D6``.
 
 Plates
 ------
 
-A plate contains a bunch of wells. Represents a physical plate.
-
-Most bulk analysis is done on plates.
+- Container for a collection of wells.
+- Represents a physical plate.
+- Bulk analysis is typically done on plates.
 
 Both plates and wells can be found inside ``paracell.paradata``.
 
 Loading Plates
 ^^^^^^^^^^^^^^
 
-Raw microscopy image folders in this format can be turned directly into plates.
+Raw microscopy image folders in :doc:`this <../../dataset/raw_image_dir>` format can be turned directly into plates.
 
 .. code-block:: python
 
@@ -28,7 +30,7 @@ Raw microscopy image folders in this format can be turned directly into plates.
 
    plate = PlateFactory.from_dir(
       "plate_name",
-      "/home/zecro/Documents/Pseudolabel/TestDir_cd_ko5/Images"
+      RAW_IMAGE_DIR
    )
 
 This will create a plate, which has a ``wells`` property, being a list of wells. Each well will have an ``fovs`` property, being a list of FOVs.
@@ -45,9 +47,12 @@ The ``paracell.pipeline`` module provides many utility functions for bulk proces
 Torch Dataloader
 ^^^^^^^^^^^^^^^^
 
-``paracell.pipeline.FOVTorchDataset`` can be used with PyTorch Dataloader to efficiently load FOvs on other threads. The dataset takes in either a plate, well, or list of wells. It will act as a container that's a PyTorch dataset, which can load FOVs.
+``paracell.pipeline.FOVTorchDataset`` can be used with PyTorch Dataloader to efficiently load FOvs on other processes (CPU cores). The dataset takes in either a plate, well, or list of wells. It will act as a container that's a PyTorch dataset, which can load FOVs.
 
 .. code-block:: python
+
+   from torch.utils.data import DataLoader
+   from paracell.pipeline import FOVTorchDataset, collate_fovs
 
    dataset = FOVTorchDataset(plate)
    dataloader = DataLoader(dataset, num_workers=1, collate_fn=collate_fovs)

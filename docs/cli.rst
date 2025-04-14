@@ -3,8 +3,6 @@ Command Line Interface
 
 After installing, Paracell can be run directly through the terminal with the ``paracell`` command. This runs the ``cli.py`` file in the Paracell module.
 
-Commands
---------
 Paracell will list its commands when running ``paracell`` or the help command (``paracell --help``).
 
 Run ``paracell --help <command>`` to get more information on a command.
@@ -12,7 +10,7 @@ Run ``paracell --help <command>`` to get more information on a command.
 .. _pipeline_cli:
 
 Pipeline
-^^^^^^^^^^^^^^^^^
+--------
 .. code-block:: bash
 
    paracell analyze [path-to-config]
@@ -39,7 +37,7 @@ Pipeline
    3. Runs specified analyses on every segmented cell.
 
 Training
-^^^^^^^^
+--------
 .. code-block:: bash
 
    paracell train <path-to-config>
@@ -61,5 +59,5 @@ Training
    This command trains a three channel Cellpose model with the Paracell training loop.
 
 Pseudolabelling
-^^^^^^^^^^^^^^^
+---------------
 To be added in the future.

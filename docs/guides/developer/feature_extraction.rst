@@ -3,9 +3,9 @@ Feature Extraction
 
 Often we want to extract morphological features from single cells for downstream analysis, such as clustering and classification.
 
-The ``paracell.feature_extraction`` module provides classes for extracting features. More specifically, ``vision`` and ``dfe``.
+The ``paracell.feature_extraction`` module provides classes for extracting features. More specifically, the classes inside ``vision`` and ``dfe``.
 
-For the following sections, we assume that ``fov`` has channels loaded, cells segmented and created. We also assume that ``cell = fov.cells[0]`` or any cell (this is for the sake of example).
+For the following sections, we assume that ``fov`` has channels loaded, cells segmented and created. We also assume that ``cell = fov.cells[0]`` or any cell (this is for the sake of example). The tutorial will use the ``ThreeChannelCellposeSegmentor`` for the ``fov`` examples that follow.
 
 Conventional Feature Extraction
 -------------------------------
@@ -20,7 +20,7 @@ For this tutorial, we will use ``BasicShapeAnalysis``, but all the other analysi
 
    BasicShapeAnalysis.analyze_cell(cell, fov)
 
-This will add the analysis information into the cell statistics dictionary. The names of all features are prefixed by prefix property of the class and generally follower upper snake case.
+This will add the analysis information into the cell statistics dictionary. The names of all features are prefixed by prefix property of the class and generally follows upper snake case.
 
 Format: ``<prefix>__<property>``
 
@@ -28,7 +28,7 @@ One analysis added by BasicShapeAnalysis is the area of the cell, ``BASIC_SHAPE_
 
 .. code-block:: python
 
-   cell.get_statistic("BASIC_SHAPE__Area")  # 7279.0
+   cell.get_statistic("BASIC_SHAPE__Area")
 
 You can also convert the cell into dictionary. This is useful for turning cells into Pandas DataFrames.
 

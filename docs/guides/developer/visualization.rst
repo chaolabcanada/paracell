@@ -1,14 +1,14 @@
 Visualization
 =============
 
-So far, we have covered working with FOVs and segmenting cells, but we haven't been able to visually inspect the quality of such segmentations.
+So far, we worked with FOVs and segmentors, but we haven't been able to visually inspect the quality of the segmentations.
 
 The ``paracell.improcess.plotting`` module offers tools for visualizing cells and FOVs.
 
 Channel Stacking
 ----------------
 
-Individual channels are grayscale images. We can typically stack 3 grayscale images into the RGB channels of a coloured image and preview a falsely coloured cell image. This makes it easier to see the relation of different parts of the cell to each other with these previews.
+Individual channels are grayscale images. We can typically stack 3 grayscale images into the RGB channels of a coloured image and preview a falsely coloured cell image. This helps visualize how different things inside the cell relate to one another.
 
 Assuming we have an FOV with channels loaded, they can be stacked with the following code.
 
@@ -32,7 +32,7 @@ The results should look like:
    :width: 50%
    :alt: Image of FOV with three stacked channels, FITC, Cyan and, DAPI.
 
-This code stacks the FITC, Cyan, and DAPI channel into the red, green, and blue channels respectively. You can see that the blue is the cell nucleus, the green around it is the cytoplasm, and red cells are GFP cells.
+This code stacks the FITC, Cyan, and DAPI channel into the red, green, and blue channels respectively. You can see that the blue is the cell nucleus, the green around it is the cytoplasm, and red cells are GFP+ cells.
 
 Get ``get_merged_fov_image`` can support stacking more than three colours, and the colour map can contain overlaps.
 
@@ -47,7 +47,7 @@ Get ``get_merged_fov_image`` can support stacking more than three colours, and t
 Outlines
 --------
 
-It's often helpful to outline the cells in an image, based on the cell segmentation. For the following example, we will assume that ``fov`` has channels loaded and the cells are segmented. In the example, it will be segmented with the three channel model to only detect GFP cells.
+It's often helpful to outline the cells in an image, based on the cell segmentation. For the following example, we will assume that ``fov`` has channels loaded and the cells are segmented. In the example, it will be segmented with the three channel model to only detect GFP+ cells.
 
 .. code-block::
 
@@ -69,12 +69,16 @@ The output will look similar to:
 Colourful Outlines
 ------------------
 
-The outline function is able to colour cells with different colours, making it easier to visualize different cells with different properties. Using the same variables defined in the previous example, the following example will colour all cells with a segmentation probability of over 60% white and those under 60% yellow.
+The outline function is able to colour cells with different colours, making it easier to visualize cells with different properties. Using the same variables defined in the previous example, the following example will colour all cells with a segmentation probability of over 60% white and those under 60% yellow.
+
+.. caution::
+
+   ``mask_probabilities`` is a new property in Paracell. Many old seg files may not have it. It's recommended to use a segmentor to segment an FOV for preview instead of loading a preexisting one.
 
 .. code-block:: python
 
    # The cells aren't automatically constructed after segmentation.
-   # Here the seg.mask_probabilities is required, so we can filter cells.
+   # Here the seg.mask_probabilities argument is required so we can filter cells.
    FOVManager.construct_cells(fov, seg.mask_probabilities)
 
    # Initially colour all cells white.
@@ -89,14 +93,14 @@ The outline function is able to colour cells with different colours, making it e
    ]
 
    # Colour bad cells yellow.
-   cell_colourings[cell_indices, :] = (255, 255, 0)
+   cell_colourings[cell_indices] = (255, 255, 0)
 
    outlined_image = get_outlined_image(merged_image, fov.outlines, 5, cell_colourings)
 
    plt.imshow(outlined_image)
    plt.show()
 
-The output should look like:
+Output:
 
 .. figure:: ../_images/coloured_fov.png
    :width: 50%
@@ -104,11 +108,7 @@ The output should look like:
 
 Depending on which model you used, your output may vary.
 
-.. caution::
-
-   ``mask_probabilities`` is a new property in Paracell. Many old seg files may not have it. It's recommended to use a segmentor to segment an FOV for preview instead of loading a preexisting one.
-
-It turns out there was a function that does the entire process in one go. However, the other method allows more flexibility in picking which channels to stack and what to colour the cells.
+It turns out, for all ourlines white, there was a function that does the entire process in one go. However, the other method allows more flexibility in picking which channels to stack and what to colour the cells.
 
 .. code-block:: python
 
@@ -121,7 +121,7 @@ It turns out there was a function that does the entire process in one go. Howeve
 Cell Gallery
 ------------
 
-You can create square gallery of cell plots of a random subset of cells, using the ``get_cell_gallery`` function. Assuming we have an ``fov`` with channels and cells loaded, the following code will create a cell gallery.
+You can create a square gallery of cell plots of a random subset of cells, using the ``get_cell_gallery`` function. Assuming we have an ``fov`` with channels and cells loaded, the following code will create a cell gallery.
 
 .. code-block:: python
 
@@ -135,6 +135,6 @@ It will output something similar to:
    :width: 50%
    :alt: Image of 9 cells arranged in a grid.
 
-.. note:: python
+.. note::
 
    Your output may look different, depending on the segmentor you used, the FOV you created, and the random shuffle of ``get_cell_gallery``.

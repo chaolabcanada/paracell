@@ -4,7 +4,7 @@ Config Structure
 .. _analysis-pipeline-config:
 
 Pipeline
------------------
+--------
 Full Configuration Example
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 .. code-block:: yaml
@@ -43,7 +43,7 @@ Full Configuration Example
 .. _analysis_pipeline_config_fields:
 
 Config Fields
-^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^
 - ``plate_name``: The name of the plate. Can be anything for Chao lab format, but must be the name of the plate inside the cell painting directory.
 - ``plate_type``: ``chao_lab`` or ``cell_painting``.
 - ``image_dir``: The directory containing the raw microscopy images.
@@ -106,11 +106,11 @@ Full Configuration Example
       device: default
 
 Config Fields
-^^^^^^^^^^^^^^^^^
+^^^^^^^^^^^^^
 - ``paths``:
-   - ``train_dir``: Directory containing the training data. Should have images and segs in the three channel training format.
-   - ``validation_dir``: Validation version of train_dir.
-   - ``model_save_path``: Directory to store the model. Model will be saved in ``model_save_path/model_name``. Note a number will be appended to the end if there are many folders with such a name.
+   - ``train_dir``: Directory containing the training data. Should have images and segs in the :doc:`three channel training format <dataset/training>`.
+   - ``validation_dir``: Validation version of ``train_dir``.
+   - ``model_save_path``: Directory to store the model. Model will be saved in ``model_save_path/model_name``. Note a number will be appended to the end if there are many folders with such a name. Data is saved in the :doc:`training output format <dataset/model>`.
    - ``image_suffix``: File ending of images. ``.tif`` recommended.
    - ``mask_suffix``: File ending of seg files. Only ``_seg.npy`` is supported currently.
 - ``model``:
@@ -133,5 +133,5 @@ Config Fields
    Unless otherwise mentioned, the example parameters are the recommended ones.
 
 Pseudolabelling
------------------
+---------------
 To be added.
