@@ -15,6 +15,7 @@ def get_transform(train: bool):
     """
     if train:
         transforms = v2.Compose([
+            RandomResize(scale_range=(0.75, 1.25), p=0.8),
             RandomRotate(p=0.5, max_angle=180.0),
             RandomFlip(p=0.5),
             RandomCrop(crop_size=256, p=1.0),
@@ -180,4 +181,39 @@ class RandomCrop(nn.Module):
 
         target["flows"] = flows
        
+        return image, target
+    
+
+class RandomResize(nn.Module):
+    """
+    Randomly resizes the (image, flows) to a new size scaled by a random factor.
+
+    Args:
+        scale_range (tuple): Tuple of (min_scale, max_scale). For example, (0.75, 1.25)
+        p (float): Probability of applying the transform.
+    """
+    def __init__(self, scale_range=(0.75, 1.25), p=1.0):
+        super().__init__()
+        self.min_scale, self.max_scale = scale_range
+        self.p = p
+
+    def forward(self, sample):
+        image, target = sample
+        if torch.rand(1).item() > self.p:
+            return image, target  # Skip
+
+        _, h, w = image.shape
+
+        # Choose a random scale factor
+        scale = random.uniform(self.min_scale, self.max_scale)
+        new_h = int(h * scale)
+        new_w = int(w * scale)
+
+        # Resize image and flows
+        image = F.resize(image, size=[new_h, new_w], interpolation=InterpolationMode.BILINEAR)
+
+        flows = target["flows"]
+        flows = F.resize(flows, size=[new_h, new_w], interpolation=InterpolationMode.BILINEAR)
+
+        target["flows"] = flows
         return image, target
