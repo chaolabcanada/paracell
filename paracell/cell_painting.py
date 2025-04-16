@@ -4,6 +4,8 @@ Classes and functions to support analysis of cell painting plates.
 
 import os
 from collections import OrderedDict
+import json
+from uuid import UUID
 import cv2
 from paracell.paradata import FOV, Plate, Well
 from paracell.paralog import get_paralogger
@@ -21,6 +23,10 @@ class CellPaintingFOV(FOV):
             return
 
         for key, name in self._channel_to_image_name.items():
+            # This should be warned about when the plate was made.
+            if name is None:
+                continue
+
             image_path = os.path.join(self._project_dir, name)
             self.channels[key] = cv2.imread(
                 image_path,
@@ -122,8 +128,8 @@ def create_cell_painting_plate(
             for chan_name, file_name in zip(channel_order, fov_images):
                 if file_name is None:
                     logger.warning(
-                        "Missing channel %s found for FOV %s in well %s.",
-                        chan_name, fov_name, well_name
+                        "FOV %s in well %s has missing channel %s.",
+                        fov_name, well_name, chan_name
                     )
 
                 channel_to_image_map[chan_name] = file_name
@@ -140,3 +146,58 @@ def create_cell_painting_plate(
             well.add_fov(fov)
 
     return plate
+
+
+def map_to_existing_plate(plate: Plate, plate_json_path: str):
+    """Sets plate, well, FOV uuid and other metadata
+    to match that of the plate.json.
+
+    Used for cell painting plates which can't be deserialized
+    directly by paracell_io.
+
+    Args:
+        plate (Plate): Cell painting plate.
+        plate_json_path (str): Path to plate.json.
+    """
+
+    logger = get_paralogger()
+
+    with open(plate_json_path, "r") as json_file:
+        plate_dict = json.load(json_file)
+
+    plate.creation_time = plate_dict["METADATA__CreationTime"]
+    plate._uuid = UUID(plate_dict["METADATA__UUID"])
+
+    # Name and parent dir we'll just use the values in the config.
+
+    if plate_dict["METADATA__NumWells"] != len(plate.wells):
+        logger.warning(
+            "plate.json well count %d doesn't match plate wells %d.",
+            plate_dict["METADATA__NumWells"], len(plate.wells)
+        )
+
+    for well_dict in plate_dict["Wells"]:
+        # Find the well in the plate.
+        well = next(
+            pw for pw in plate.wells if
+            pw.name == well_dict["METADATA__Name"]
+        )
+
+        if well.loc != well_dict["METADATA__Location"]:
+            logger.warning(
+                "Well %s's loc %d is different in config %d.",
+                well.name, well.loc, well_dict["METADATA__Location"]
+            )
+
+        # Load the UUID.
+        well._uuid = UUID(well_dict["METADATA__UUID"])
+
+        for fov in well.fovs:
+            fov_dict = next(
+                f for f in well_dict["FOVs"] if
+                f["METADATA__Prefix"] == fov.prefix
+            )
+
+            fov._uuid = UUID(fov_dict["METADATA__UUID"])
+            fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
+            fov.set_seg_path(fov_dict["METADATA__SegOutputPath"])

@@ -21,17 +21,21 @@ from paracell.manager import PlateFactory, FOVManager
 from paracell.paradata import Plate, Well, FOV
 from paracell.feature_extraction.analysis import get_cell_analysis_classes, CellAnalysisMixin
 from paracell.feature_extraction import dfe, vision
-from paracell.cell_painting import create_cell_painting_plate
+from paracell.cell_painting import create_cell_painting_plate, map_to_existing_plate
 
 
 def create_plate(
     plate_name: str,
     image_dir: str,
     output_dir: str,
-    is_new_plate: bool,
     plate_type: str,
     channels: Optional[List[str]] = None
 ):
+    """Creates a plate based on config options."""
+
+    plate_json_path = os.path.join(output_dir, "plate.json")
+    is_new_plate = not os.path.exists(plate_json_path)
+
     # Channels is for cell painting only.
     if plate_type == "chao_lab":
         # Load plate, either from scratch (dir) or from specified JSON file
@@ -40,7 +44,7 @@ def create_plate(
                 plate_name, image_dir, divider="--", pattern="*3D Decon*.tif"
             )
         else:
-            plate = PlateDeserializer.from_json(os.path.join(output_dir, "plate.json"))
+            plate = PlateDeserializer.from_json(plate_json_path)
     elif plate_type == "cell_painting":
         # The cellpainting project dir is actually the batch's dir.
         plate = create_cell_painting_plate(
@@ -48,11 +52,29 @@ def create_plate(
             plate_name,
             channels
         )
+
+        # If it's an existing plate, remap the uuids on the wells/fovs.
+        if not is_new_plate:
+            map_to_existing_plate(plate, plate_json_path)
     else:
         raise ValueError(f"Invalid plate type: {plate_type}")
 
+    # Add FOV metadata to wells for plate.json save.
+    for well in plate.wells:
+        for fov in well.fovs:
+            well.add_fov_metadata(fov)
+
     plate.set_output_dir(output_dir)
-    plate.to_json(os.path.join(output_dir, "plate.json"))
+    plate.to_json(plate_json_path)
+
+    # Clear all the FOV metadata, since they will be
+    # added back during analysis.
+    # There should only be two saves, this initial one
+    # and the one after the analysis ends.
+    # The analysis pipeline checks for the existance of
+    # files.
+    for well in plate.wells:
+        well._fov_dicts = []
 
     return plate
 
@@ -495,7 +517,6 @@ def run_analysis(config: AnalysisPipelineConfig):
         config.plate_name,
         image_path,
         config.output_dir,
-        config.is_new_plate,
         config.plate_type,
         channels
     )
@@ -541,7 +562,7 @@ def run_analysis(config: AnalysisPipelineConfig):
         dataloader,
         config.output_dir,
         config.n_workers,
-        config.segmentation_config.seg_override
+        config.seg_override
     )
 
     plate.to_json(os.path.join(config.output_dir, "plate.json"))

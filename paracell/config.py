@@ -3,7 +3,7 @@ Data classes and utility for Paracell analysis and pseudolabelling config.
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Literal
 from omegaconf import OmegaConf
 
 
@@ -12,7 +12,6 @@ class SegmentationConfig:
     channels: List[str]
     # none defaults to cyto3
     seg_model_path: Optional[str]
-    seg_override: bool
     save_compressed: bool
     batch_size: int
     load_workers: int
@@ -34,7 +33,8 @@ class AnalysisPipelineConfig:
     output_dir: str
     # Defaults to our 5 main channels
     channels: Optional[List[str]]
-    is_new_plate: bool
+    save_analysis_mode: Literal["append", "overwrite"]
+    seg_override: bool
     quality_control: bool
     well_range: Tuple[int, Optional[int]]
 
