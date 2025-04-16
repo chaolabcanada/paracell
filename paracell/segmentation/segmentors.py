@@ -169,10 +169,42 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         return self._model is not None
 
     def get_seg_input(self, fov: FOV) -> np.ndarray:
-        """Get segmentation input for FOV."""
-        return np.dstack([
-            fov.get_channel(channel) for channel in self._seg_chans
-        ])
+        """Get segmentation input, stacked channels in order, for FOV.
+
+        Missing channels will be zeros with the shape of the other
+        channels of the FOV.
+
+        Args:
+            fov (FOV): FOV to generate the stacked image of.
+        
+        Raises:
+            ValueError: when the FOV has no channels.
+        
+        Returns:
+            np.ndarray: stacked image
+        """
+        if not fov.is_channels_loaded():
+            raise ValueError("No channels present on FOV when creating seg input.")
+
+        # Get the H, W of the FOV channels for filling in
+        # missing channels.
+        sample_channel = [
+            chan for chan in fov.channels.values() if
+            chan is not None
+        ][0]
+        height, width = sample_channel.shape[-2:]
+        ordered_chans = []
+
+        for channel in self._seg_chans:
+            if (channel not in fov.channels.keys() or
+                fov.get_channel(channel) is None):
+                chan = np.zeros((height, width), dtype=np.uint16)
+            else:
+                chan = fov.get_channel(channel)
+
+            ordered_chans.append(chan)
+
+        return np.dstack(ordered_chans)
 
     @abstractmethod
     def segment_images(self, images: List[np.ndarray]) -> List[SegmentationOutputGeneric]:
