@@ -614,7 +614,7 @@ class TestCompartmentAnalysis:
         analysis = CompartmentAnalysis()
 
         fov: FOV = fov_with_rect_cell_mask
-        fov.channels[analysis.nuclear_chan_name] = np.zeros((2048, 2048)).astype(np.uint16)
+        fov.channels["DAPI"] = np.zeros((2048, 2048)).astype(np.uint16)
         cell = create_cell(fov)
 
         analysis.analyze_cell(cell, fov)
@@ -630,7 +630,7 @@ class TestCompartmentAnalysis:
 
         chan = empty_img()
         chan[circ] = 65535
-        fov.channels[analysis.nuclear_chan_name] = chan
+        fov.channels["DAPI"] = chan
 
         cell = create_cell(fov)
         analysis.analyze_cell(cell, fov)
@@ -676,7 +676,7 @@ class TestCompartmentAnalysis:
 
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[45, 101] = 65535
-        fov.channels[analysis.nuclear_chan_name] = nuclear_fill_channel
+        fov.channels["DAPI"] = nuclear_fill_channel
 
         cell = create_cell(fov)
         analysis.analyze_cell(cell, fov)
@@ -701,7 +701,7 @@ class TestCompartmentAnalysis:
 
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[nucleus_fill] = 65535
-        fov.channels[analysis.nuclear_chan_name] = nuclear_fill_channel
+        fov.channels["DAPI"] = nuclear_fill_channel
 
         cell_fill_chan = empty_img()
         cell_fill_chan[cell_fill] = 65535
@@ -784,7 +784,7 @@ class TestCompartmentAnalysis:
 
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[draw.disk((100, 50), radius=15)] = 65535
-        fov.channels[analysis.nuclear_chan_name] = nuclear_fill_channel
+        fov.channels["DAPI"] = nuclear_fill_channel
 
         fov.channels["FITC"] = empty_img()
 
@@ -840,7 +840,7 @@ class TestCompartmentAnalysis:
         nuclear_fill_channel = empty_img()
         nuclear_fill_channel[draw.disk((106, 60), radius=6)] = 65535
         nuclear_fill_channel[draw.disk((87, 40), radius=6)] = 65535
-        fov.channels[analysis.nuclear_chan_name] = nuclear_fill_channel
+        fov.channels["DAPI"] = nuclear_fill_channel
 
         cell = create_cell(fov)
 
