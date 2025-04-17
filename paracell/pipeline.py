@@ -17,8 +17,9 @@ from paracell.improcess.illumination import BaSiCPyWrapper
 from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
 from paracell.paralog import get_paralogger
 from paracell.paracell_io import PlateDeserializer
-from paracell.manager import PlateFactory, FOVManager
 from paracell.paradata import Plate, Well, FOV
+from paracell.manager import PlateFactory, FOVManager
+from paracell.paracell_io import FOVDeserializer
 from paracell.feature_extraction.analysis import get_cell_analysis_classes, CellAnalysisMixin
 from paracell.feature_extraction import dfe, vision
 from paracell.cell_painting import create_cell_painting_plate, map_to_existing_plate
@@ -29,12 +30,13 @@ def create_plate(
     image_dir: str,
     output_dir: str,
     plate_type: str,
-    channels: Optional[List[str]] = None
+    channels: Optional[List[str]] = None,
+    overwrite_analysis: Optional[bool] = True
 ):
     """Creates a plate based on config options."""
 
     plate_json_path = os.path.join(output_dir, "plate.json")
-    is_new_plate = not os.path.exists(plate_json_path)
+    is_new_plate = overwrite_analysis or not os.path.exists(plate_json_path)
 
     # Channels is for cell painting only.
     if plate_type == "chao_lab":
@@ -46,7 +48,7 @@ def create_plate(
         else:
             plate = PlateDeserializer.from_json(plate_json_path)
     elif plate_type == "cell_painting":
-        # The cellpainting project dir is actually the batch's dir.
+        # The cell painting project dir is actually the batch's dir.
         plate = create_cell_painting_plate(
             image_dir,
             plate_name,
@@ -71,7 +73,7 @@ def create_plate(
     # added back during analysis.
     # There should only be two saves, this initial one
     # and the one after the analysis ends.
-    # The analysis pipeline checks for the existance of
+    # The analysis pipeline checks for the existence of
     # files.
     for well in plate.wells:
         well._fov_dicts = []
@@ -83,7 +85,7 @@ def create_segmentor(
     config: SegmentationConfig,
     output_dir: Optional[str] = None
 ) -> Union[DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor]:
-    # The 3ch model doesn't suppoort n chans and the 2ch model only supports cyto3.
+    # The 3ch model doesn't support n chans and the 2ch model only supports cyto3.
     # 3ch model if there is a model path provided.
     n_chans = 2 if config.seg_model_path is None else 3
     channels = config.channels[:n_chans]
@@ -108,7 +110,7 @@ def create_segmentor(
 
 class _MockWell:
     """Mock well to simulate parent plate/well.
-    Used by FOVTorchDataset to prevent the neeed
+    Used by FOVTorchDataset to prevent the need
     to pickle the entire plate/well, as they may
     contain references to other FOVs.
     FOV.get_metadata_dict uses this to get the
@@ -211,26 +213,54 @@ def analyze_fov(
     cell_probabilities: np.ndarray,
     well_idx: int,
     output_dir: Optional[str] = None,
-    deallocate_when_done: bool = True
+    deallocate_when_done: bool = True,
+    overwrite_analyses: bool = True
 ):
     """For analyzing a single FOV, as a multiprocess task.
 
     It's assumed the FOVs has been segmented, but this will call create cells on FOVs.
 
     Args:
-        fov: The FOV to analyze.
-        analyses: The analyses to run.
-        output_dir: The directory to save the output files. None if not saving.
-        deallocate_when_done: Whether to deallocate the FOV when done.
+        fov (FOV): The FOV to analyze.
+        analyses (List[CellAnalysisMixin]): The analyses to run.
+        cell_probabilities (np.ndarray): List of segmentation probabilities for each cell.
+        well_idx (int): Index of the well. Exists for multiprocessed setups.
+        output_dir (str, optional): The directory to save the output files. None if not saving.
+        deallocate_when_done (bool): Whether to deallocate the FOV when done. Defaults to True.
+        overwrite_analyses (bool): If cell analyses should be overwritten. Defaults to True.
+    
+    Returns:
+        Tuple[int, dict]: well_idx and the FOV metadata
     """
-    FOVManager.construct_cells(fov, cell_probabilities)
+    cell_save_path = os.path.join(output_dir, f"{fov.prefix}_cells.csv")
+    if overwrite_analyses or (not os.path.exists(cell_save_path)):
+        FOVManager.construct_cells(fov, cell_probabilities)
+    else:
+        FOVDeserializer.cells_from_csv(fov)
+
+    # Only do analyses not done already when not overwriting.
+    completed_analysis_prefixes = set()
+    if not overwrite_analyses and len(fov.cells) > 0:
+        cell = fov.cells[0]
+
+        unique_prefixes = np.unique([
+            k[:k.index("__")] for k in cell.to_dict().keys()
+        ])
+        completed_analysis_prefixes = set(unique_prefixes.tolist())
+
+    analyses = [
+        analysis for analysis in analyses if
+        analysis.prefix not in completed_analysis_prefixes
+    ]
 
     for cell in fov.cells:
         for analysis in analyses:
             analysis.analyze_cell(cell, fov)
 
     if output_dir is not None:
-        fov.to_csv(os.path.join(output_dir, f"{fov.prefix}_cells.csv"))
+        # Only save if stuff has been updated.
+        if analyses and not overwrite_analyses:
+            fov.to_csv(cell_save_path)
         fov.to_json(os.path.join(output_dir, f"{fov.prefix}_imdata.json"))
 
     fov_metadata_dict = fov.get_metadata_dict()
@@ -257,9 +287,10 @@ def segment_and_analyze_batch(
     dataloader: DataLoader[FOVTorchDataset],
     output_dir: str,
     analysis_workers: int = 8,
-    seg_override: bool = False
+    seg_override: bool = False,
+    analysis_override: bool = True
 ):
-    # For comaptibility with cuda and deep feature extraction.
+    # For compatibility with cuda and deep feature extraction.
     set_start_method("spawn", force=True)
     load_segmentor = CellposeLoadSegmentor(segmentor.save_compressed)
     load_segmentor.set_seg_dir(output_dir)
@@ -352,7 +383,7 @@ def segment_and_analyze_batch(
                     future = analysis_pool.submit(
                         analyze_fov,
                         fov, analyses, seg_outs.mask_probabilities, well_idx,
-                        output_dir, True
+                        output_dir, True, analysis_override
                     )
                     analysis_pool_futures.add(future)
 
@@ -518,7 +549,8 @@ def run_analysis(config: AnalysisPipelineConfig):
         image_path,
         config.output_dir,
         config.plate_type,
-        channels
+        channels,
+        config.save_analysis_mode == "overwrite"
     )
 
     logger.info(
@@ -562,7 +594,8 @@ def run_analysis(config: AnalysisPipelineConfig):
         dataloader,
         config.output_dir,
         config.n_workers,
-        config.seg_override
+        config.seg_override,
+        config.save_analysis_mode == "overwrite"
     )
 
     plate.to_json(os.path.join(config.output_dir, "plate.json"))
