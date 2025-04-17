@@ -138,9 +138,9 @@ def get_image_label_pairs(
     files = glob.glob(os.path.join(dir, "*.tif"))
 
     if not filtered:
-        labels_files = glob.glob(os.path.join(dir, "*_seg.npy"))
+        labels_files = glob.glob(os.path.join(dir, "*_seg.npy")) + glob.glob(os.path.join(dir, "*_seg.npz"))
     else:
-        labels_files = glob.glob(os.path.join(dir, "*_filtered_seg.npy"))
+        labels_files = glob.glob(os.path.join(dir, "*_filtered_seg.npy")) + glob.glob(os.path.join(dir, "*_filtered_seg.npz"))
 
     # Get ones with matching prefixes (FOV-specific)
     prefixes_with_files = [
@@ -168,7 +168,7 @@ def train_test_holdout_split(
     holdout_split: float,
 ):
     # move all _filtered_seg.npy from main directory to merged_img_dir
-    seg_files = glob.glob(os.path.join(parent_dir, "*_filtered_seg.npy"))
+    seg_files = glob.glob(os.path.join(parent_dir, "*_filtered_seg.npy")) + glob.glob(os.path.join(parent_dir, "*_filtered_seg.npz"))
 
     for seg_file in seg_files:
         os.rename(seg_file, os.path.join(merged_img_dir, os.path.basename(seg_file)))
@@ -229,14 +229,15 @@ def train_test_holdout_split(
 
             seg_mask_path = seg_masks[idx]
 
+            # The y or z at the end isn't included so it supports _seg.npy and _seg.npz.
             target_seg_basename = os.path.basename(seg_mask_path).replace(
-                "_filtered_seg.npy", "_seg.npy"
+                "_filtered_seg.np", "_seg.np"
             )
 
             target_seg_path = os.path.join(parent_dir, subdir, target_seg_basename)
 
             # Check that paths are properly constructed
-            if "_seg.npy" not in target_seg_path:
+            if "_seg.npy" not in target_seg_path and "_seg.npz" not in target_seg_path:
                 raise ValueError("Segmentation mask path is not properly constructed.")
             elif ".tif" not in target_image_path:
                 raise ValueError("Image path is not properly constructed.")
