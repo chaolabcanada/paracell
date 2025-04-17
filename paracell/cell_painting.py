@@ -105,10 +105,16 @@ def create_cell_painting_plate(
         channels_list = wells[well_name][fov_name]
         # the name is w1, w2, ...
         channel_idx = int(channel_name[1:])-1
-        channels_list[channel_idx] = image
+
+        # It seems like some datasets have a 6th channel, high density.
+        if channel_idx == 5:
+            continue
 
         if not channel_name.startswith("w") or channel_idx > 5:
             logger.warning("Possibly unexpected channel name %s.", channel_name)
+            continue
+
+        channels_list[channel_idx] = image
 
     # Sort wells lexographically.
     wells = OrderedDict(sorted(wells.items()))
@@ -134,7 +140,7 @@ def create_cell_painting_plate(
 
                 channel_to_image_map[chan_name] = file_name
 
-            # FOV prefix is the same as the analyis folder name
+            # FOV prefix is the same as the analysis folder name
             # that goes: <plate>-<well>-<site>
             prefix = f"{plate_name}_{well_name}_{fov_name}"
             fov = CellPaintingFOV(
@@ -192,10 +198,10 @@ def map_to_existing_plate(plate: Plate, plate_json_path: str):
         # Load the UUID.
         well._uuid = UUID(well_dict["METADATA__UUID"])
 
-        for fov in well.fovs:
-            fov_dict = next(
-                f for f in well_dict["FOVs"] if
-                f["METADATA__Prefix"] == fov.prefix
+        for fov_dict in well_dict["FOVs"]:
+            fov = next(
+                f for f in well.fovs if
+                f.prefix == fov_dict["METADATA__Prefix"]
             )
 
             fov._uuid = UUID(fov_dict["METADATA__UUID"])
