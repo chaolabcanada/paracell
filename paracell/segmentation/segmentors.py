@@ -7,8 +7,10 @@ import torch
 
 from cellpose import models, utils
 from paracell.paradata import FOV
+from paracell.paralog import get_paralogger
 import paracell.improcess.manipulation as manip
 from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
+from paracell.utils.io import load_seg
 
 
 class SegmentationOutput:
@@ -121,10 +123,24 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
                     update_fov: Optional[bool] = True) -> CellposeSegmentationOutput:
         seg_path = self.get_seg_path(fov)
-        dat = np.load(seg_path, allow_pickle=True)
-        if isinstance(dat, np.lib.npyio.NpzFile):
-            dat = dat["arr_0"]
-        dat = dat.item()
+
+        # Try loading loading the other format(npz vs npz).
+        if not os.path.exists(seg_path):
+            if seg_path.endswith("npz"):
+                suffix, other_suffix = ["npz", "npy"]
+            else:
+                suffix, other_suffix = [seg_path[-3:], "npz"]
+            
+            seg_path = seg_path[:-3] + other_suffix
+            if os.path.exists(seg_path):
+                get_paralogger().warning(
+                    "Loaded %s instead of %s. Double check segmentor compression settings!",
+                    other_suffix, suffix
+                )
+            else:
+                raise ValueError("Seg file not found when using load segmentor.")
+
+        dat = load_seg(seg_path)
 
         masks = dat["masks"]
         outlines = dat["outlines"]

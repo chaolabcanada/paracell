@@ -3,8 +3,9 @@ Data classes and utility for Paracell analysis and pseudolabelling config.
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple, Literal
+from typing import List, Optional, Tuple, Literal, Union
 from omegaconf import OmegaConf
+from paracell.feature_extraction.analysis import CellAnalysisMixin
 
 
 @dataclass
@@ -28,7 +29,7 @@ class IlluminationCorrectionConfig:
 @dataclass
 class AnalysisPipelineConfig:
     plate_name: str
-    plate_type: str
+    plate_type: Literal["chao_lab", "cell_painting"]
     image_dir: str
     output_dir: str
     # Defaults to our 5 main channels
@@ -41,7 +42,7 @@ class AnalysisPipelineConfig:
     # for analysis and illumination correction}
     n_workers: int
     # none defaults to all
-    analyses: Optional[List[str]]
+    analyses: Optional[Union[List[str], List[CellAnalysisMixin]]]
 
     illumination_correction_config: IlluminationCorrectionConfig
     segmentation_config: SegmentationConfig

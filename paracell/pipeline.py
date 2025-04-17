@@ -186,7 +186,7 @@ class FOVTorchDataset(Dataset):
         if self._channels is None:
             fov.load_channels()
         else:
-            fov.load_channels(self._channels)
+            fov.load_channels(suffixes=self._channels)
         return fov, {
             "well_idx": self.get_well_idx(idx)
         }
@@ -259,7 +259,7 @@ def analyze_fov(
 
     if output_dir is not None:
         # Only save if stuff has been updated.
-        if analyses and not overwrite_analyses:
+        if analyses or overwrite_analyses:
             fov.to_csv(cell_save_path)
         fov.to_json(os.path.join(output_dir, f"{fov.prefix}_imdata.json"))
 
@@ -422,6 +422,8 @@ def run_illumcor(
     Returns:
         Path containing the images(corrected if illumcor runs).
     """
+    illumcor_path = config.illumcor_path
+    illumcor_model_path = config.illumcor_model_path
     if config.illumcor_path is None or config.illumcor_path == "default":
         illumcor_path = os.path.join(output_dir, "illumcor")
     os.makedirs(illumcor_path, exist_ok=True)
@@ -564,13 +566,17 @@ def run_analysis(config: AnalysisPipelineConfig):
         config.output_dir,
     )
 
-    analyses = [
-        feature_extractor()
-        for feature_extractor in get_cell_analysis_classes(
-            [vision, dfe],
-            config.analyses
-        )
-    ]
+    # This is for pseudolabelling which passes in the
+    # constructed analyses classes.
+    analyses = config.analyses
+    if analyses and type(analyses[0]) == "str":
+        analyses = [
+            feature_extractor()
+            for feature_extractor in get_cell_analysis_classes(
+                [vision, dfe],
+                config.analyses
+            )
+        ]
 
     if logger.isEnabledFor(logging.INFO):
         analysis_names = [analysis.name for analysis in analyses]
@@ -579,6 +585,9 @@ def run_analysis(config: AnalysisPipelineConfig):
     wells = plate.wells[slice(*config.well_range)]
     # Autoload all channels as this is analysis.
     dataset = FOVTorchDataset(wells)
+    # TODO: we need better FOV abstraction in the future.
+    if config.plate_type == "chao_lab" and config.channels is not None:
+        dataset._channels = list(config.channels)
     dataloader = DataLoader(
         dataset,
         batch_size=config.segmentation_config.batch_size,
