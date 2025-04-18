@@ -428,7 +428,7 @@ class TestObjectAnalysis:
 
         cell = create_cell(fov)
 
-        ObjectAnalysis.analyze_cell(cell, fov)
+        ObjectAnalysis().analyze_cell(cell, fov)
 
         assert_cell_has_stats(cell, {
             'OBJECT__Largest_FITC_Object_Perimeter': 54.62741661071777,
@@ -558,7 +558,7 @@ class TestObjectAnalysis:
 
         cell = create_cell(fov)
 
-        ObjectAnalysis.analyze_cell(cell, fov)
+        ObjectAnalysis().analyze_cell(cell, fov)
 
         # Ensure that the two cells are noticed.
         assert_cell_has_stats(cell, {
@@ -582,7 +582,7 @@ class TestObjectAnalysis:
 
         cell = create_cell(fov)
 
-        ObjectAnalysis.analyze_cell(cell, fov)
+        ObjectAnalysis().analyze_cell(cell, fov)
 
         assert_cell_has_stats(cell, {
             'OBJECT__Largest_FITC_Object_Perimeter': 76.0,
@@ -598,7 +598,7 @@ class TestObjectAnalysis:
 
         cell = create_cell(fov)
 
-        ObjectAnalysis.analyze_cell(cell, fov)
+        ObjectAnalysis().analyze_cell(cell, fov)
 
         assert_cell_has_stats(cell, {
             f"OBJECT__Largest_{chan}_Object_Perimeter": 0.0 for chan in CHANNELS

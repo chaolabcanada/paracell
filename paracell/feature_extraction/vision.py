@@ -27,8 +27,7 @@ class TextureAnalysis(CellAnalysisMixin):
     name = 'Texture Analysis'
     prefix = 'TEXTURE'
 
-    @classmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV) -> bool:
+    def analyze_cell(self, cell: Cell, fov: FOV) -> bool:
         for chan_name in fov.channels.keys():
             # Crop to cell image
             # NOTE: We do not mask for texture analysis
@@ -49,7 +48,7 @@ class TextureAnalysis(CellAnalysisMixin):
                 curr_haralick_features = mhf.haralick(cropped_chan_image_uint8, return_mean=True)
                 # Add each feature set to cell statistics
                 for i, feature in enumerate(curr_haralick_features):
-                    cell.add_statistic(f'{cls.prefix}__{chan_name}_Haralick_Feature_{i}', feature)
+                    cell.add_statistic(f'{self.prefix}__{chan_name}_Haralick_Feature_{i}', feature)
             except ValueError as e:
                 warnings.warn(f'Error calculating Haralick features for cell {cell._outline_idx} in channel {chan_name}. {e}')
 
@@ -61,10 +60,10 @@ class TextureAnalysis(CellAnalysisMixin):
             curr_zernike_features = mhf.zernike_moments(cropped_chan_image_uint8, radius=cropped_chan_image_uint8.shape[0]//2, degree=8)
 
             for i, feature in enumerate(curr_pftas_features):
-                cell.add_statistic(f'{cls.prefix}__{chan_name}_PFTAS_Feature_{i}', feature)
+                cell.add_statistic(f'{self.prefix}__{chan_name}_PFTAS_Feature_{i}', feature)
 
             for i, feature in enumerate(curr_zernike_features):
-                cell.add_statistic(f'{cls.prefix}__{chan_name}_Zernike_Moment_{i}', feature)
+                cell.add_statistic(f'{self.prefix}__{chan_name}_Zernike_Moment_{i}', feature)
 
         return True
 
@@ -74,8 +73,7 @@ class ColocalizationAnalysis(CellAnalysisMixin):
     name = 'Colocalization Analysis'
     prefix = 'COLOCALIZATION'
 
-    @classmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV) -> None:
+    def analyze_cell(self, cell: Cell, fov: FOV) -> None:
         """Adds colocalization-related features to the cell's stats.
 
         Precondition:
@@ -129,14 +127,14 @@ class ColocalizationAnalysis(CellAnalysisMixin):
                 pcc = measure.pearson_corr_coeff(cropped1, cropped2)[0]
 
             # Add stats.
-            cell.add_statistic(f"{cls.prefix}__{base_chan1}_{base_chan2}_Intersection_Coefficient", intersection_coeff)
-            cell.add_statistic(f"{cls.prefix}__{base_chan2}_{base_chan1}_Intersection_Coefficient", intersection_coeff_rev)
+            cell.add_statistic(f"{self.prefix}__{base_chan1}_{base_chan2}_Intersection_Coefficient", intersection_coeff)
+            cell.add_statistic(f"{self.prefix}__{base_chan2}_{base_chan1}_Intersection_Coefficient", intersection_coeff_rev)
 
-            cell.add_statistic(f"{cls.prefix}__{base_chan1}_{base_chan2}_Manders_Colocalization_Coefficient", manders_coloc_coeff)
-            cell.add_statistic(f"{cls.prefix}__{base_chan2}_{base_chan1}_Manders_Colocalization_Coefficient", manders_coloc_coeff_rev)
+            cell.add_statistic(f"{self.prefix}__{base_chan1}_{base_chan2}_Manders_Colocalization_Coefficient", manders_coloc_coeff)
+            cell.add_statistic(f"{self.prefix}__{base_chan2}_{base_chan1}_Manders_Colocalization_Coefficient", manders_coloc_coeff_rev)
 
-            cell.add_statistic(f"{cls.prefix}__{base_chan1}_{base_chan2}_Manders_Overlap_Coefficient", manders_overlap_coeff)
-            cell.add_statistic(f"{cls.prefix}__{base_chan1}_{base_chan2}_Pearson_Correlation_Coefficient", pcc)
+            cell.add_statistic(f"{self.prefix}__{base_chan1}_{base_chan2}_Manders_Overlap_Coefficient", manders_overlap_coeff)
+            cell.add_statistic(f"{self.prefix}__{base_chan1}_{base_chan2}_Pearson_Correlation_Coefficient", pcc)
 
         return True
 
@@ -146,8 +144,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
     name = 'Basic Shape Analysis'
     prefix = 'BASIC_SHAPE'
 
-    @classmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV):
+    def analyze_cell(self, cell: Cell, fov: FOV):
         """Adds statistics to the cell about the shape.
 
         Precondition:
@@ -175,48 +172,48 @@ class BasicShapeAnalysis(CellAnalysisMixin):
         else:
             centroid_x = int(M["m10"] / M["m00"]) + x1
             centroid_y = int(M["m01"] / M["m00"]) + y1
-        cell.add_statistic(f"{cls.prefix}__Centroid_X", centroid_x)
-        cell.add_statistic(f"{cls.prefix}__Centroid_Y", centroid_y)
+        cell.add_statistic(f"{self.prefix}__Centroid_X", centroid_x)
+        cell.add_statistic(f"{self.prefix}__Centroid_Y", centroid_y)
 
         cX = int((x1 + x2) / 2.0)
         cY = int((y1 + y2) / 2.0)
-        cell.add_statistic(f"{cls.prefix}__cX", cX)
-        cell.add_statistic(f"{cls.prefix}__cY", cY)
-        cell.add_statistic(f"{cls.prefix}__X1", x1)
-        cell.add_statistic(f"{cls.prefix}__Y1", y1)
-        cell.add_statistic(f"{cls.prefix}__X2", x2)
-        cell.add_statistic(f"{cls.prefix}__Y2", y2)
+        cell.add_statistic(f"{self.prefix}__cX", cX)
+        cell.add_statistic(f"{self.prefix}__cY", cY)
+        cell.add_statistic(f"{self.prefix}__X1", x1)
+        cell.add_statistic(f"{self.prefix}__Y1", y1)
+        cell.add_statistic(f"{self.prefix}__X2", x2)
+        cell.add_statistic(f"{self.prefix}__Y2", y2)
 
 
         total_cell_fill = np.sum(cell.mask)
         bbox_area = (x2 - x1) * (y2 - y1)
         # should be equal to cell area, in pixels
-        cell.add_statistic(f"{cls.prefix}__Total_Cell_Fill", total_cell_fill)
-        cell.add_statistic(f"{cls.prefix}__Total_BBox_Area", bbox_area)
+        cell.add_statistic(f"{self.prefix}__Total_Cell_Fill", total_cell_fill)
+        cell.add_statistic(f"{self.prefix}__Total_BBox_Area", bbox_area)
         # ratio of bbox that is filled by the cell (not particularly useful)
-        cell.add_statistic(f"{cls.prefix}__Fill_Coverage", safe_divide(total_cell_fill, bbox_area))
+        cell.add_statistic(f"{self.prefix}__Fill_Coverage", safe_divide(total_cell_fill, bbox_area))
 
         # shape analysis
         area = cv2.contourArea(largest_contour)
         perimeter = cv2.arcLength(largest_contour, True)
-        cell.add_statistic(f"{cls.prefix}__Area", area)
+        cell.add_statistic(f"{self.prefix}__Area", area)
          # len(cell.outline) # Perimeter in pixels (# of coordinate points in outline)
-        cell.add_statistic(f"{cls.prefix}__Perimeter", perimeter)
+        cell.add_statistic(f"{self.prefix}__Perimeter", perimeter)
         # width of bbox over length of bbox
-        cell.add_statistic(f"{cls.prefix}__Elongation", safe_divide(x2 - x1, y2 - y1))
+        cell.add_statistic(f"{self.prefix}__Elongation", safe_divide(x2 - x1, y2 - y1))
 
         convex_perimeter = cv2.arcLength(convex_hull, True)
         convex_area = cv2.contourArea(convex_hull)
-        cell.add_statistic(f"{cls.prefix}__Convex_Perimeter", convex_perimeter)
-        cell.add_statistic(f"{cls.prefix}__Convex_Area", convex_area)
+        cell.add_statistic(f"{self.prefix}__Convex_Perimeter", convex_perimeter)
+        cell.add_statistic(f"{self.prefix}__Convex_Area", convex_area)
 
         # http://www.cyto.purdue.edu/cdroms/micro2/content/education/wirth10.pdf
         circularity = safe_divide(4 * math.pi * area, convex_perimeter ** 2)
-        cell.add_statistic(f"{cls.prefix}__Circularity", circularity)
-        cell.add_statistic(f"{cls.prefix}__Convexity", safe_divide(convex_perimeter, perimeter))
-        cell.add_statistic(f"{cls.prefix}__Solidity", safe_divide(area, convex_area))
-        cell.add_statistic(f"{cls.prefix}__Aspect_Ratio", safe_divide(y2-y1, x2-x1)) # height / width
-        cell.add_statistic(f"{cls.prefix}__Compactness", safe_divide((4 * math.pi * area), (perimeter ** 2)))
+        cell.add_statistic(f"{self.prefix}__Circularity", circularity)
+        cell.add_statistic(f"{self.prefix}__Convexity", safe_divide(convex_perimeter, perimeter))
+        cell.add_statistic(f"{self.prefix}__Solidity", safe_divide(area, convex_area))
+        cell.add_statistic(f"{self.prefix}__Aspect_Ratio", safe_divide(y2-y1, x2-x1)) # height / width
+        cell.add_statistic(f"{self.prefix}__Compactness", safe_divide((4 * math.pi * area), (perimeter ** 2)))
 
         # TODO: try removing this since this is done in intensity analysis and this is confusing.
         for chan_name, chan in fov.channels.items():
@@ -225,7 +222,7 @@ class BasicShapeAnalysis(CellAnalysisMixin):
 
             # proportion of cell with non-zero pixels of channel k
             cell.add_statistic(
-                f"{cls.prefix}__Cell_Coverage_of_{chan_name}",
+                f"{self.prefix}__Cell_Coverage_of_{chan_name}",
                 safe_divide(total_intensity, total_cell_fill)
             )
 
@@ -237,28 +234,27 @@ class IntensityAnalysis(CellAnalysisMixin):
     name = 'Intensity Analysis'
     prefix = 'INTENSITY'
 
-    @classmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV):
+    def analyze_cell(self, cell: Cell, fov: FOV):
         total_cell_fill = np.sum(cell.mask)
 
         for chan_name, chan in fov.channels.items():
             crop_chan = ops.cropped_img(chan, cell.bbox) * cell.mask
 
             total_intensity = np.sum(crop_chan)
-            cell.add_statistic(f"{cls.prefix}__Total_{chan_name}_Intensity", total_intensity)
+            cell.add_statistic(f"{self.prefix}__Total_{chan_name}_Intensity", total_intensity)
 
             average_intensity = total_intensity / total_cell_fill if total_cell_fill > 0 else 0
-            cell.add_statistic(f"{cls.prefix}__Average_{chan_name}_Intensity", average_intensity)
+            cell.add_statistic(f"{self.prefix}__Average_{chan_name}_Intensity", average_intensity)
 
             # Calculate percentiles for the cell only(exclude mask).
             cell_only = crop_chan[cell.mask.view(bool)]
             first_quartile, median, third_quartile = np.percentile(cell_only, [25, 50, 75])
 
-            cell.add_statistic(f"{cls.prefix}__25th_Percentile_{chan_name}_Intensity", first_quartile)
-            cell.add_statistic(f"{cls.prefix}__Median_{chan_name}_Intensity", median)
-            cell.add_statistic(f"{cls.prefix}__75th_Percentile_{chan_name}_Intensity", third_quartile)
+            cell.add_statistic(f"{self.prefix}__25th_Percentile_{chan_name}_Intensity", first_quartile)
+            cell.add_statistic(f"{self.prefix}__Median_{chan_name}_Intensity", median)
+            cell.add_statistic(f"{self.prefix}__75th_Percentile_{chan_name}_Intensity", third_quartile)
 
-            cell.add_statistic(f"{cls.prefix}__STD_{chan_name}_Intensity", np.std(crop_chan))
+            cell.add_statistic(f"{self.prefix}__STD_{chan_name}_Intensity", np.std(crop_chan))
 
         return True
 
@@ -286,8 +282,7 @@ class ObjectAnalysis(CellAnalysisMixin):
         "75th_Percentile": lambda x: np.percentile(x, 75)
     }
 
-    @classmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV):
+    def analyze_cell(self, cell: Cell, fov: FOV):
         """Adds statistics to the cell corresponding to the
         physics characteristics of the objects per channel.
 
@@ -333,7 +328,7 @@ class ObjectAnalysis(CellAnalysisMixin):
                 is_larger_object = area > max_area
 
                 # Collect all the simple stats into lists, and track them for the max object.
-                for stat_type, fn in cls._simple_stats_fns.items():
+                for stat_type, fn in self._simple_stats_fns.items():
                     val = fn(cnt, convex_hull)
                     simple_stats[stat_type].append(val)
 
@@ -355,21 +350,21 @@ class ObjectAnalysis(CellAnalysisMixin):
                 count += 1
 
             # Statistics for the largest object (e.g. the nucleus)
-            for stat_type in itertools.chain(cls._simple_stats_fns.keys(), ['Area']):
-                cell_stat_name = f"{cls.prefix}__Largest_{chan_name}_Object_{stat_type}"
+            for stat_type in itertools.chain(self._simple_stats_fns.keys(), ['Area']):
+                cell_stat_name = f"{self.prefix}__Largest_{chan_name}_Object_{stat_type}"
                 cell.add_statistic(cell_stat_name, simple_stats_max[stat_type])
 
             # Absolute statistics
-            cell.add_statistic(f"{cls.prefix}__{chan_name}_Object_Count", count)
+            cell.add_statistic(f"{self.prefix}__{chan_name}_Object_Count", count)
 
             # Object level statistics.
             stat_iter = itertools.chain(
-                cls._simple_stats_fns.keys(),
+                self._simple_stats_fns.keys(),
                 ['Area', 'Distance_From_Center_of_Mass']
             )
             for stat_type in stat_iter:
-                for sub_stat, fn in cls._per_stat_calcs.items():
-                    cell_stat_name = f"{cls.prefix}__{sub_stat}_{chan_name}_Object_{stat_type}"
+                for sub_stat, fn in self._per_stat_calcs.items():
+                    cell_stat_name = f"{self.prefix}__{sub_stat}_{chan_name}_Object_{stat_type}"
                     val = fn(simple_stats[stat_type]) if simple_stats[stat_type] else 0.0
                     cell.add_statistic(cell_stat_name, val)
 
@@ -390,8 +385,7 @@ class CompartmentAnalysis(CellAnalysisMixin):
         
         raise ValueError("No nuclear channel found on FOV.", fov)
 
-    @classmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV):
+    def analyze_cell(self, cell: Cell, fov: FOV):
         """Adds the statistics about the intensities of the
         area localized in the nucleus, cytoplasm and
         remaining periphery, for each channel.
@@ -477,16 +471,16 @@ class CompartmentAnalysis(CellAnalysisMixin):
                 # The percentage of nucleus located inside the cell (mask).
                 # We can sum since all the values are binary.
                 nuc_proportion = np.sum(cnt_nuc) / total_area
-                cell.add_statistic(f"{cls.prefix}__Nuclear-localized_Proportion_of_{chan_name}", nuc_proportion)
+                cell.add_statistic(f"{self.prefix}__Nuclear-localized_Proportion_of_{chan_name}", nuc_proportion)
 
                 periphery_proportion = np.sum(cnt_periphery) / total_area
-                cell.add_statistic(f"{cls.prefix}__Periphery-localized_Proportion_of_{chan_name}", periphery_proportion)
+                cell.add_statistic(f"{self.prefix}__Periphery-localized_Proportion_of_{chan_name}", periphery_proportion)
 
                 cyto_proportion = np.sum(cnt_cyto) / total_area
-                cell.add_statistic(f"{cls.prefix}__Cytoplasm-localized_Proportion_of_{chan_name}", cyto_proportion)
+                cell.add_statistic(f"{self.prefix}__Cytoplasm-localized_Proportion_of_{chan_name}", cyto_proportion)
 
                 # Should always be 1.
-                cell.add_statistic(f"{cls.prefix}__Total_Compartmental_Localization_Proportion_of_{chan_name}", periphery_proportion + nuc_proportion + cyto_proportion)
+                cell.add_statistic(f"{self.prefix}__Total_Compartmental_Localization_Proportion_of_{chan_name}", periphery_proportion + nuc_proportion + cyto_proportion)
 
         return True
 
