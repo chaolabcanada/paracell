@@ -101,7 +101,7 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
 
                 # add to fov statistics
                 for i, emb in enumerate(img_embeddings):
-                    fov.add_statistic(f"{self.prefix}__{chan_name}_chan_feature_{i+1}", emb)
+                    fov.add_statistic(f"{self.prefix}__{chan_name}_Chan_Feature_{i+1}", emb)
 
     def analyze_cell(self, cell: Cell, fov: FOV):
         logger = get_paralogger()
@@ -155,7 +155,7 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             # add to cell statistics
             for embeddings, chan_name in zip(img_embeddings, fov.channels.keys()):
                 for i, emb in enumerate(embeddings):
-                    cell.add_statistic(f"{self.prefix}__{chan_name}_feature_{i+1}", emb)
+                    cell.add_statistic(f"{self.prefix}__{chan_name}_Feature_{i+1}", emb)
 
 
 class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
@@ -240,4 +240,4 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
 
         # add to cell statistics
         for i, emb in enumerate(img_embeddings):
-            cell.add_statistic(f"{self.prefix}__feature_{i+1}", emb)
+            cell.add_statistic(f"{self.prefix}__Feature_{i+1}", emb)
