@@ -80,7 +80,7 @@ With the Paracell environment activated, run the Paracell CLI to analyze the ima
 
 .. caution::
 
-   Make sure to replace ``/path/to/config.yaml`` with the path to your yaml file. For more info, see the :doc:`CLI documentation <../../cli>`.
+   Make sure to replace ``/path/to/config.yaml`` with the path to your yaml file. Quotes around the path are required when there are spaces in the file path. For more info, see the :doc:`CLI documentation <../../cli>`.
 
 .. note::
 

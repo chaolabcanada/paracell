@@ -24,3 +24,11 @@ Cellpose doesn't have one format of flows.
 - The flows output of the ``CellposeModel`` are slightly different, which is listed in their `documentation <https://cellpose.readthedocs.io/en/latest/api.html#id0>`_.
 - ``cl_computed_flows`` are :reF:`Paracell's format <cl_computed_flows_description>` used for training.
 
+Testing
+-------
+
+Paracell has some tests in the ``tests`` folder. These can be run using ``pytest``. After navigating into the root of the Paracell repository.
+
+.. code-block:: bash
+
+  python -m pytest .
