@@ -12,7 +12,7 @@ setup(
     install_requires=[
         "numpy",
         "opencv-python",
-        "cellpose",
+        "cellpose==3.1.1.1",
         "torch",
         "scikit-learn",
         "scikit-image",

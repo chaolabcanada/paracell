@@ -5,7 +5,7 @@ Pseudolabel specific feature extraction functions.
 import cv2
 import numpy as np
 
-from feature_extraction.analysis import CellAnalysisMixin
+from paracell.feature_extraction.analysis import CellAnalysisMixin
 from paracell.paradata import Cell, FOV
 from paracell.improcess.ops import cropped_img
 

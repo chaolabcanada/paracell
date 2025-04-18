@@ -569,7 +569,7 @@ def run_analysis(config: AnalysisPipelineConfig):
     # This is for pseudolabelling which passes in the
     # constructed analyses classes.
     analyses = config.analyses
-    if analyses and type(analyses[0]) == "str":
+    if analyses and isinstance(analyses[0], str):
         analyses = [
             feature_extractor()
             for feature_extractor in get_cell_analysis_classes(
