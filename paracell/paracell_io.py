@@ -125,7 +125,7 @@ class FOVDeserializer(Deserializer):
         return fov
 
     @staticmethod
-    def cells_from_csv(fov: FOV):
+    def cells_from_csv(fov: FOV) -> bool:
         """Replaces the FOV cells with cells that are
         from the FOV's corresponding cells csv file.
 
@@ -135,6 +135,9 @@ class FOVDeserializer(Deserializer):
 
         Args:
             fov (FOV): FOV to construct cells on.
+        
+        Returns:
+            bool: If the cells were loaded successfully.
         """
         logger = get_paralogger()
 
@@ -151,7 +154,7 @@ class FOVDeserializer(Deserializer):
                 "Failed to read cell records at %s",
                 csv_path
             )
-            return
+            return False
 
         fov._cells = []
 
@@ -170,6 +173,7 @@ class FOVDeserializer(Deserializer):
             fov.add_cell(curr_cell)
             curr_cell.update_seg(curr_cell.outline_idx)
 
+        return True
 
     @classmethod
     def from_json(cls, fpath: str, segmentor: segmentors.Segmentor) -> FOV:

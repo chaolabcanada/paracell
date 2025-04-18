@@ -232,11 +232,25 @@ def analyze_fov(
     Returns:
         Tuple[int, dict]: well_idx and the FOV metadata
     """
-    cell_save_path = os.path.join(output_dir, f"{fov.prefix}_cells.csv")
+    cell_save_path = fov.csv_path
+    # Default the cell save path if needed.
+    if cell_save_path is None:
+        os.path.join(output_dir, f"{fov.prefix}_cells.csv")
+
+    # Construct cells from new (overwriting previous analysis) if that's enabled or there is no csv
     if overwrite_analyses or (not os.path.exists(cell_save_path)):
         FOVManager.construct_cells(fov, cell_probabilities)
     else:
-        FOVDeserializer.cells_from_csv(fov)
+        # This is in the case of a crash
+        if not fov.csv_path:
+            fov.set_csv_path(cell_save_path)
+
+        if not FOVDeserializer.cells_from_csv(fov):
+            get_paralogger().warning(
+                "Failed to load FOV cells from csv file %s. Recreating cells. Old data will be lost.",
+                fov.csv_path
+            )
+            FOVManager.construct_cells(fov, cell_probabilities)
 
     # Only do analyses not done already when not overwriting.
     completed_analysis_prefixes = set()
