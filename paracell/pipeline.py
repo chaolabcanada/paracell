@@ -235,7 +235,7 @@ def analyze_fov(
     cell_save_path = fov.csv_path
     # Default the cell save path if needed.
     if cell_save_path is None:
-        os.path.join(output_dir, f"{fov.prefix}_cells.csv")
+        cell_save_path = os.path.join(output_dir, f"{fov.prefix}_cells.csv")
 
     # Construct cells from new (overwriting previous analysis) if that's enabled or there is no csv
     if overwrite_analyses or (not os.path.exists(cell_save_path)):
