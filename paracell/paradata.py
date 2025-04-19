@@ -297,6 +297,8 @@ class FOV:
         """Deallocate all channels and cells from memory."""
         self.channels = OrderedDict()
         self.processed_channels = OrderedDict()
+        self._masks = None
+        self._outlines = None
 
         del self._cells
 
@@ -397,7 +399,7 @@ class FOV:
     @property
     def parent_path(self):
         # infer from imdata_path if not set
-        if self._parent_path == None:
+        if self._parent_path is None:
             if self._imdata_path:
                 logger.info(f"Parent path not set for FOV {self.prefix} ({self._uuid}). Inferring from imdata path.")
                 return os.path.dirname(self._imdata_path)

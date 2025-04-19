@@ -99,6 +99,7 @@ class FOVDeserializer(Deserializer):
         fov.set_parent_path(fov_dict["METADATA__ParentPath"])
         fov.set_seg_path(fov_dict["METADATA__SegOutputPath"])
         fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
+        fov._imdata_path = fov_dict["METADATA__ImageLevelOutputPath"]
 
         if segmentor:
             return cls.read_cells(fov, segmentor)
