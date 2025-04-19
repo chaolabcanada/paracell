@@ -7,8 +7,12 @@ from collections import OrderedDict
 import json
 from uuid import UUID
 import cv2
+import numpy as np
+import pandas as pd
 from paracell.paradata import FOV, Plate, Well
 from paracell.paralog import get_paralogger
+from paracell.paracell_io import FOVDeserializer
+from paracell.segmentation.segmentors import CellposeLoadSegmentor
 
 
 class CellPaintingFOV(FOV):
@@ -148,6 +152,7 @@ def create_cell_painting_plate(
                 project_dir=project_dir,
                 channel_to_image_name=channel_to_image_map
             )
+            fov.set_parent_path(project_dir)
             fov.set_parent(well)
             well.add_fov(fov)
 
@@ -207,3 +212,70 @@ def map_to_existing_plate(plate: Plate, plate_json_path: str):
             fov._uuid = UUID(fov_dict["METADATA__UUID"])
             fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
             fov.set_seg_path(fov_dict["METADATA__SegOutputPath"])
+            fov.set_parent_path(fov_dict["METADATA__ParentPath"])
+            fov._imdata_path = fov_dict["METADATA__ImageLevelOutputPath"]
+
+
+def analyzed_fov_to_profiler_output(fov: FOV, image_number: int, save_dir: str):
+    os.makedirs(save_dir, exist_ok=True)
+
+    fov_df = fov.cells_to_df()
+    column_shape = (len(fov_df),)
+
+    fov_df["ImageNumber"] = pd.Series(np.full(column_shape, fill_value=image_number))
+    fov_df["ObjectNumber"] = fov_df["METADATA__OutlineIdx"]
+    fov_df["Parent_Nuclei"] = fov_df["METADATA__OutlineIdx"]
+    # Maybe in the future, we can check for cytoplasm.
+    fov_df["Children_Cytoplasm_Count"] = pd.Series(np.ones(column_shape, dtype=np.int32))
+    fov_df["Number_Object_Number"] = pd.Series(np.ones(column_shape, dtype=np.int32))
+
+    fov_df.drop(columns=[
+        col for col in fov_df.columns if col.startswith("METADATA__")
+    ], inplace=True)
+
+    # Only the cell painting metadata
+    metadata_columns = [
+        "ImageNumber",
+        "ObjectNumber",
+        "Parent_Nuclei",
+        "Children_Cytoplasm_Count",
+        "Number_Object_Number"
+    ]
+
+    cyto_df_columns = [
+        col for col in fov_df.columns if "Cytoplasm-localized" in col
+    ]
+    nuclear_df_columns = [
+        col for col in fov_df.columns if "Nuclear-localized" in col
+    ]
+
+    cyto_df = fov_df[cyto_df_columns + metadata_columns]
+
+    nuclear_df = fov_df[nuclear_df_columns + metadata_columns]
+
+    cells_df = fov_df.drop(columns=cyto_df_columns + nuclear_df_columns)
+
+    cyto_df.to_csv(os.path.join(save_dir, "Cytoplasm.csv"))
+    nuclear_df.to_csv(os.path.join(save_dir, "Nuclei.csv"))
+    cells_df.to_csv(os.path.join(save_dir, "Cells.csv"))
+
+def plate_to_profiler_output(plate: Plate, save_dir: str, compressed: bool):
+    fov_counter = 1
+    load_segmentor = CellposeLoadSegmentor(compressed)
+
+    for well in plate.wells:
+        for fov in well.fovs:
+            # Load masks, and cells.
+            load_segmentor.segment_fov(fov)
+            FOVDeserializer.cells_from_csv(fov)
+
+            # Saves into a folder ./analysis/<plate>-<well><site>
+            # Site is only a single number
+
+            site = int(fov.prefix.rsplit("s")[-1])
+            subfolder = f"{plate.name}-{well.name}-{site}"
+            output_folder = os.path.join(save_dir, "analysis", subfolder)
+
+            analyzed_fov_to_profiler_output(fov, fov_counter, output_folder)
+            fov.deallocate()
+            fov_counter += 1
