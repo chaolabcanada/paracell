@@ -4,7 +4,7 @@ import datetime
 import glob
 import logging
 import warnings
-from typing import Optional, List, Union, Tuple
+from typing import Optional, List, Union, Tuple, Literal
 from uuid import UUID
 from multiprocessing import set_start_method
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, FIRST_COMPLETED, wait, as_completed
@@ -12,6 +12,7 @@ from torch.utils.data import Dataset, DataLoader
 from tqdm import tqdm
 import pandas as pd
 import numpy as np
+import zipfile
 from paracell.config import AnalysisPipelineConfig, IlluminationCorrectionConfig, SegmentationConfig
 from paracell.improcess.illumination import BaSiCPyWrapper
 from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
@@ -29,11 +30,28 @@ def create_plate(
     plate_name: str,
     image_dir: str,
     output_dir: str,
-    plate_type: str,
+    plate_type: Literal["chao_lab", "cell_painting"],
     channels: Optional[List[str]] = None,
     overwrite_analysis: Optional[bool] = True
 ):
-    """Creates a plate based on config options."""
+    """Creates a plate based on config options.
+
+    Warning:
+        This immediately saves the plate.json to the disk. If\
+        overwrite_analysis is enabled, this will clear the\
+        old plate.json.
+
+    Args:
+        plate_name (str): Name of the plate.
+        image_dir (str): Directory containing the raw microscopy images.
+        output_dir (str): Directory to save analyses and segs.
+        plate_type ("chao_lab" | "cell_painting"): Type of plate.
+        channels (List[str], optional): Channels to be loaded for\
+            the images. This is used only for cell_painting plate\
+            formats, to map w1, w2, ..., w5 to their channels.
+        overwrite_analysis (bool, optional): If we redo the analysis\
+            and want to overwrite the previous plate data.
+    """
 
     plate_json_path = os.path.join(output_dir, "plate.json")
     is_new_plate = overwrite_analysis or not os.path.exists(plate_json_path)
@@ -124,7 +142,7 @@ class _MockWell:
         class MockPlate:
             def __init__(self, plate_uuid: UUID):
                 self.uuid = plate_uuid
-                
+
         return MockPlate(self.plate_uuid)
 
 
@@ -228,7 +246,7 @@ def analyze_fov(
         output_dir (str, optional): The directory to save the output files. None if not saving.
         deallocate_when_done (bool): Whether to deallocate the FOV when done. Defaults to True.
         overwrite_analyses (bool): If cell analyses should be overwritten. Defaults to True.
-    
+
     Returns:
         Tuple[int, dict]: well_idx and the FOV metadata
     """
@@ -236,21 +254,32 @@ def analyze_fov(
     # Default the cell save path if needed.
     if cell_save_path is None:
         cell_save_path = os.path.join(output_dir, f"{fov.prefix}_cells.csv")
+        fov.set_csv_path(cell_save_path)
 
-    # Construct cells from new (overwriting previous analysis) if that's enabled or there is no csv
-    if overwrite_analyses or (not os.path.exists(cell_save_path)):
-        FOVManager.construct_cells(fov, cell_probabilities)
-    else:
-        # This is in the case of a crash
-        if not fov.csv_path:
-            fov.set_csv_path(cell_save_path)
+    # If cells need to be constructed from scratch.
+    from_scratch = True
 
+    # Only load if it's append mode and the file exists.
+    # If it's unsuccessful, warn and load from scratch.
+    if (not overwrite_analyses) and os.path.exists(cell_save_path):
         if not FOVDeserializer.cells_from_csv(fov):
             get_paralogger().warning(
                 "Failed to load FOV cells from csv file %s. Recreating cells. Old data will be lost.",
                 fov.csv_path
             )
-            FOVManager.construct_cells(fov, cell_probabilities)
+        elif len(fov.cells) != fov.masks.max():
+            # This can also happen due to holes in the masks,
+            # but this doesn't happen from cellpose outputs.
+            get_paralogger().warning(
+                "Loaded csv cell count doesn't match FOV mask cell count. Csv path: %s",
+                fov.csv_path
+            )
+        else:
+            # Loaded successfully.
+            from_scratch = False
+
+    if from_scratch:
+        FOVManager.construct_cells(fov, cell_probabilities)
 
     # Only do analyses not done already when not overwriting.
     completed_analysis_prefixes = set()
@@ -351,9 +380,16 @@ def segment_and_analyze_batch(
                     process_count = 2
                     if not seg_override and os.path.exists(seg_path):
                         # This could benefit from parallel loading in the future.
-                        seg_out = load_segmentor.segment_fov(fov)
-                        seg_outputs.append(seg_out)
-                        process_count = 1
+                        try:
+                            seg_out = load_segmentor.segment_fov(fov)
+                            seg_outputs.append(seg_out)
+                            process_count = 1
+                        except (zipfile.BadZipFile, ValueError, OSError) as _:
+                            get_paralogger().warning(
+                                "Failed to load FOV segmentation. Possible corrupted file? %s",
+                                seg_path
+                            )
+                            to_segment.append(fov)
                     else:
                         to_segment.append(fov)
 
