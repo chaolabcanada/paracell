@@ -3,6 +3,7 @@ Utilities for regenerating analysis metadata such as plate.json and _imdata.json
 """
 import os
 from typing import Dict, Optional, Literal
+from pathlib import Path
 import pandas as pd
 import json
 import uuid
@@ -122,11 +123,18 @@ def regenerate_plate_json(
     old_plate_dict = {}
     well_name_to_uuid = {}
     fov_prefix_to_uuid = {}
+
+    # Convert parent dir to absolute path.
+    parent_dir = str(Path(parent_dir).resolve())
     plate_json_path = os.path.join(parent_dir, "plate.json")
 
     if os.path.exists(plate_json_path):
         with open(plate_json_path, "r") as file:
-            old_plate_dict = json.load(file)
+            # For overwriting corrupt files.
+            try:
+                old_plate_dict = json.load(file)
+            except json.decoder.JSONDecodeError:
+                logger.warning("Unable to parse original plate.json. Possible corrupt file?")
 
     if "METADATA__UUID" in old_plate_dict:
         plate_uuid = old_plate_dict["METADATA__UUID"]

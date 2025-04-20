@@ -3,10 +3,11 @@ Classes and functions to support analysis of cell painting plates.
 """
 
 import os
+from typing import Optional
 from collections import OrderedDict
 import json
 from uuid import UUID
-import sqlite3
+from sqlalchemy import create_engine, Connection, text
 import cv2
 import numpy as np
 import pandas as pd
@@ -221,7 +222,7 @@ def analyzed_fov_to_profiler_output(
     fov: FOV,
     image_number: int,
     save_dir: str,
-    db: sqlite3.Connection
+    con: Optional[Connection]
 ):
     os.makedirs(save_dir, exist_ok=True)
 
@@ -276,9 +277,9 @@ def analyzed_fov_to_profiler_output(
     image_df.to_csv(os.path.join(save_dir, "Image.csv"))
 
     # Add entries to the db too.
-    if db:
+    if con:
         params = {
-            "con": db,
+            "con": con,
             "if_exists": "append",
             "index": False
         }
@@ -312,7 +313,8 @@ def plate_to_profiler_output(
     if os.path.exists(db_path):
         os.remove(db_path)
 
-    db = sqlite3.connect(db_path)
+    engine = create_engine(f"sqlite:///{db_path}")
+    con = engine.connect()
 
     for well in plate.wells:
         for fov in well.fovs:
@@ -327,7 +329,7 @@ def plate_to_profiler_output(
             subfolder = f"{plate.name}-{well.name}-{site}"
             output_folder = os.path.join(analysis_dir, "analysis", subfolder)
 
-            analyzed_fov_to_profiler_output(fov, fov_counter, output_folder, db)
+            analyzed_fov_to_profiler_output(fov, fov_counter, output_folder, con)
             fov.deallocate()
             fov_counter += 1
 
@@ -340,6 +342,6 @@ def plate_to_profiler_output(
     ]
 
     for ins in CREATE_INDEX_INSTRUCTIONS:
-        db.execute(ins)
+        con.execute(text(ins))
 
-    db.close()
+    con.close()
