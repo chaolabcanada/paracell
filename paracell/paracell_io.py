@@ -64,7 +64,8 @@ class CellDeserializer(Deserializer):
         ]
 
         for stat in CELL_METADATA:
-            cell.add_statistic(stat, cell_dict[stat])
+            if stat in cell_dict:
+                cell.add_statistic(stat, cell_dict[stat])
 
         # Add statistics to cell
         for k, v in cell_dict.items():

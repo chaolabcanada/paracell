@@ -51,6 +51,8 @@ def run_regenerate_plate_json(
     with open(plate_json_path, "w") as file:
         json.dump(plate_dict, file, indent=4)
 
+    print(f"Saved plate.json to {plate_json_path} successfully.")
+
 
 @app.command("imdata")
 def run_regenerate_imdata(parent_dir: str, force: bool = FORCE_ARGUMENT):
@@ -79,3 +81,5 @@ def run_regenerate_imdata(parent_dir: str, force: bool = FORCE_ARGUMENT):
 
     with open(plate_json_path, "w") as file:
         json.dump(plate_dict, file, indent=4)
+
+    print("Successfully regenerated _imdata.json files and updated plate.json.")
