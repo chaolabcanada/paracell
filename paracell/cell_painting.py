@@ -6,6 +6,7 @@ import os
 from collections import OrderedDict
 import json
 from uuid import UUID
+import sqlite3
 import cv2
 import numpy as np
 import pandas as pd
@@ -216,18 +217,25 @@ def map_to_existing_plate(plate: Plate, plate_json_path: str):
             fov._imdata_path = fov_dict["METADATA__ImageLevelOutputPath"]
 
 
-def analyzed_fov_to_profiler_output(fov: FOV, image_number: int, save_dir: str):
+def analyzed_fov_to_profiler_output(
+    fov: FOV,
+    image_number: int,
+    save_dir: str,
+    db: sqlite3.Connection
+):
     os.makedirs(save_dir, exist_ok=True)
 
     fov_df = fov.cells_to_df()
     column_shape = (len(fov_df),)
 
-    fov_df["ImageNumber"] = pd.Series(np.full(column_shape, fill_value=image_number))
+    # Unique one per image number.
+    fov_df["TableNumber"] = np.full(column_shape, fill_value=image_number)
+    fov_df["ImageNumber"] = np.full(column_shape, fill_value=image_number)
     fov_df["ObjectNumber"] = fov_df["METADATA__OutlineIdx"]
     fov_df["Parent_Nuclei"] = fov_df["METADATA__OutlineIdx"]
     # Maybe in the future, we can check for cytoplasm.
-    fov_df["Children_Cytoplasm_Count"] = pd.Series(np.ones(column_shape, dtype=np.int32))
-    fov_df["Number_Object_Number"] = pd.Series(np.ones(column_shape, dtype=np.int32))
+    fov_df["Children_Cytoplasm_Count"] = np.ones(column_shape, dtype=np.int32)
+    fov_df["Number_Object_Number"] = np.ones(column_shape, dtype=np.int32)
 
     fov_df.drop(columns=[
         col for col in fov_df.columns if col.startswith("METADATA__")
@@ -235,6 +243,7 @@ def analyzed_fov_to_profiler_output(fov: FOV, image_number: int, save_dir: str):
 
     # Only the cell painting metadata
     metadata_columns = [
+        "TableNumber",
         "ImageNumber",
         "ObjectNumber",
         "Parent_Nuclei",
@@ -250,18 +259,60 @@ def analyzed_fov_to_profiler_output(fov: FOV, image_number: int, save_dir: str):
     ]
 
     cyto_df = fov_df[cyto_df_columns + metadata_columns]
-
     nuclear_df = fov_df[nuclear_df_columns + metadata_columns]
-
     cells_df = fov_df.drop(columns=cyto_df_columns + nuclear_df_columns)
+
+    image_df = pd.DataFrame({
+        # NOTE: this might need to be modified to the actual plate name.
+        "Metadata_Plate": [fov.get_parent().get_parent().name],
+        "Metadata_Well": [fov.get_parent().name],
+        "ImageNumber": [image_number],
+        "TableNumber": [1]
+    })
 
     cyto_df.to_csv(os.path.join(save_dir, "Cytoplasm.csv"))
     nuclear_df.to_csv(os.path.join(save_dir, "Nuclei.csv"))
     cells_df.to_csv(os.path.join(save_dir, "Cells.csv"))
+    image_df.to_csv(os.path.join(save_dir, "Image.csv"))
 
-def plate_to_profiler_output(plate: Plate, save_dir: str, compressed: bool):
+    # Add entries to the db too.
+    if db:
+        params = {
+            "con": db,
+            "if_exists": "append",
+            "index": False
+        }
+
+        cells_df.to_sql("Cells", **params)
+        cyto_df.to_sql("Cytoplasm", **params)
+        nuclear_df.to_sql("Nuclei", **params)
+        image_df.to_sql("Image", **params)
+
+    return cells_df, cyto_df, nuclear_df, image_df
+
+
+def plate_to_profiler_output(
+    plate: Plate,
+    # broad/workspace/analysis/2021_03_03_Batch13/219973/analysis/
+    analysis_dir: str,
+    # broad/workspace/backend/2021_03_03_Batch13/219973/
+    backend_dir: str,
+    compressed: bool
+):
+    """Creates a Cell Profiler styled output for a plate."""
+    os.makedirs(analysis_dir, exist_ok=True)
+    os.makedirs(backend_dir, exist_ok=True)
+
     fov_counter = 1
     load_segmentor = CellposeLoadSegmentor(compressed)
+
+    plate_name = os.path.basename(os.path.normpath(backend_dir))
+    db_path = os.path.join(backend_dir, f"{plate_name}.sqlite")
+
+    if os.path.exists(db_path):
+        os.remove(db_path)
+
+    db = sqlite3.connect(db_path)
 
     for well in plate.wells:
         for fov in well.fovs:
@@ -274,8 +325,21 @@ def plate_to_profiler_output(plate: Plate, save_dir: str, compressed: bool):
 
             site = int(fov.prefix.rsplit("s")[-1])
             subfolder = f"{plate.name}-{well.name}-{site}"
-            output_folder = os.path.join(save_dir, "analysis", subfolder)
+            output_folder = os.path.join(analysis_dir, "analysis", subfolder)
 
-            analyzed_fov_to_profiler_output(fov, fov_counter, output_folder)
+            analyzed_fov_to_profiler_output(fov, fov_counter, output_folder, db)
             fov.deallocate()
             fov_counter += 1
+
+    CREATE_INDEX_INSTRUCTIONS = [
+        "CREATE INDEX plate_well_image_idx ON Image(Metadata_Plate, Metadata_Well)",
+        "CREATE INDEX table_image_idx ON Image(TableNumber, ImageNumber)",
+        "CREATE INDEX table_image_object_cells_idx ON Cells(TableNumber, ImageNumber, ObjectNumber)",
+        "CREATE INDEX table_image_object_cytoplasm_idx ON Cytoplasm(TableNumber, ImageNumber, ObjectNumber)",
+        "CREATE INDEX table_image_object_nuclei_idx ON Nuclei(TableNumber, ImageNumber, ObjectNumber)"
+    ]
+
+    for ins in CREATE_INDEX_INSTRUCTIONS:
+        db.execute(ins)
+
+    db.close()
