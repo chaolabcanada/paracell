@@ -3,7 +3,9 @@ Data classes and utility for Paracell analysis and pseudolabelling config.
 """
 
 from dataclasses import dataclass
-from typing import List, Optional, Tuple, Literal, Union
+from typing import List, Optional, Tuple, Literal, Union, Any
+from dataclasses import dataclass, is_dataclass, fields
+from omegaconf import OmegaConf, dictconfig, listconfig
 from omegaconf import OmegaConf
 from paracell.feature_extraction.analysis import CellAnalysisMixin
 
@@ -48,6 +50,31 @@ class AnalysisPipelineConfig:
     segmentation_config: SegmentationConfig
 
 
+def clean_dataclass_export(obj: Any) -> Any:
+    """Recursively converts dataclass to plain dict
+    
+    This is designed to convert configs loaded with omegaconf
+    into plain dicts.
+    """
+    if isinstance(obj, dictconfig.DictConfig):
+        obj = OmegaConf.to_container(obj, resolve=True)
+
+    if is_dataclass(obj):
+        result = {}
+        for field in fields(obj):
+            value = getattr(obj, field.name)
+            # Skip private/internal fields and None values
+            if not field.name.startswith('_') and value is not None:
+                result[field.name] = clean_dataclass_export(value)
+        return result
+    elif isinstance(obj, (list, tuple, listconfig.ListConfig)):
+        return [clean_dataclass_export(item) for item in obj]
+    elif isinstance(obj, dict):
+        return {k: clean_dataclass_export(v) for k, v in obj.items()}
+    else:
+        return obj
+
+
 def load_analysis_config(config_path: str) -> AnalysisPipelineConfig:
     config = OmegaConf.load(config_path)
-    return config
+    return AnalysisPipelineConfig(**config)

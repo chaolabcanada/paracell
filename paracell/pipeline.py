@@ -14,9 +14,10 @@ import pandas as pd
 import numpy as np
 import zipfile
 from paracell.config import AnalysisPipelineConfig, IlluminationCorrectionConfig, SegmentationConfig
+from paracell.segmentation.config import save_config
 from paracell.improcess.illumination import BaSiCPyWrapper
 from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
-from paracell.paralog import get_paralogger
+from paracell.paralog import get_paralogger, add_default_paralog_handlers
 from paracell.paracell_io import PlateDeserializer
 from paracell.paradata import Plate, Well, FOV
 from paracell.manager import PlateFactory, FOVManager
@@ -579,14 +580,22 @@ def run_analysis(config: AnalysisPipelineConfig):
     warnings.filterwarnings("ignore", message=".*xFormers is available.*")
     logging.getLogger("torch.hub").setLevel(logging.ERROR)
 
+    os.makedirs(config.output_dir, exist_ok=True)
+
     t_start = datetime.datetime.now()
     logger = get_paralogger()
+    logger.handlers.clear()
+    add_default_paralog_handlers(
+        logger,
+        save_path=os.path.join(config.output_dir, "pipeline.log")
+    )
 
+    if config.channels is None:
+        config.channels = ["DAPI", "Cyan", "Cy3", "Cy5", "FITC"]
     channels = config.channels
-    if channels is None:
-        channels = ["DAPI", "Cyan", "Cy3", "Cy5", "FITC"]
 
-    os.makedirs(config.output_dir, exist_ok=True)
+    # Save a copy of the config.
+    save_config(config, os.path.join(config.output_dir, "config.yaml"))
 
     image_path = run_illumcor(
         config.illumination_correction_config,
