@@ -146,7 +146,7 @@ class FOVManager:
         return fov
 
     @staticmethod
-    def load_presegmented_fov(fov_prefix_name: str, parent_dir: str, seg_dir: str) -> FOV:
+    def load_presegmented_fov(fov_prefix_name: str, raw_image_dir: str, seg_dir: str) -> FOV:
         """Loads an FOV with its channels and cell masks presegmented. This
         automatically detects if there is a compressed or uncompressed
         segmentation file.
@@ -155,8 +155,8 @@ class FOVManager:
 
         Args:
             fov_prefix_name (str): Relative file name of FOV excluding channels.
-            parent_dir (str): Directory of the raw tif images. 
-            seg_dir (str): Directory of the segmented cells.
+            raw_image_dir (str): Directory of the raw tif images.
+            seg_dir (str): Directory containing the seg files and FOV metadata.
 
         Returns:
             FOV: FOV with channels and cells loaded.
@@ -174,7 +174,7 @@ class FOVManager:
             raise FileNotFoundError(f"Segmentation file not found for {fov_prefix_name} in {seg_dir}.")
 
         fov = FOV(fov_prefix_name)
-        fov.set_parent_path(parent_dir)
+        fov.set_parent_path(raw_image_dir)
         fov.set_seg_path(seg_path)
         fov.load_channels()
 

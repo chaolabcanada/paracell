@@ -12,7 +12,7 @@ setup(
     install_requires=[
         "numpy",
         "opencv-python",
-        "cellpose",
+        "cellpose==3.1.1.1",
         "torch",
         "scikit-learn",
         "scikit-image",
@@ -37,7 +37,7 @@ setup(
         "scipy",
         "roifile",
         "fastremap",
-        "psutil"
+        "jax"
     ],
     entry_points={
         "console_scripts": [
@@ -48,7 +48,9 @@ setup(
         "dev": [
             "pytest",
             "sphinx",
-            "pydata-sphinx-theme"
+            "furo",
+            "graphviz",
+            "sphinx-copybutton"
         ]
     },
     classifiers=[

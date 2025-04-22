@@ -1,7 +1,7 @@
 """Deep Feature Extraction analysis module."""
 
 import logging
-from typing import Optional
+from typing import Optional, List
 import warnings
 import cv2
 import numpy as np
@@ -9,7 +9,7 @@ import torch
 from torchvision import transforms
 from paracell.feature_extraction.analysis import CellAnalysisMixin, ImageAnalysisMixin
 from paracell.feature_extraction.crop import CropGenerator
-from paracell.paradata import Cell, FOV, Well, Plate
+from paracell.paradata import Cell, FOV
 from paracell.improcess import ops, debug
 from paracell.improcess.ops import RGBColor
 from paracell.paralog import get_paralogger
@@ -56,20 +56,27 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]
         )
 
-        self.transforms = transforms.Compose(
-            [transforms.ToTensor(), transforms.Resize(size=224), normalize]
+        self._batch_transforms = transforms.Compose(
+            [normalize]
+        )
+
+        self._resize_transforms = transforms.Compose(
+            [transforms.ToTensor(), transforms.Resize(size=224)]
         )
 
         # TODO: Implement cell_processing_channels in paradata.py to store processed/cropped channels for reuse in multiple analyses
         # TODO: Implement support from all Croppers in crop.py
         self.crop_generator = crop_generator
 
-    def extract_features(self, image: np.ndarray) -> np.ndarray:
+    def get_transformed_batch(self, images: List[np.ndarray]) -> torch.Tensor:
+        images = [self._resize_transforms(im) for im in images]
+        return self._batch_transforms(torch.stack(images))
+
+    def extract_features(self, images: List[np.ndarray]) -> np.ndarray:
         model = DINOv2Singleton.get_model()
 
         # Preprocess image
-        preprocessed_image: torch.Tensor = self.transforms(image)
-        input_image = preprocessed_image.unsqueeze(0).to(
+        input_image = self.get_transformed_batch(images).to(
             DINOv2Singleton.get_device(), dtype=torch.float32
         )
 
@@ -79,7 +86,7 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             dino_embeddings = model(input_image)
 
             # flatten to 1D array
-            embeddings = np.array(dino_embeddings[0].cpu().numpy())
+            embeddings = np.array(dino_embeddings.cpu().numpy())
 
             return embeddings
 
@@ -90,11 +97,11 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
                 chan_stacked = np.stack((chan_image,) * 3, axis=-1)
 
                 # perform feature extraction
-                img_embeddings = self.extract_features(chan_stacked)
+                img_embeddings = self.extract_features([chan_stacked])[0]
 
                 # add to fov statistics
                 for i, emb in enumerate(img_embeddings):
-                    fov.add_statistic(f"{self.prefix}__{chan_name}_chan_feature_{i+1}", emb)
+                    fov.add_statistic(f"{self.prefix}__{chan_name}_Chan_Feature_{i+1}", emb)
 
     def analyze_cell(self, cell: Cell, fov: FOV):
         logger = get_paralogger()
@@ -108,6 +115,8 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             fov.add_processed_channel(
                 plabel="float32", channel=chan_name, arr=img_float32
             )
+
+        channel_images = []
 
         for chan_name in fov.channels.keys():
             chan_image = fov.get_processed_channel(plabel="float32", channel=chan_name)
@@ -137,12 +146,16 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
                     logger
                 )
 
+            channel_images.append(centred_cell_image)
+
+        if channel_images:
             # perform feature extraction
-            img_embeddings = self.extract_features(centred_cell_image)
+            img_embeddings = self.extract_features(channel_images)
 
             # add to cell statistics
-            for i, emb in enumerate(img_embeddings):
-                cell.add_statistic(f"{self.prefix}__{chan_name}_feature_{i+1}", emb)
+            for embeddings, chan_name in zip(img_embeddings, fov.channels.keys()):
+                for i, emb in enumerate(embeddings):
+                    cell.add_statistic(f"{self.prefix}__{chan_name}_Feature_{i+1}", emb)
 
 
 class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
@@ -153,20 +166,30 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
     prefix = 'RGBDINO'
 
     def __init__(self):
-        self.colour_dict = {
+        self.chao_lab_colour_dict = {
             "DAPI": RGBColor.BLUE,
             "Cyan": RGBColor.GREEN,
             "FITC": RGBColor.RED,
             "Cy3": RGBColor.RED,
             "Cy5": RGBColor.MAGENTA,
         }
+        self.cell_painting_colour_dict = {
+            "DNA": RGBColor.BLUE,
+            "AGP": RGBColor.GREEN,
+            "Mito": RGBColor.RED,
+            "ER": RGBColor.RED,
+            "RNA": RGBColor.MAGENTA,
+        }
         super().__init__()
 
     def analyze_cell(self, cell: Cell, fov: FOV) -> None:
         logger = get_paralogger()
 
+        colour_dict = (self.chao_lab_colour_dict if "DAPI" in fov.channels.keys()
+                       else self.cell_painting_colour_dict)
+
         for k in fov.channels.keys():
-            if k not in self.colour_dict.keys():
+            if k not in colour_dict.keys():
                 raise ValueError(
                     f"Channel {k} not mapped to colour for RGB DINO feature extraction."
                 )
@@ -182,9 +205,9 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
                 plabel="float32", channel=chan_name, arr=img_float32
             )
 
-        for chan_name in fov.channels.keys():
+        for chan_name in colour_dict.keys():
             chan_image = fov.get_processed_channel(plabel="float32", channel=chan_name)
-            curr_colour = self.colour_dict[chan_name]
+            curr_colour = colour_dict[chan_name]
 
             # crop to cell boundaries and mask the channel
             cell_chan_image = ops.cropped_img(chan_image, cell.bbox) * cell.mask
@@ -213,8 +236,8 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
             )
 
         # Perform feature extraction on composite
-        img_embeddings = self.extract_features(composite_im_uint8)
+        img_embeddings = self.extract_features([composite_im_uint8])[0]
 
         # add to cell statistics
         for i, emb in enumerate(img_embeddings):
-            cell.add_statistic(f"{self.prefix}__feature_{i+1}", emb)
+            cell.add_statistic(f"{self.prefix}__Feature_{i+1}", emb)

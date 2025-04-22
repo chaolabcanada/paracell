@@ -1,20 +1,11 @@
 """
-Data classes for the configs in the config file and
-helper methods to load them with defaults.
+Data classes for pseudolabel related configs.
 """
 import os
 from dataclasses import dataclass
 from typing import List, Optional, Dict, Any
 from omegaconf import OmegaConf
-
-
-# TODO: Refactor paracell too.
-@dataclass
-class IlluminationCorrectionConfig():
-    """Configuration for illumination correction."""
-    use_illumcor: bool
-    illumcor_model_path: str
-    illumcor_path: str
+from paracell.config import IlluminationCorrectionConfig, SegmentationConfig
 
 
 @dataclass
@@ -30,16 +21,6 @@ class RunConfig:
 
 
 @dataclass
-class PseudolabelConfig:
-    """Configuration for general pseudolabelling."""
-    seg_chan1: str
-    seg_chan2: str
-    no_gfp_threshold: float
-    save_cl_flows: bool
-    save_gui_data: bool
-
-
-@dataclass
 class FileProcessingConfig:
     """Configuration for the generation of the output,
     (ie train, test, holdout and merged) files and images."""
@@ -49,49 +30,23 @@ class FileProcessingConfig:
     train_split: float
     test_split: float
     holdout_split: float
+    save_cl_flows: bool
+    save_gui_data: bool
 
 
 @dataclass
-class CellposeConfig:
-    """Configuration for cellpose.
-
-    Attributes:
-        -  channels_mode
-            - MODE 0: 3 channel training (channels=None)
-            - MODE 1: 2 channel training
-            - MODE 2: 3 channel training (EXPERIMENTAL)
-    """
-    channels_mode: int
-    model_name: str
-    n_epochs: int
-    min_train_masks: int
-    diam_mean: int
-
-    # paths
-    model_save_path: str
-    pretrained_model: Optional[str]
-    learning_rate: float
-    save_every: int
-
-
-@dataclass
-class Config:
-    """Config for the pseudolabelliong pipeline.
+class PseudolabelConfig:
+    """Config for the pseudolabelling pipeline.
     Represents the loaded version of the yaml file."""
-    run_paracell: bool
-    run_pseudolabel: bool
-    run_train: bool
-
     default_missing_run_properties: Optional[bool]
 
     runs: List[RunConfig]
 
-    n_jobs: int
     channels: List[str]
-    tensorboard_dir: str
-    cellpose: CellposeConfig
-    fileprocessing: FileProcessingConfig
-    pseudolabel: PseudolabelConfig
+    n_workers: int
+    no_gfp_threshold: float
+    segmentation_config: SegmentationConfig
+    file_processing: FileProcessingConfig
 
 
 def add_property(data: Dict[str, Any], key: str, default_value: Any, str_default_is_default: bool = True):
@@ -107,16 +62,17 @@ def add_property(data: Dict[str, Any], key: str, default_value: Any, str_default
         data[key] = default_value
 
 
-def load_config(config_path: str) -> Config:
+def load_config(config_path: str) -> PseudolabelConfig:
     """Loads the config.yaml file for the pseudolabelling pipeline.
 
     Args:
         config_path (str): Path to the config.yaml file.
+
     Returns:
         Config: The loaded config.
     """
 
-    config = OmegaConf.load(config_path)
+    config: PseudolabelConfig = OmegaConf.load(config_path)
 
     add_defaults = ("default_missing_run_properties" in config and
                     config.default_missing_run_properties)
