@@ -14,10 +14,11 @@ Full Configuration Example
    image_dir: /path/to/raw/images
    output_dir: /path/to/save/analysis
    channels: [DAPI, Cyan, Cy3, Cy5, FITC]
-   is_new_plate: true
+   save_analysis_mode: overwrite
+   seg_override: false
    quality_control: true
    well_range: [0, null]
-   n_workers: 8
+   n_workers: 6
    illumination_correction_config:
       use_illumcor: false
       illumcor_model_path: default
@@ -25,9 +26,8 @@ Full Configuration Example
    segmentation_config:
       channels: [Cyan, DAPI]
       seg_model_path: null
-      seg_override: false
       save_compressed: true
-      batch_size: 8
+      batch_size: 6
       load_workers: 2
       image_cell_diam: 100
    analyses:
@@ -44,12 +44,13 @@ Full Configuration Example
 
 Config Fields
 ^^^^^^^^^^^^^
-- ``plate_name``: The name of the plate. Can be anything for Chao Lab format, but must be the name of the plate inside the cell painting directory.
+- ``plate_name``: The name of the plate.
 - ``plate_type``: ``chao_lab`` or ``cell_painting``.
 - ``image_dir``: The directory containing the :doc:`raw microscopy images <dataset/raw_image_dir>`.
 - ``output_dir``: The directory to save the analysis results. It has :doc:`this <dataset/pipeline_output>` format.
 - ``channels``: A list of channels to analyze. These channels will be loaded for analysis. For cell painting datasets, these channels correspond to the w1, w2, ... ordering used in their images.
-- ``is_new_plate``: Whether the plate is a new plate. Recommended to set to true.
+- ``save_analysis_mode``: ``append`` or ``overwrite``. It's recommended to overwrite analyses, as it's more flexible and will always work. Use append when adding analyses. See :ref:`the cli docs <append_vs_overwrite>` for more info.
+- ``seg_override``: If previously created seg files are to be overridden.
 - ``quality_control``: Whether to run quality control. This aggregates all the cell csvs into a single parquet.
 - ``well_range``: [start_well, end_well] to analyze. Uses python slice notation, and end_well is not included. Recommended to set to ``[null, null]`` to analyze all wells from first to last.
 - ``n_workers``: The number of workers to use for analysis. More workers use more memory. If you're running out of memory, try lowering this parameter.
@@ -71,7 +72,6 @@ Config Fields
       The channel order depends on the Cellpose model, and should be double checked.
 
    - ``seg_model_path``: Path to the segmentation model, or ``null``. A three channel model is used when a path is provided. When the path is ``null``, cyto3 (two channel model) is used. More information about the three channel models can be found in the :ref:`three channel model section <three_channel_model_guide>` of the segmentation guide.
-   - ``seg_override``: If previously created seg files are to be overridden.
    - ``save_compressed``: Whether to save the segmentation in a compressed format.
    - ``batch_size``: The batch size to use for segmentation.
    - ``load_workers``: The number of workers to use for loading images.

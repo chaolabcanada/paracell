@@ -1,6 +1,9 @@
 """
 Entry point for paracell CLI.
 """
+# Import numpy before everything to prevent mkl errors
+# in environments using mkl.
+import numpy  # noqa: F401
 
 import logging
 import typer
