@@ -1,5 +1,5 @@
 from typing import Dict, List, Tuple
-import fprocess
+from paracell.pseudolabel import fprocess
 import glob
 import os
 
@@ -29,7 +29,7 @@ def get_image_label_pairs(
     """
     # Get all images and labels
     image_files = glob.glob(os.path.join(image_dir, "*.tif"))
-    labels_files = glob.glob(os.path.join(label_dir, "*_seg.npy"))
+    labels_files = glob.glob(os.path.join(label_dir, "*_seg.npy")) + glob.glob(os.path.join(label_dir, "*_seg.npy"))
 
     # Get ones with matching prefixes (FOV-specific)
     prefixes_with_files = [
@@ -68,7 +68,7 @@ def merge_plates(plate_dirs: List[Dict[str, str]], output_img_dir: str, output_s
             basename = os.path.basename(img_file)
             new_basename = f"{plate_prefix}_{basename}"
             os.rename(img_file, os.path.join(output_img_dir, new_basename))
-        
+
         # Get all segmentations, rename (with added prefix) and move to output_seg_dir
         seg_dir_files = glob.glob(os.path.join(plate_dir["seg_path"], "*"))
 
@@ -76,7 +76,7 @@ def merge_plates(plate_dirs: List[Dict[str, str]], output_img_dir: str, output_s
             basename = os.path.basename(seg_file)
             new_basename = f"{plate_prefix}_{basename}"
             os.rename(seg_file, os.path.join(output_seg_dir, new_basename))
-    
+
     print(f"Merged plates to {output_img_dir} and {output_seg_dir}.")
 
 def merge_plate_from_configs(config_paths: List[str]):

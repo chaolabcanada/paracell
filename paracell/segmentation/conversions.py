@@ -9,6 +9,7 @@ import cv2
 from paracell.improcess.manipulation import masks_to_outlines
 from paracell.improcess.maskremover import compute_flows_inplace
 from paracell.segmentation.utils import gather_image_mask_paths
+from paracell.utils.io import load_seg
 
 
 def get_mask_paths(data_dir: str, mask_ext: str) -> list[str]:
@@ -115,7 +116,7 @@ def add_cl_flows_to_seg_mask(
         mask_prefix: Prefix to add to the seg file name.
         rescale_factor: Rescale factor to apply to the seg file.
     """
-    dat = np.load(seg_mask_path, allow_pickle=True).item()
+    dat = load_seg(seg_mask_path)
 
     if rescale_factor is not None:
         dat["masks"] = cv2.resize(dat["masks"], None, fx=rescale_factor, fy=rescale_factor, interpolation=cv2.INTER_NEAREST)
@@ -141,7 +142,7 @@ def seg_mask_to_image_mask(seg_mask_path: str, output_dir: str):
         seg_mask_path: Path to the cellpose seg file.
         output_dir: Directory to save the image mask.
     """
-    dat = np.load(seg_mask_path, allow_pickle=True).item()
+    dat = load_seg(seg_mask_path)
     masks = dat["masks"]
 
     file_name = Path(seg_mask_path).stem

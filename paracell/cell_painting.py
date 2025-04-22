@@ -3,10 +3,18 @@ Classes and functions to support analysis of cell painting plates.
 """
 
 import os
+from typing import Optional
 from collections import OrderedDict
+import json
+from uuid import UUID
+from sqlalchemy import create_engine, Connection, text
 import cv2
+import numpy as np
+import pandas as pd
 from paracell.paradata import FOV, Plate, Well
 from paracell.paralog import get_paralogger
+from paracell.paracell_io import FOVDeserializer
+from paracell.segmentation.segmentors import CellposeLoadSegmentor
 
 
 class CellPaintingFOV(FOV):
@@ -21,6 +29,10 @@ class CellPaintingFOV(FOV):
             return
 
         for key, name in self._channel_to_image_name.items():
+            # This should be warned about when the plate was made.
+            if name is None:
+                continue
+
             image_path = os.path.join(self._project_dir, name)
             self.channels[key] = cv2.imread(
                 image_path,
@@ -99,10 +111,16 @@ def create_cell_painting_plate(
         channels_list = wells[well_name][fov_name]
         # the name is w1, w2, ...
         channel_idx = int(channel_name[1:])-1
-        channels_list[channel_idx] = image
+
+        # It seems like some datasets have a 6th channel, high density.
+        if channel_idx == 5:
+            continue
 
         if not channel_name.startswith("w") or channel_idx > 5:
             logger.warning("Possibly unexpected channel name %s.", channel_name)
+            continue
+
+        channels_list[channel_idx] = image
 
     # Sort wells lexographically.
     wells = OrderedDict(sorted(wells.items()))
@@ -122,13 +140,13 @@ def create_cell_painting_plate(
             for chan_name, file_name in zip(channel_order, fov_images):
                 if file_name is None:
                     logger.warning(
-                        "Missing channel %s found for FOV %s in well %s.",
-                        chan_name, fov_name, well_name
+                        "FOV %s in well %s has missing channel %s.",
+                        fov_name, well_name, chan_name
                     )
 
                 channel_to_image_map[chan_name] = file_name
 
-            # FOV prefix is the same as the analyis folder name
+            # FOV prefix is the same as the analysis folder name
             # that goes: <plate>-<well>-<site>
             prefix = f"{plate_name}_{well_name}_{fov_name}"
             fov = CellPaintingFOV(
@@ -136,7 +154,194 @@ def create_cell_painting_plate(
                 project_dir=project_dir,
                 channel_to_image_name=channel_to_image_map
             )
+            fov.set_parent_path(project_dir)
             fov.set_parent(well)
             well.add_fov(fov)
 
     return plate
+
+
+def map_to_existing_plate(plate: Plate, plate_json_path: str):
+    """Sets plate, well, FOV uuid and other metadata
+    to match that of the plate.json.
+
+    Used for cell painting plates which can't be deserialized
+    directly by paracell_io.
+
+    Args:
+        plate (Plate): Cell painting plate.
+        plate_json_path (str): Path to plate.json.
+    """
+
+    logger = get_paralogger()
+
+    with open(plate_json_path, "r") as json_file:
+        plate_dict = json.load(json_file)
+
+    plate.creation_time = plate_dict["METADATA__CreationTime"]
+    plate._uuid = UUID(plate_dict["METADATA__UUID"])
+
+    # Name and parent dir we'll just use the values in the config.
+
+    if plate_dict["METADATA__NumWells"] != len(plate.wells):
+        logger.warning(
+            "plate.json well count %d doesn't match plate wells %d.",
+            plate_dict["METADATA__NumWells"], len(plate.wells)
+        )
+
+    for well_dict in plate_dict["Wells"]:
+        # Find the well in the plate.
+        well = next(
+            pw for pw in plate.wells if
+            pw.name == well_dict["METADATA__Name"]
+        )
+
+        if well.loc != well_dict["METADATA__Location"]:
+            logger.warning(
+                "Well %s's loc %d is different in config %d.",
+                well.name, well.loc, well_dict["METADATA__Location"]
+            )
+
+        # Load the UUID.
+        well._uuid = UUID(well_dict["METADATA__UUID"])
+
+        for fov_dict in well_dict["FOVs"]:
+            fov = next(
+                f for f in well.fovs if
+                f.prefix == fov_dict["METADATA__Prefix"]
+            )
+
+            fov._uuid = UUID(fov_dict["METADATA__UUID"])
+            fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
+            fov.set_seg_path(fov_dict["METADATA__SegOutputPath"])
+            fov.set_parent_path(fov_dict["METADATA__ParentPath"])
+            fov._imdata_path = fov_dict["METADATA__ImageLevelOutputPath"]
+
+
+def analyzed_fov_to_profiler_output(
+    fov: FOV,
+    image_number: int,
+    save_dir: str,
+    con: Optional[Connection]
+):
+    os.makedirs(save_dir, exist_ok=True)
+
+    fov_df = fov.cells_to_df()
+    column_shape = (len(fov_df),)
+
+    # Unique one per image number.
+    fov_df["TableNumber"] = np.full(column_shape, fill_value=image_number)
+    fov_df["ImageNumber"] = np.full(column_shape, fill_value=image_number)
+    fov_df["ObjectNumber"] = fov_df["METADATA__OutlineIdx"]
+    fov_df["Parent_Nuclei"] = fov_df["METADATA__OutlineIdx"]
+    # Maybe in the future, we can check for cytoplasm.
+    fov_df["Children_Cytoplasm_Count"] = np.ones(column_shape, dtype=np.int32)
+    fov_df["Number_Object_Number"] = np.ones(column_shape, dtype=np.int32)
+
+    fov_df.drop(columns=[
+        col for col in fov_df.columns if col.startswith("METADATA__")
+    ], inplace=True)
+
+    # Only the cell painting metadata
+    metadata_columns = [
+        "TableNumber",
+        "ImageNumber",
+        "ObjectNumber",
+        "Parent_Nuclei",
+        "Children_Cytoplasm_Count",
+        "Number_Object_Number"
+    ]
+
+    cyto_df_columns = [
+        col for col in fov_df.columns if "Cytoplasm-localized" in col
+    ]
+    nuclear_df_columns = [
+        col for col in fov_df.columns if "Nuclear-localized" in col
+    ]
+
+    cyto_df = fov_df[cyto_df_columns + metadata_columns]
+    nuclear_df = fov_df[nuclear_df_columns + metadata_columns]
+    cells_df = fov_df.drop(columns=cyto_df_columns + nuclear_df_columns)
+
+    image_df = pd.DataFrame({
+        # NOTE: this might need to be modified to the actual plate name.
+        "Metadata_Plate": [fov.get_parent().get_parent().name],
+        "Metadata_Well": [fov.get_parent().name],
+        "ImageNumber": [image_number],
+        "TableNumber": [1]
+    })
+
+    cyto_df.to_csv(os.path.join(save_dir, "Cytoplasm.csv"))
+    nuclear_df.to_csv(os.path.join(save_dir, "Nuclei.csv"))
+    cells_df.to_csv(os.path.join(save_dir, "Cells.csv"))
+    image_df.to_csv(os.path.join(save_dir, "Image.csv"))
+
+    # Add entries to the db too.
+    if con:
+        params = {
+            "con": con,
+            "if_exists": "append",
+            "index": False
+        }
+
+        cells_df.to_sql("Cells", **params)
+        cyto_df.to_sql("Cytoplasm", **params)
+        nuclear_df.to_sql("Nuclei", **params)
+        image_df.to_sql("Image", **params)
+
+    return cells_df, cyto_df, nuclear_df, image_df
+
+
+def plate_to_profiler_output(
+    plate: Plate,
+    # broad/workspace/analysis/2021_03_03_Batch13/219973/analysis/
+    analysis_dir: str,
+    # broad/workspace/backend/2021_03_03_Batch13/219973/
+    backend_dir: str,
+    compressed: bool
+):
+    """Creates a Cell Profiler styled output for a plate."""
+    os.makedirs(analysis_dir, exist_ok=True)
+    os.makedirs(backend_dir, exist_ok=True)
+
+    fov_counter = 1
+    load_segmentor = CellposeLoadSegmentor(compressed)
+
+    plate_name = os.path.basename(os.path.normpath(backend_dir))
+    db_path = os.path.join(backend_dir, f"{plate_name}.sqlite")
+
+    if os.path.exists(db_path):
+        os.remove(db_path)
+
+    engine = create_engine(f"sqlite:///{db_path}")
+    con = engine.connect()
+
+    for well in plate.wells:
+        for fov in well.fovs:
+            # Load masks, and cells.
+            load_segmentor.segment_fov(fov)
+            FOVDeserializer.cells_from_csv(fov)
+
+            # Saves into a folder ./analysis/<plate>-<well><site>
+            # Site is only a single number
+
+            site = int(fov.prefix.rsplit("s")[-1])
+            subfolder = f"{plate.name}-{well.name}-{site}"
+            output_folder = os.path.join(analysis_dir, "analysis", subfolder)
+
+            analyzed_fov_to_profiler_output(fov, fov_counter, output_folder, con)
+            fov.deallocate()
+            fov_counter += 1
+
+    CREATE_INDEX_INSTRUCTIONS = [
+        "CREATE INDEX plate_well_image_idx ON Image(Metadata_Plate, Metadata_Well)",
+        "CREATE INDEX table_image_idx ON Image(TableNumber, ImageNumber)",
+        "CREATE INDEX table_image_object_cells_idx ON Cells(TableNumber, ImageNumber, ObjectNumber)",
+        "CREATE INDEX table_image_object_cytoplasm_idx ON Cytoplasm(TableNumber, ImageNumber, ObjectNumber)",
+        "CREATE INDEX table_image_object_nuclei_idx ON Nuclei(TableNumber, ImageNumber, ObjectNumber)"
+    ]
+
+    for ins in CREATE_INDEX_INSTRUCTIONS:
+        con.execute(text(ins))
+
+    con.close()

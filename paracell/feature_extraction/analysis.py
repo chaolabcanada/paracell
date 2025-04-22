@@ -12,9 +12,8 @@ class CellAnalysisMixin(ABC):
     name: str
     prefix: str
 
-    @classmethod
     @abstractmethod
-    def analyze_cell(cls, cell: Cell, fov: FOV) -> bool:
+    def analyze_cell(self, cell: Cell, fov: FOV) -> bool:
         """Add statistics to a cell.
 
         Preconditions:

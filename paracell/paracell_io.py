@@ -4,14 +4,11 @@ from abc import ABC, abstractmethod
 import os
 import json
 import uuid
-import warnings
 import glob
 import pandas as pd
-import numpy as np
 from paracell.paradata import Plate, Well, FOV, Cell
 import paracell.segmentation.segmentors as segmentors
-from paracell.manager import PlateFactory, WellManager, FOVManager
-from paracell.improcess import manipulation as manip
+from paracell.manager import PlateFactory
 from paracell.paralog import get_paralogger
 
 class Deserializer(ABC):
@@ -61,9 +58,18 @@ class CellDeserializer(Deserializer):
         cell = Cell(outline_idx=cell_outline_idx, cell_uuid=cell_uuid)
         cell.set_parent_fov(parent)
 
+        # Add back cell level metadata
+        CELL_METADATA = [
+            "METADATA__Segmentation_Probability"
+        ]
+
+        for stat in CELL_METADATA:
+            if stat in cell_dict:
+                cell.add_statistic(stat, cell_dict[stat])
+
         # Add statistics to cell
         for k, v in cell_dict.items():
-            if k.startswith("METADATA__"):
+            if k.startswith("METADATA__") or k == "index":
                 continue
 
             # add cell statistics
@@ -94,6 +100,7 @@ class FOVDeserializer(Deserializer):
         fov.set_parent_path(fov_dict["METADATA__ParentPath"])
         fov.set_seg_path(fov_dict["METADATA__SegOutputPath"])
         fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
+        fov._imdata_path = fov_dict["METADATA__ImageLevelOutputPath"]
 
         if segmentor:
             return cls.read_cells(fov, segmentor)
@@ -111,27 +118,48 @@ class FOVDeserializer(Deserializer):
         Returns:
             FOV: FOV object with cells loaded into it.
         """
-        logger = get_paralogger()
-
         # Load segmentation data into FOV object
         fov.set_seg_path(segmentor.get_seg_path(fov))
         segmentor.segment_fov(fov, update_fov=True)
 
         # Read cell CSV and load them into the FOV
-        cell_csv_path = fov.csv_path
+        FOVDeserializer.cells_from_csv(fov)
+        return fov
+
+    @staticmethod
+    def cells_from_csv(fov: FOV) -> bool:
+        """Replaces the FOV cells with cells that are
+        from the FOV's corresponding cells csv file.
+
+        Precondition:
+            - FOV must have channels loaded and be segmented.
+            - FOV's csv_path is set, ie not None.
+
+        Args:
+            fov (FOV): FOV to construct cells on.
         
-        # Turns into a list of dictionaries
+        Returns:
+            bool: If the cells were loaded successfully.
+        """
+        logger = get_paralogger()
+
+        csv_path = fov.csv_path
+
         try:
             cell_records = (
-                pd.read_csv(cell_csv_path, engine="pyarrow")
+                pd.read_csv(csv_path, engine="pyarrow")
                 .reset_index()
                 .to_dict(orient="records")
             )
-        except:
-            logger.warning(f"Could not read cell CSV file at {cell_csv_path}. Skipping cell loading.")
-            return fov
+        except Exception as _:
+            logger.warning(
+                "Failed to read cell records at %s",
+                csv_path
+            )
+            return False
 
-        # Iterate through the rows of the cell dataframe
+        fov._cells = []
+
         for cell_dict in cell_records:
             # Check if the cell belongs to the current FOV
             if cell_dict["METADATA__FOV_UUID"] != fov._uuid.hex:
@@ -140,13 +168,14 @@ class FOVDeserializer(Deserializer):
                 )
                 continue
 
-            # Construct Cell object and outlines
+            # Construct Cell object with stats.
             curr_cell: Cell = CellDeserializer.from_dict(cell_dict, parent=fov)
 
-            # Load outlines for the cell
+            # Add cell to FOV and create mask, bbox, outline props
             fov.add_cell(curr_cell)
+            curr_cell.update_seg(curr_cell.outline_idx)
 
-        return fov
+        return True
 
     @classmethod
     def from_json(cls, fpath: str, segmentor: segmentors.Segmentor) -> FOV:
@@ -240,12 +269,12 @@ class PlateDeserializer(Deserializer):
             for fov_path in fov_paths:
                 with open(fov_path, "r") as f:
                     fov_dict = json.load(f)
-                    
+
                     print(f"Loading FOV {fov_dict['METADATA__Prefix']}... CSV output path - {fov_dict['METADATA__CSVOutputPath']}")
                     fov = FOVDeserializer.from_dict(fov_dict, segmentor=None)
                     fov.set_parent(well)
                     well.add_fov(fov)
-            
+
             plate.add_well(well)
 
         return plate
