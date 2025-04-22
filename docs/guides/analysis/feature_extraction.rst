@@ -15,7 +15,8 @@ First, a ``config.yaml`` file is needed. Create a file named ``config.yaml``. Th
    image_dir: /path/to/raw/images
    output_dir: /path/to/save/analysis
    channels: [DAPI, Cyan, Cy3, Cy5, FITC]
-   is_new_plate: true
+   save_analysis_mode: overwrite
+   seg_override: false
    quality_control: true
    well_range: [0, null]
    n_workers: 5
@@ -26,7 +27,6 @@ First, a ``config.yaml`` file is needed. Create a file named ``config.yaml``. Th
    segmentation_config:
       channels: [DAPI, Cyan, FITC]
       seg_model_path: "/mnt/FNX/paracell2_outputs/three_channel_models/3ch_gfp_fs_v3/3ch_gfp_fs_v3.pt"
-      seg_override: false
       save_compressed: true
       batch_size: 5
       load_workers: 2
