@@ -2,11 +2,10 @@ import logging
 import os
 from dataclasses import asdict
 import typer
-import yaml
+import json
 import torch
 from torch import optim
 from torch.utils.data import DataLoader
-from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 from torch.utils.tensorboard import SummaryWriter
 from cellpose.models import CellposeModel
 
@@ -161,12 +160,23 @@ def train_pipeline(config: CellposeTrainConfig):
                     # overwrite best‐model file each time we improve
                     best_path = os.path.join(save_dir, config.model.name + "_best" + f"_epoch_{epoch}.pt")
                     cp_model.net.save_model(best_path)
+
+                    summary_path = best_path.replace(".pt", ".json")
+                    with open(summary_path, "w") as f:
+                        json.dump({
+                            "epoch": epoch,
+                            "metric": metric_name,
+                            "value": current,
+                            "all_metrics": eval_results  # Optional: store full AP/AR suite
+                        }, f, indent=2)
                 else:
                     epochs_no_improve += 1
                     train_logger.info(
                         "  No improvement in %s for %d eval(s).",
                         metric_name, epochs_no_improve
                     )
+                    # worse_path = os.path.join(save_dir, config.model.name + "_worse" + f"_epoch_{epoch}.pt")
+                    # cp_model.net.save_model(worse_path)
                     if config.training.early_stop and epochs_no_improve >= patience:
                         train_logger.info(
                             "Early stopping triggered after %d evals with no"
