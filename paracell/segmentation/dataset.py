@@ -16,7 +16,7 @@ class CellposeDataset(Dataset):
         mask_paths,
         transforms=None,
         resize=None,
-        normalize=True,
+        normalize=False,
         test_mode=False
     ):
         """
@@ -78,20 +78,7 @@ class CellposeDataset(Dataset):
         flows = flows[1:4]
 
         # --------------------
-        # 3) (Optional) Resize image, mask, and flows
-        # --------------------
-        if self.resize is not None:
-            w, h = self.resize
-            image = cv2.resize(image, (w, h), interpolation=cv2.INTER_LINEAR)
-            mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
-            resized_flows = []
-            for c in range(flows.shape[0]):
-                flow_c = cv2.resize(flows[c], (w, h), interpolation=cv2.INTER_LINEAR)
-                resized_flows.append(flow_c)
-            flows = np.stack(resized_flows, axis=0)  # shape (3, h, w)
-
-        # --------------------
-        # 4) (Optional) narmalize
+        # 3) (Optional) narmalize
         # --------------------
         if self.normalize:
             image = normalize_img(image, normalize=True, axis=-1)
@@ -113,7 +100,7 @@ class CellposeDataset(Dataset):
         sample = (image, target)
 
         # --------------------
-        # 5) (Optional) apply the transformations (only on image and masks)
+        # 4) (Optional) apply the transformations (only on image and flows)
         # --------------------
         if self.transforms and not self.test_mode:
             sample = self.transforms(sample)

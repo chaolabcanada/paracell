@@ -85,7 +85,7 @@ def eval_checkpoint_model(
     """
     # Eval and save to tensorboard.
     evaluator, loss = evaluate_cellpose_model(
-        model, dataloader, coco_ds, int(model.net.diam_mean), include_loss=True
+        dataloader, model=model, coco_ds=coco_ds, img_diam=int(model.net.diam_mean), include_loss=True
     )
     if isinstance(evaluator, dict):
         eval_results = evaluator
