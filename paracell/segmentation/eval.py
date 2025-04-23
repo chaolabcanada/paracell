@@ -307,22 +307,25 @@ def evaluate(
 
 
 def evaluate_cellpose_model(
-    model: CellposeModel,
     dataloader: DataLoader[CellposeDataset],
+    model: Optional[CellposeModel] = None,
+    model_path: Optional[str] = None,
     coco_ds: Optional[COCO] = None,
     img_diam: int = 30,
     iou_type: str = "segm",
     include_loss: bool = False
 ) -> Tuple[Union[COCOeval, dict], float]:
-    """Evaluate the cellpose model on the cellpose dataset.
+    """Evaluate a Cellpose model, either using an existing instance or by
+    loading from disk.
 
     Note: Due to tiling, the loss computed may be slightly different\
         compared to that of the training loop.
 
     Args:
-        model(CellposeModel): The cellpose model to evaluate.
         dataloader(DataLoader[CellposeDataset]): The dataloader of the cellpose dataset.
             The underlying dataset needs to be in test mode, without image transforms.
+        model: (optional) a pre-loaded CellposeModel instance.
+        model_path: (optional) path to a checkpoint to load.
         coco_ds(COCO, optional): COCO dataset loaded from dataloader.
         img_diam(int): Median cell diamater of the cells in the images.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
@@ -332,6 +335,12 @@ def evaluate_cellpose_model(
         Tuple[COCOeval | dict, float]: The evaluator or dictionary, and the loss.\
             Loss is nan if there are no predictions or if not requested.
     """
+
+    if model is None:
+        if model_path is None:
+            raise ValueError("Must provide either a `model` instance or a `model_path` to load from.")
+        # load from checkpoint
+        model = CellposeModel(pretrained_model=model_path)
 
     test_loss_total = 0
     test_image_count = 0
