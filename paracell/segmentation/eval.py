@@ -325,7 +325,7 @@ def evaluate_cellpose_model(
         dataloader(DataLoader[CellposeDataset]): The dataloader of the cellpose dataset.
             The underlying dataset needs to be in test mode, without image transforms.
         model: (optional) a pre-loaded CellposeModel instance.
-        model_path: (optional) path to a checkpoint to load.
+        model_path: (optional) path to a checkpoint to load if user wants to evaluate a pretrained model.
         coco_ds(COCO, optional): COCO dataset loaded from dataloader.
         img_diam(int): Median cell diamater of the cells in the images.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
