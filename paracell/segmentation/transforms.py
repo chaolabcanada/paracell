@@ -29,8 +29,8 @@ class RandomRotate(nn.Module):
     """
     Randomly rotate the (image, mask, flows) by an angle in [0, max_angle).
     Applies:
-      1) A spatial rotation to the image, mask, and flows.
-      2) A vector rotation to the flows' (flowY, flowX).
+    1. A spatial rotation to the image, mask, and flows.
+    2. A vector rotation to the flows' (flowY, flowX).
 
     The mask is rotated with nearest-neighbor interpolation.
     The image & flows use bilinear interpolation.
