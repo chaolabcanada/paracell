@@ -70,7 +70,7 @@ def eval_checkpoint_model(
     learning_rate: float,
     writer: SummaryWriter,
     epoch: int
-) -> None:
+) -> dict:
     """Runs eval on the model and saves to tensorboard.
 
     Args:
@@ -113,3 +113,5 @@ def eval_checkpoint_model(
         train_logger.info("Short eval summary:")
         for stat in STATS:
             train_logger.info("  %s: %f", stat, eval_results[stat])
+
+    return eval_results
