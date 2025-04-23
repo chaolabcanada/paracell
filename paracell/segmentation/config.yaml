@@ -1,20 +1,25 @@
 paths:
-  train_dir: /mnt/RSX/cellpose_3ch/Dataset/train
-  validation_dir: /mnt/RSX/cellpose_3ch/Dataset/test
+  train_dir: /mnt/RSX/cellpose_3ch/processed_smaller/train
+  validation_dir: /mnt/RSX/cellpose_3ch/processed_smaller/test
   model_save_path: /mnt/RSX/cellpose_3ch/models
   image_suffix: .tif
   mask_suffix: _seg.npy
 model:
-  name: 3ch_cyto2_300
+  name: 3ch_GFP_early_stop
   cell_diameter: 30
   pretrained_model_path: null
 training:
   learning_rate: 0.1
   batch_size: 16
-  n_epochs: 300
+  n_epochs: 600
   normalize: true
   resize: null # [H, W] otherwise
   n_workers: 8
   save_every: 20
   eval_every: 5
   device: cuda # default for auto detecting cpu/gpu
+  # Early stopping settings:
+  early_stop: true               # Whether to do early stopping
+  early_stop_metric: "AP"      # Which metric to monitor (AP or AP50)
+  early_stop_patience: 5         # How many evals with no improvement before stopping
+  early_stop_min_delta: 0.001   # Minimum increase to count as improvement

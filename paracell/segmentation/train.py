@@ -118,33 +118,88 @@ def train_pipeline(config: CellposeTrainConfig):
     writer = SummaryWriter(os.path.join(save_dir, "tensorboard"))
 
     # 7) Train the model.
+    # for epoch in range(1, config.training.n_epochs + 1):
+    #     # Save the lr at the start of the epoch.
+    #     lr = scheduler.get_last_lr()[-1]
+    #     train_one_epoch(net, optimizer, scheduler, train_loader, writer, epoch, config.training.n_epochs, device)
+
+    #     save_every = config.training.save_every
+    #     # Save the model on checkpoint epochs.
+    #     if epoch % save_every == 0 or epoch == config.training.n_epochs:
+    #         # Name of model, with epoch for all but the final one.
+    #         model_name = config.model.name
+    #         if epoch != config.training.n_epochs:
+    #             model_name += f"_epoch_{epoch}"
+    #         model_name += ".pt"
+
+    #         save_path = os.path.join(
+    #             save_dir,
+    #             model_name
+    #         )
+
+    #         cp_model.net.save_model(save_path)
+        
+    #     eval_every = config.training.eval_every
+    #     # Evaluate the model on eval epochs.
+    #     if epoch % eval_every == 0 or epoch == config.training.n_epochs:
+    #         train_logger.info("Evaluating model at the end of epoch %d...", epoch)
+    #         eval_checkpoint_model(
+    #             cp_model, val_loader, coco_ds,
+    #             lr, writer, epoch
+    #         )
+
+    best_metric = float("-inf")
+    epochs_no_improve = 0
+    metric_name = config.training.early_stop_metric  # e.g. "AP50"
+    patience = config.training.early_stop_patience
+    min_delta = config.training.early_stop_min_delta
+
     for epoch in range(1, config.training.n_epochs + 1):
         # Save the lr at the start of the epoch.
         lr = scheduler.get_last_lr()[-1]
-        train_one_epoch(net, optimizer, scheduler, train_loader, writer, epoch, config.training.n_epochs, device)
+        train_one_epoch(net, optimizer, scheduler, train_loader,
+                        writer, epoch, config.training.n_epochs, device)
 
+        # Checkpoint save
         save_every = config.training.save_every
-        # Save the model on checkpoint epochs.
         if epoch % save_every == 0 or epoch == config.training.n_epochs:
-            # Name of model, with epoch for all but the final one.
-            model_name = config.model.name
+            fname = config.model.name
             if epoch != config.training.n_epochs:
-                model_name += f"_epoch_{epoch}"
-            model_name += ".pt"
-
-            save_path = os.path.join(
-                save_dir,
-                model_name
-            )
-
+                fname += f"_epoch_{epoch}"
+            save_path = os.path.join(save_dir, fname + ".pt")
             cp_model.net.save_model(save_path)
-        
+
+        # Evaluation + early stopping
         eval_every = config.training.eval_every
-        # Evaluate the model on eval epochs.
-        if epoch % eval_every == 0 or epoch == config.training.n_epochs:
-            train_logger.info("Evaluating model at the end of epoch %d...", epoch)
-            eval_checkpoint_model(
+        if (epoch % eval_every == 0) or (epoch == config.training.n_epochs):
+            train_logger.info("Evaluating model at end of epoch %d...", epoch)
+            eval_results = eval_checkpoint_model(
                 cp_model, val_loader, coco_ds,
                 lr, writer, epoch
             )
-
+            current = eval_results.get(metric_name, None)
+            if current is None:
+                train_logger.warning("Metric %s not found in eval results!", metric_name)
+            else:
+                if current > best_metric + min_delta:
+                    train_logger.info(
+                        "  New best %s: %.4f (was %.4f). Saving best model.",
+                        metric_name, current, best_metric
+                    )
+                    best_metric = current
+                    epochs_no_improve = 0
+                    # overwrite best‐model file each time we improve
+                    best_path = os.path.join(save_dir, config.model.name + "_best" + f"_epoch_{epoch}.pt")
+                    cp_model.net.save_model(best_path)
+                else:
+                    epochs_no_improve += 1
+                    train_logger.info(
+                        "  No improvement in %s for %d eval(s).",
+                        metric_name, epochs_no_improve
+                    )
+                    if config.training.early_stop and epochs_no_improve >= patience:
+                        train_logger.info(
+                            "Early stopping triggered after %d evals with no"
+                            " improvement on %s.", patience, metric_name
+                        )
+                        break
