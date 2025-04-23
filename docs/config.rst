@@ -115,6 +115,10 @@ Full Configuration Example
       save_every: 20
       eval_every: 5
       device: default
+      early_stop: false
+      early_stop_metric: "AP"
+      early_stop_patience: 5
+      early_stop_min_delta: 0.001
 
 Config Fields
 ^^^^^^^^^^^^^
@@ -138,6 +142,10 @@ Config Fields
    - ``save_every``: How often to save a checkpoint model.
    - ``eval_every``: How often to run COCO eval on the model.
    - ``device``: PyTorch device. Use ``default`` to automatically detect GPU or CPU.
+   - ``early_stop``: Whether to do early stopping.
+   - ``early_stop_metric``: Which metric to monitor (AP or AP50).
+   - ``early_stop_patience``: How many evals with no improvement before stopping.
+   - ``early_stop_min_delta``: Minimum increase to count as improvement.
 
 .. note::
 
