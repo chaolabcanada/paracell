@@ -33,6 +33,12 @@ class TrainingConfig:
     eval_every: int
     device: str
 
+    # Early stopping params
+    early_stop: bool = False
+    early_stop_metric: str = "AP50"
+    early_stop_patience: int = 5
+    early_stop_min_delta: float = 0.0
+
 
 @dataclass
 class CellposeTrainConfig:
