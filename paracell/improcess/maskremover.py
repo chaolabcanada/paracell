@@ -7,6 +7,7 @@ import torch
 from cellpose import dynamics
 from paracell.paradata import FOV
 from paracell.paralog import get_paralogger
+from paracell.utils.io import load_seg
 
 def calculate_num_cells(mask_or_outline: np.ndarray) -> int:
     """Calculate the number of cells in a mask.
@@ -154,7 +155,7 @@ def export_filtered_dat(
         numpy object that can be saved using np.save -> FOV_seg_filtered.npy.
     """
     # Load data from segmentation path
-    dat = np.load(fov.seg_path, allow_pickle=True).item()
+    dat = load_seg(fov.seg_path)
 
     # This is to help with pseudolabelling.
     if save_gui_data:
@@ -193,9 +194,12 @@ def export_filtered_dat(
 
     # Export to file
     if filtered_seg_dest == "":
-        filtered_seg_dest = fov.seg_path.replace("_seg.npy", "_filtered_seg.npy")
+        filtered_seg_dest = fov.seg_path.replace("_seg.np", "_filtered_seg.np")
 
-    np.save(filtered_seg_dest, dat, allow_pickle=True)
+    if fov.seg_path.endswith("npy"):
+        np.save(filtered_seg_dest, dat, allow_pickle=True)
+    else:
+        np.savez_compressed(filtered_seg_dest, dat, allow_pickle=True)
 
     get_paralogger().debug(
         f"Exported {fov.prefix}'s filtered masks and outlines to {filtered_seg_dest}!"

@@ -7,8 +7,10 @@ import torch
 
 from cellpose import models, utils
 from paracell.paradata import FOV
+from paracell.paralog import get_paralogger
 import paracell.improcess.manipulation as manip
 from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
+from paracell.utils.io import load_seg
 
 
 class SegmentationOutput:
@@ -121,10 +123,24 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
     def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
                     update_fov: Optional[bool] = True) -> CellposeSegmentationOutput:
         seg_path = self.get_seg_path(fov)
-        dat = np.load(seg_path, allow_pickle=True)
-        if isinstance(dat, np.lib.npyio.NpzFile):
-            dat = dat["arr_0"]
-        dat = dat.item()
+
+        # Try loading loading the other format(npz vs npz).
+        if not os.path.exists(seg_path):
+            if seg_path.endswith("npz"):
+                suffix, other_suffix = ["npz", "npy"]
+            else:
+                suffix, other_suffix = [seg_path[-3:], "npz"]
+            
+            seg_path = seg_path[:-3] + other_suffix
+            if os.path.exists(seg_path):
+                get_paralogger().warning(
+                    "Loaded %s instead of %s. Double check segmentor compression settings!",
+                    other_suffix, suffix
+                )
+            else:
+                raise ValueError("Seg file not found when using load segmentor.")
+
+        dat = load_seg(seg_path)
 
         masks = dat["masks"]
         outlines = dat["outlines"]
@@ -169,10 +185,42 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         return self._model is not None
 
     def get_seg_input(self, fov: FOV) -> np.ndarray:
-        """Get segmentation input for FOV."""
-        return np.dstack([
-            fov.get_channel(channel) for channel in self._seg_chans
-        ])
+        """Get segmentation input, stacked channels in order, for FOV.
+
+        Missing channels will be zeros with the shape of the other
+        channels of the FOV.
+
+        Args:
+            fov (FOV): FOV to generate the stacked image of.
+        
+        Raises:
+            ValueError: when the FOV has no channels.
+        
+        Returns:
+            np.ndarray: stacked image
+        """
+        if not fov.is_channels_loaded():
+            raise ValueError("No channels present on FOV when creating seg input.")
+
+        # Get the H, W of the FOV channels for filling in
+        # missing channels.
+        sample_channel = [
+            chan for chan in fov.channels.values() if
+            chan is not None
+        ][0]
+        height, width = sample_channel.shape[-2:]
+        ordered_chans = []
+
+        for channel in self._seg_chans:
+            if (channel not in fov.channels.keys() or
+                fov.get_channel(channel) is None):
+                chan = np.zeros((height, width), dtype=np.uint16)
+            else:
+                chan = fov.get_channel(channel)
+
+            ordered_chans.append(chan)
+
+        return np.dstack(ordered_chans)
 
     @abstractmethod
     def segment_images(self, images: List[np.ndarray]) -> List[SegmentationOutputGeneric]:
