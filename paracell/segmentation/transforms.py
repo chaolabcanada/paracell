@@ -21,8 +21,8 @@ def get_transform(train: bool):
     """
     if train:
         transforms = v2.Compose([
+            # RandomResize(scale_range=(0.75, 1.25), p=0.8),
             RandomCrop(crop_size=256, p=1.0),
-            RandomResize(scale_range=(0.75, 1.25), p=0.8),
             RandomRotate(p=0.5, max_angle=180.0),
             RandomFlip(p=0.5),
             

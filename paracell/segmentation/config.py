@@ -27,7 +27,6 @@ class TrainingConfig:
     batch_size: int
     n_epochs: int
     normalize: bool
-    resize: Optional[Tuple[int, int]]
     n_workers: int
     save_every: int
     eval_every: int
@@ -57,10 +56,6 @@ def get_training_config(config_path: str) -> CellposeTrainConfig:
         config.training.device == "default"):
         default_device = "cuda" if torch.cuda.is_available() else "cpu"
         config.training.device = default_device
-
-    # Make resize a tuple if it's not None.
-    if config.training.resize is not None:
-        config.training.resize = tuple(config.training.resize)
 
     return config
 

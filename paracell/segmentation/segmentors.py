@@ -1,9 +1,8 @@
 import os
-from abc import ABC, abstractmethod
-from typing import List, Union, Optional, Generic, TypeVar
-
 import numpy as np
 import torch
+from abc import ABC, abstractmethod
+from typing import List, Union, Optional, Generic, TypeVar
 
 from cellpose import models, utils
 from paracell.paradata import FOV
@@ -14,6 +13,7 @@ from paracell.utils.io import load_seg
 
 
 class SegmentationOutput:
+    """Base class for anything related to the segmentation of FOVs."""
     def __init__(self, masks: np.ndarray, outlines: np.ndarray):
         self.masks = masks
         self.outlines = outlines
@@ -26,6 +26,7 @@ class SegmentationOutput:
 
 
 class CellposeSegmentationOutput(SegmentationOutput):
+    """Segmentation output for Cellpose."""
     def __init__(self, masks: np.ndarray, outlines: np.ndarray,
                  flows: np.ndarray, mask_probabilities: Optional[np.ndarray] = None):
         super().__init__(masks, outlines)

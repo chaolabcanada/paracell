@@ -51,7 +51,6 @@ def train_pipeline(config: CellposeTrainConfig):
             config.paths.image_suffix,
             config.paths.mask_suffix
         ),
-        resize=config.training.resize,
         transforms=get_transform(train=True),
         normalize=config.training.normalize,
         test_mode=False
@@ -64,7 +63,6 @@ def train_pipeline(config: CellposeTrainConfig):
             config.paths.image_suffix,
             config.paths.mask_suffix
         ),
-        resize=config.training.resize,
         normalize=config.training.normalize,
         test_mode=True
     )
