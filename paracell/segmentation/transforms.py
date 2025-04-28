@@ -12,13 +12,20 @@ from torchvision.transforms.functional import InterpolationMode
 def get_transform(train: bool):
     """
     Get the transformations to be applied to both image and target (mask/bboxes).
+
+    Args:
+        train(bool): Whether to get the training or validation transforms.
+
+    Returns:
+        torchvision.transforms.Compose: The transformations to be applied.
     """
     if train:
         transforms = v2.Compose([
+            RandomCrop(crop_size=256, p=1.0),
             RandomResize(scale_range=(0.75, 1.25), p=0.8),
             RandomRotate(p=0.5, max_angle=180.0),
             RandomFlip(p=0.5),
-            RandomCrop(crop_size=256, p=1.0),
+            
         ])
     else:
         transforms = None
@@ -27,9 +34,9 @@ def get_transform(train: bool):
 
 class RandomRotate(nn.Module):
     """
-    Randomly rotate the (image, mask, flows) by an angle in [0, max_angle).
+    Randomly rotate the (image, flows) by an angle in [0, max_angle).
     Applies:
-    1. A spatial rotation to the image, mask, and flows.
+    1. A spatial rotation to the image and flows.
     2. A vector rotation to the flows' (flowY, flowX).
 
     The mask is rotated with nearest-neighbor interpolation.
@@ -98,8 +105,6 @@ class RandomFlip(nn.Module):
     """
     Randomly flips (image, flows) horizontally or vertically with probability `p`.
     Updates the flow vector directions correctly.
-
-    Does NOT flip the mask (as per your requirements).
     """
     def __init__(self, p: float = 0.5):
         super().__init__()
