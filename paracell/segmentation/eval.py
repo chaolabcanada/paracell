@@ -14,6 +14,9 @@ from paracell.segmentation.utils import collate_fn, get_cell_probabilities, _los
 
 
 class HiddenPrints:
+    """
+    Context manager to suppress print statements.
+    """
     def __enter__(self):
         self._original_stdout = sys.stdout
         sys.stdout = open(os.devnull, 'w')
@@ -48,10 +51,17 @@ def cellpose_masks_to_rles(masks: np.ndarray) -> List[dict]:
 
 
 def _iou_properties(binary_mask: np.ndarray, iou_type: str) -> dict:
-    """Calculates iou specific properties for a binary mask."""
+    """Calculates iou specific properties for a binary mask.
+
+    Args:
+        binary_mask(np.ndarray): A binary mask.
+        iou_type(str): The type of iou to use. Only bbox and segm are supported.
+
+    Returns:
+        dict: The properties of the binary mask.
+    """
     area = 0
     props = {}
-
     if iou_type == "segm":
         binary_mask = np.asfortranarray(binary_mask)
         rle = mask_utils.encode(binary_mask)
@@ -75,23 +85,26 @@ def _iou_properties(binary_mask: np.ndarray, iou_type: str) -> dict:
     return props
 
 
-def _binary_mask_to_annotation(
-    binary_mask: np.ndarray,
-    iou_type: str
-) -> dict:
-    """Convert a binary mask to a COCO annotation."""
+def _binary_mask_to_annotation(binary_mask: np.ndarray, iou_type: str) -> dict:
+    """Convert a binary mask to a COCO annotation.
+
+    Args:
+        binary_mask(np.ndarray): A binary mask.
+        iou_type(str): The type of iou to use. Only bbox and segm are supported.
+
+    Returns:
+        dict: Dictionary with COCO annotation fields for a single object, including category,
+        area, segmentation or bounding box, and iscrowd flag.
+    """
     return {
         "category_id": 1,
         **_iou_properties(binary_mask, iou_type),
         "iscrowd": 0
     }
 
-def _cellpose_masks_to_coco(
-    masks: np.ndarray,
-    image_id: int,
-    annotation_start_id: int,
-    iou_type: str = "segm"
-) -> Tuple[dict, dict]:
+
+def _cellpose_masks_to_coco(masks: np.ndarray, image_id: int, annotation_start_id: int,
+                            iou_type: str = "segm") -> Tuple[dict, dict]:
     """Convert cellpose masks to the coco dataset format.
     This includes the image and annotations.
 
@@ -100,6 +113,7 @@ def _cellpose_masks_to_coco(
         image_id(int): Image id.
         annotation_start_id(int): The id of the first annotation.
         iou_type(str): The type of iou to use. Only bbox and segm are supported.
+
     Returns:
         Tuple[dict, dict]: coco image and annotation entry respectively.
     """
@@ -124,12 +138,8 @@ def _cellpose_masks_to_coco(
     return image_dict, annotations
 
 
-def pred_masks_to_annotations(
-    pred_masks: np.ndarray,
-    image_id: int,
-    flows: Optional[np.ndarray] = None,
-    iou_type: str = "segm"
-) -> List[dict]:
+def pred_masks_to_annotations( pred_masks: np.ndarray, image_id: int,
+                              flows: Optional[np.ndarray] = None, iou_type: str = "segm") -> List[dict]:
     """Convert predicted masks to COCO annotations.
 
     Args:
@@ -255,12 +265,8 @@ GetPredictionsType = Callable[
 ]
 
 
-def evaluate(
-    dataloader: DataLoader[CellposeDataset],
-    get_predictions: GetPredictionsType,
-    iou_type: str,
-    coco_ds: Optional[COCO] = None
-) -> Union[COCOeval, dict]:
+def evaluate( dataloader: DataLoader[CellposeDataset], get_predictions: GetPredictionsType,
+             iou_type: str, coco_ds: Optional[COCO] = None) -> Union[COCOeval, dict]:
     """Evaluate a generic model on the cellpose dataset.
 
     Args:
@@ -306,15 +312,9 @@ def evaluate(
     return coco_eval
 
 
-def evaluate_cellpose_model(
-    dataloader: DataLoader[CellposeDataset],
-    model: Optional[CellposeModel] = None,
-    model_path: Optional[str] = None,
-    coco_ds: Optional[COCO] = None,
-    img_diam: int = 30,
-    iou_type: str = "segm",
-    include_loss: bool = False
-) -> Tuple[Union[COCOeval, dict], float]:
+def evaluate_cellpose_model( dataloader: DataLoader[CellposeDataset], model: Optional[CellposeModel] = None,
+                            model_path: Optional[str] = None, coco_ds: Optional[COCO] = None, img_diam: int = 30,
+                            iou_type: str = "segm", include_loss: bool = False) -> Tuple[Union[COCOeval, dict], float]:
     """Evaluate a Cellpose model, either using an existing instance or by
     loading from disk.
 
@@ -340,7 +340,7 @@ def evaluate_cellpose_model(
         if model_path is None:
             raise ValueError("Must provide either a `model` instance or a `model_path` to load from.")
         # load from checkpoint
-        model = CellposeModel(pretrained_model=model_path)
+        model = CellposeModel(pretrained_model=model_path, nchan=3)
 
     test_loss_total = 0
     test_image_count = 0
@@ -366,12 +366,11 @@ def evaluate_cellpose_model(
             # the same size.
             for flow, target in zip(flows, targets):
                 gt_flows = target["flows"]
+                # Cellpose flows: [0]=Y flow, [1]=X flow, [2]=CellProb
                 pred_flows = np.dstack([
-                    # TODO: figure out if the order is XY or YX.
-                    # Swapping them does not seem to make a large difference.
-                    flow[1][0],
-                    flow[1][1],
-                    flow[2]
+                    flow[1][0],  # Y flow
+                    flow[1][1],  # X flow
+                    flow[2]      # CellProb
                 ]).transpose(2, 0, 1)
                 pred_flows = torch.from_numpy(pred_flows).to(model.device)
 
