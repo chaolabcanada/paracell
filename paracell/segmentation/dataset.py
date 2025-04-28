@@ -15,7 +15,6 @@ class CellposeDataset(Dataset):
         image_paths, 
         mask_paths,
         transforms=None,
-        resize=None,
         normalize=False,
         test_mode=False
     ):
@@ -26,9 +25,8 @@ class CellposeDataset(Dataset):
                                'masks' & 'cl_computed_flows'.
             transforms (callable, optional): v2 transforms that accept a sample dict 
                                              {"image":..., "mask":...}.
-            resize (tuple, optional): (width, height) for resizing.
             normalize (bool, optional): If True, scales image pixel values to [0,1].
-            test_mode (bool, optional): Test mode returns the raw images as numpy\
+            test_mode (bool, optional): Test mode returns the raw images as numpy
                 arrays, uncroped and unaugmented.
         """
         assert len(image_paths) == len(mask_paths), (
@@ -37,7 +35,6 @@ class CellposeDataset(Dataset):
         self.image_paths = image_paths
         self.mask_paths = mask_paths
         self.transforms = transforms
-        self.resize = resize
         self.normalize = normalize
         self.test_mode = test_mode
 
@@ -45,18 +42,14 @@ class CellposeDataset(Dataset):
         return len(self.image_paths)
 
     def __getitem__(self, idx):
-        # --------------------
         # 1) Load the image (as BGR, then convert to RGB)
-        # --------------------
         img_path = self.image_paths[idx]
         image_bgr = cv2.imread(img_path, cv2.IMREAD_COLOR)
         if image_bgr is None:
             raise ValueError(f"Image not found or unable to read: {img_path}")
         image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
 
-        # --------------------
         # 2) Load the .npy data => "masks" and "cl_computed_flows"
-        # --------------------
         mask_npy_path = self.mask_paths[idx]
         if not mask_npy_path.endswith('.npy'):
             raise ValueError(f"Expected .npy file for mask, got {mask_npy_path}")
@@ -74,19 +67,14 @@ class CellposeDataset(Dataset):
         if flows is None:
             flows = labels_to_flows([mask], device=torch.device("cpu"))[0]
 
-        # flows[1:4] will be e.g. shape (3, H, W) if that's how you stored them
         flows = flows[1:4]
 
-        # --------------------
         # 3) (Optional) narmalize
-        # --------------------
         if self.normalize:
             image = normalize_img(image, normalize=True, axis=-1)
             image = np.clip(image, 0, 1)
 
-            
         flows = torch.from_numpy(flows)
-
         # If they come back as NumPy arrays, convert them to Torch Tensors.
         if isinstance(image, np.ndarray) and not self.test_mode:
             image = torch.from_numpy(image).permute(2, 0, 1).float()
@@ -99,13 +87,10 @@ class CellposeDataset(Dataset):
 
         sample = (image, target)
 
-        # --------------------
         # 4) (Optional) apply the transformations (only on image and flows)
-        # --------------------
         if self.transforms and not self.test_mode:
             sample = self.transforms(sample)
 
         image, target = sample
 
-        
         return image, target
