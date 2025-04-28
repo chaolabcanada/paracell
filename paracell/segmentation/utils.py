@@ -6,15 +6,13 @@ import cv2
 import torch
 from torch import nn, optim
 import matplotlib
-# Non-interactive backend so we can save plots over SSH
+
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
 from cellpose.transforms import normalize99
 
-###############################################################################
-# Example Loss Function
-###############################################################################
+
 def _loss_fn_seg(lbl: torch.Tensor, y: torch.Tensor, device: torch.device):
     """
     Calculates the loss function between true labels (lbl) and prediction (y).
@@ -46,87 +44,11 @@ def _loss_fn_seg(lbl: torch.Tensor, y: torch.Tensor, device: torch.device):
 
     return loss_flows + loss_cellprob
 
-# def _loss_fn_seg(lbl, y, device):
-#     """
-#     Calculates the loss function between true labels lbl and prediction y.
 
-#     lbl: shape (B, 3, H, W) => [0]=cellprob, [1]=flowY, [2]=flowX
-#     y:   shape (B, 3, H, W) => we expect [0]=flowY, [1]=flowX, [2]=cellprob
-
-#     We'll do MSE on the flows, BCEWithLogits on the cellprob.
-#     """
-#     criterion = nn.MSELoss(reduction="mean")
-#     criterion2 = nn.BCEWithLogitsLoss(reduction="mean")
-
-#     # flows in lbl[:, 1:] => shape (B, 2, H, W)
-#     flows_target = 5.0 * torch.from_numpy(lbl[:, 1:]).to(device)
-#     flows_pred = y[:, :2]  # predicted flowY, flowX
-#     loss_flows = criterion(flows_pred, flows_target) / 2.0
-
-#     # cellprob in lbl[:, 0]
-#     cellprob_target = (torch.from_numpy(lbl[:, 0]) > 0.5).float().to(device)
-#     cellprob_pred = y[:, 2]  # predicted cellprob is channel 2
-#     loss_cellprob = criterion2(cellprob_pred, cellprob_target)
-
-#     return loss_flows + loss_cellprob
-
-###############################################################################
-# Helper to Build Ground Truth from the Dataset Targets
-###############################################################################
-def build_lbl_np(batch_targets):
-    """
-    batch_targets is a list of length B, each entry is a dict with:
-        target["mask"] => shape (H, W)
-        target["flows"] => shape (3, H, W) => [flowY, flowX, ???]
-
-    We'll produce a NumPy array of shape (B, 3, H, W):
-      [0]=cellprob, [1]=flowY, [2]=flowX
-    """
-    all_lbl = []
-    for t in batch_targets:
-        mask = t["mask"]  # shape (H, W), type Torch tensor
-        flows = t["flows"]  # shape (3, H, W), Torch tensor
-
-        mask_np = (mask > 0.5).astype(np.float32)
-        flows_np = flows.astype(np.float32)
-
-        flowY = flows_np[1]
-        flowX = flows_np[2]
-        stacked = np.stack([mask_np, flowY, flowX], axis=0)
-        all_lbl.append(stacked)
-
-    return np.stack(all_lbl, axis=0)  # shape => (B, 3, H, W)
-
-
-################################
 def build_lbl_tensor(batch_targets):
     return torch.stack([t["flows"] for t in batch_targets], dim=0)
-    # all_lbl = []
-    # for t in batch_targets:
-    #     mask = t["mask"]       # torch.Tensor, shape (H, W)
-    #     flows = t["flows"]     # torch.Tensor, shape (3, H, W)
-    #     # print(type(flows))
-    #     # Ensure float32
-    #     # mask = mask.float()
-    #     flows = flows.float()
-
-    #     # Binary mask → cellprob [0 or 1]
-    #     # mask_bin = (mask > 0.5).float()
-    #     mask_np = (mask > 0.5).astype(np.float32)
-    #     # Grab flowY = flows[1], flowX = flows[2]
-    #     flowY = flows[1]
-    #     flowX = flows[2]
-
-    #     stacked = torch.stack([flowY, flowX], dim=0)  # shape (3, H, W)
-    #     all_lbl.append(stacked)
-
-    # return torch.stack(all_lbl, dim=0)  # shape (B, 3, H, W)
 
 
-
-###############################################################################
-# Function to Save Sample Images from the DataLoader
-###############################################################################
 def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
     """
     Iterates over a few batches in the given dataloader,
@@ -193,11 +115,7 @@ def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
                 return  # stop after max_samples
 
 
-def get_lr_scheduler( #issue is we cal it every time we finish a batch. the LR schedular gets reset
-    optimizer: optim.Optimizer,
-    epochs: int,
-    steps_per_epoch: int
-) -> SequentialLR:
+def get_lr_scheduler( optimizer: optim.Optimizer, epochs: int, steps_per_epoch: int) -> SequentialLR:
     """Creates a cosine annealing scheduler with linear warmup.
 
     The warm up period is the first 10 epochs, or less if the total
@@ -212,15 +130,6 @@ def get_lr_scheduler( #issue is we cal it every time we finish a batch. the LR s
     Returns:
         SequentialLR: The scheduler.
     """
-    # warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=min(10, epochs))
-    # # warmup_scheduler = LinearLR(optimizer, start_factor=0.05, total_iters=min(10, epochs)*batch)
-    # if epochs <= 10:
-    #     return warmup_scheduler
-
-    # main_scheduler = CosineAnnealingLR(optimizer, T_max=max(epochs - 10, 0))
-    # scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[10])
-
-    # return scheduler
     total_steps = epochs * steps_per_epoch
     warmup_steps = min(10, epochs) * steps_per_epoch  # warmup in steps
     if total_steps <= warmup_steps:
@@ -235,15 +144,7 @@ def get_lr_scheduler( #issue is we cal it every time we finish a batch. the LR s
     return scheduler
 
 
-###############################################################################
-# Directory Scanning Utility
-###############################################################################
-def gather_image_mask_paths(
-    image_dir: str,
-    mask_dir: str,
-    image_ext: str = ".tif",
-    mask_suffix: str = "_seg.npy",
-) -> Tuple[list, list]:
+def gather_image_mask_paths( image_dir: str, mask_dir: str, image_ext: str = ".tif", mask_suffix: str = "_seg.npy") -> Tuple[list, list]:
     """
     Gathers all image paths in `image_dir` that match `image_ext`.
     For each image named e.g. "foo.tif", expects a corresponding mask
