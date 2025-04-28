@@ -63,14 +63,7 @@ def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_
     return avg_loss
 
 
-def eval_checkpoint_model(
-    model: CellposeModel,
-    dataloader: DataLoader[CellposeDataset],
-    coco_ds: COCO,
-    learning_rate: float,
-    writer: SummaryWriter,
-    epoch: int
-) -> dict:
+def eval_checkpoint_model(model: CellposeModel, dataloader: DataLoader[CellposeDataset], coco_ds: COCO, learning_rate: float, writer: SummaryWriter, epoch: int) -> dict:
     """Runs eval on the model and saves to tensorboard.
 
     Args:
@@ -82,6 +75,9 @@ def eval_checkpoint_model(
             epoch.
         writer (SummaryWriter): Writer for AP, AR, loss and LR.
         epoch (int): One based epoch number.
+
+    Returns:
+        dict: Evaluation results.
     """
     # Eval and save to tensorboard.
     evaluator, loss = evaluate_cellpose_model(
