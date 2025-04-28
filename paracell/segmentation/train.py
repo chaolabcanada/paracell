@@ -21,6 +21,11 @@ app = typer.Typer(pretty_exceptions_enable=False)
 
 
 def train_pipeline(config: CellposeTrainConfig):
+    """Train a Cellpose model.
+
+    Args:
+        config(CellposeTrainConfig): The configuration for the training.
+    """
     train_logger = logging.getLogger(TRAIN_LOGGER_NAME)
 
     # 1) Create the save directory.
@@ -37,9 +42,6 @@ def train_pipeline(config: CellposeTrainConfig):
     # 2) Set up
     device = torch.device(config.training.device)
     train_logger.info(f"Using device: {device}")
-
-    # train_transforms = get_transform(train=True)
-    # val_transforms = get_transform(train=False)
 
     # 3) Create the training & validation datasets
     train_dataset = CellposeDataset(
@@ -75,8 +77,8 @@ def train_pipeline(config: CellposeTrainConfig):
         collate_fn=collate_fn
     )
 
-    # Below function is useful for debugging 
-    # save_sample_images(train_loader, output_dir="/home/adrit/RoughOutputs", max_samples=6)
+    # Below function is useful for debugging and visualizing the training data.
+    # save_sample_images(train_loader, output_dir="/home/adrit/RoughOutputs", max_samples=10)
 
     val_loader = DataLoader(
         val_dataset,
@@ -119,7 +121,7 @@ def train_pipeline(config: CellposeTrainConfig):
     # 7) Train the model.
     best_metric = float("-inf")
     epochs_no_improve = 0
-    metric_name = config.training.early_stop_metric  # e.g. "AP50"
+    metric_name = config.training.early_stop_metric  # e.g. "AP"
     patience = config.training.early_stop_patience
     min_delta = config.training.early_stop_min_delta
 
@@ -167,7 +169,7 @@ def train_pipeline(config: CellposeTrainConfig):
                             "epoch": epoch,
                             "metric": metric_name,
                             "value": current,
-                            "all_metrics": eval_results  # Optional: store full AP/AR suite
+                            "all_metrics": eval_results
                         }, f, indent=2)
                 else:
                     epochs_no_improve += 1
@@ -175,8 +177,7 @@ def train_pipeline(config: CellposeTrainConfig):
                         "  No improvement in %s for %d eval(s).",
                         metric_name, epochs_no_improve
                     )
-                    # worse_path = os.path.join(save_dir, config.model.name + "_worse" + f"_epoch_{epoch}.pt")
-                    # cp_model.net.save_model(worse_path)
+
                     if config.training.early_stop and epochs_no_improve >= patience:
                         train_logger.info(
                             "Early stopping triggered after %d evals with no"
