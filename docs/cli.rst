@@ -106,7 +106,7 @@ Evaluation
 ----------
 .. code-block:: bash
 
-   paracell evaluate <path_to_config>
+   paracell eval <path_to_config>
 
 .. list-table::
    :header-rows: 1
