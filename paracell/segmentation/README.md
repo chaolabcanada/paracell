@@ -52,27 +52,32 @@ python train.py <path_to_config_file>
 ## Configuration File
 The config file looks like:
 ```
-model:
-  name: "cellpose3chan"
-  pretrained_model_path: "path/to/pretrained/model"
-
 paths:
   train_dir: "path/to/train/images"
   validation_dir: "path/to/val/images"
   model_save_path: "models/"
   image_suffix: ".tif"
   mask_suffix: "_seg.npy"
+  
+model:
+  name: "cellpose3chan"
+  cell_diameter: 30
+  pretrained_model_path: "path/to/pretrained/model"
 
 training:
-  device: "cuda"
-  n_epochs: 50
+  learning_rate: 0.1
   batch_size: 4
-  n_workers: 4
-  learning_rate: 0.001
-  resize: null           # e.g. [512, 512] or null to disable
+  n_epochs: 50
   normalize: true
+  n_workers: 4
   save_every: 5
   eval_every: 5
+  device: "cuda"
+  early_stop: false
+  early_stop_metric: "AP"
+  early_stop_patience: 8
+  early_stop_min_delta: 0.001
+
 
 ```
 
