@@ -102,6 +102,27 @@ Training
 
    This command trains a three channel Cellpose model with the Paracell training loop.
 
+Evaluation
+----------
+.. code-block:: bash
+
+   paracell evaluate <path_to_config>
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+   :class: align-left
+
+   * - **Argument**
+     - **Description**
+   * - ``path_to_config``
+     - | Path to the training yaml config.
+       | See :ref:`config <training_script_config>` for format.
+
+**Description**:
+
+   This command evaluates an already trained Cellpose model.
+
 Pseudolabelling
 ---------------
 .. code-block:: bash
