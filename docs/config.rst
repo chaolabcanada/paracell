@@ -110,7 +110,6 @@ Full Configuration Example
       batch_size: 16
       n_epochs: 300
       normalize: true
-      resize: null
       n_workers: 8
       save_every: 20
       eval_every: 5
@@ -137,7 +136,6 @@ Config Fields
    - ``batch_size``: Amount of images per batch.
    - ``n_epochs``: Amount of epochs to train for.
    - ``normalize``: If Cellpose normalization is to be applied. This turns the 1st and 99th percentile intensities into the new min/max values.
-   - ``resize``: ``[H, W]`` array for height, width to resize the images respectively. Or ``null`` to disable resize.
    - ``n_workers``: Amount of workers for loading.
    - ``save_every``: How often to save a checkpoint model.
    - ``eval_every``: How often to run COCO eval on the model.
