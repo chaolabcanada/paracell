@@ -3,7 +3,7 @@ Classes and functions to support analysis of cell painting plates.
 """
 
 import os
-from typing import Optional
+from typing import Optional, List
 from collections import OrderedDict
 import json
 from dataclasses import dataclass
@@ -19,7 +19,16 @@ from paracell.segmentation.segmentors import CellposeLoadSegmentor
 
 
 class CellPaintingFOV(FOV):
+    """Cell painting compatible adapter for FOVs."""
+
     def __init__(self, prefix: str, project_dir: str, channel_to_image_name: dict):
+        """
+        Args:
+            prefix (str): FOV prefix.
+            project_dir (str): Folder containing the images of the FOV.
+            channel_to_image_name (dict): Mapping from channel name to image file name.
+        """
+
         super().__init__(prefix)
 
         self._project_dir = project_dir
@@ -71,6 +80,7 @@ def create_cell_painting_plate(
         plate_name(str): Name of the plate.
         channel_order(list[str]): Order of the channel names corresponding to the\
             w1, w2, ... ordering used by the cell painting pipeline.
+
     Returns:
         A CellPainting plate of CellPaintingFOVs.
     """
@@ -225,6 +235,18 @@ def analyzed_fov_to_profiler_output(
     save_dir: str,
     con: Optional[Connection]
 ):
+    """Converts Paracell extracted features into cell profiler extracted features.
+
+    Note: This has limited support and only outputs:
+        - Analysis folder data, excluding most Image.csv metadata, Experiment.csv, and the outlines.
+        - Data into the SQL database.
+
+    Args:
+        fov (FOV): FOV with cells analyzed to convert.
+        image_number (int): Unique number of the FOV/Image.
+        save_dir (str): Path to analysis folder of the specific FOV.
+        con (Connection, optional): SQL connection.
+    """
     os.makedirs(save_dir, exist_ok=True)
 
     fov_df = fov.cells_to_df()
@@ -317,13 +339,22 @@ def analyzed_fov_to_profiler_output(
 
 def plate_to_profiler_output(
     plate: Plate,
-    # broad/workspace/analysis/2021_03_03_Batch13/219973/analysis/
     analysis_dir: str,
-    # broad/workspace/backend/2021_03_03_Batch13/219973/
     backend_dir: str,
     compressed: bool
 ):
-    """Creates a Cell Profiler styled output for a plate."""
+    """Creates a Cell Profiler styled output for a Paracell plate.
+    
+    Note: This has limited support and only outputs:
+        - Analysis folder data, excluding most Image.csv metadata, Experiment.csv, and the outlines.
+        - Backend folder containing only the SQL database.
+    
+    Args:
+        plate (Plate): Plate in a folder with features extracted.
+        analysis_dir (str): Analysis folder for the plate. Generally workspace/analysis/batch/plate/analysis/
+        backend_dir (str): Backend directory for the plate. Generally workspace/backend/batch/plate/
+        compressed (bool): If Paracell's analysis outputs have compressed seg files.
+    """
     os.makedirs(analysis_dir, exist_ok=True)
     os.makedirs(backend_dir, exist_ok=True)
 
@@ -380,7 +411,18 @@ class PlatePath:
     paracell_output_dir: str
 
 
-def get_plate_paths(images_path, workspace_path, paracell_analysis_dir):
+def get_plate_paths(images_path: str, workspace_path: str, paracell_analysis_dir: str) -> List[PlatePath]:
+    """Get all the plates inside the image directory.
+
+    Args:
+        images_path (str): Path to the images folder in the cell painting dataset.
+        workspace_path (str): Path to the workspace folder in the cell painting dataset.
+        paracell_analysis_dir (str): Path for the Paracell analyses to be saved to.
+
+    Returns:
+        List[PlatePath]: plates
+    """
+
     plates = []
 
     for batch_dir in sorted(os.listdir(images_path)):
