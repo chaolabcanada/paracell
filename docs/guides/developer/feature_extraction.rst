@@ -51,12 +51,3 @@ The classes work the same way as conventional features. Here's an example:
 
    # Access a deep feature
    cell.get_statistic("DINO__DAPI_feature_1")
-
-Summary
--------
-
-Feature extraction in Paracell allows you to:
-- Extract conventional features using computer vision techniques.
-- Extract deep features using neural networks like DINOv2.
-- Access all features through the cell's statistics dictionary.
-- Convert cells with their features to dictionaries for further analysis.
