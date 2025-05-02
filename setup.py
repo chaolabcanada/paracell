@@ -26,7 +26,6 @@ setup(
         "mahotas",
         "pycocotools",
         "plotly",
-        "harmonypy",
         "seaborn",
         "pyarrow",
         "fastparquet",

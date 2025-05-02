@@ -190,8 +190,9 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
 
         for k in fov.channels.keys():
             if k not in colour_dict.keys():
-                raise ValueError(
-                    f"Channel {k} not mapped to colour for RGB DINO feature extraction."
+                logger.warning(
+                    "Channel %s not mapped to colour for RGB DINO feature extraction. Skipping.",
+                    k
                 )
         ims = []
 
@@ -206,6 +207,14 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
             )
 
         for chan_name in colour_dict.keys():
+            if not fov.is_processed_channel(plabel="float32", channel=chan_name):
+                logger.warning(
+                    "Missing required channel %s for RGB DINO feature extraction. Skipping feature extraction on FOV %s.",
+                    chan_name, fov.prefix
+                )
+
+                return
+
             chan_image = fov.get_processed_channel(plabel="float32", channel=chan_name)
             curr_colour = colour_dict[chan_name]
 
