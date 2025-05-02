@@ -6,6 +6,7 @@ import os
 from typing import Optional
 from collections import OrderedDict
 import json
+from dataclasses import dataclass
 from uuid import UUID
 from sqlalchemy import create_engine, Connection, text
 import cv2
@@ -229,14 +230,12 @@ def analyzed_fov_to_profiler_output(
     fov_df = fov.cells_to_df()
     column_shape = (len(fov_df),)
 
-    # Unique one per image number.
-    fov_df["TableNumber"] = np.full(column_shape, fill_value=image_number)
+    # Add cell profiler expected metadata, expected accross all csvs
+    outline_idx_column = fov_df["METADATA__OutlineIdx"]
+
     fov_df["ImageNumber"] = np.full(column_shape, fill_value=image_number)
-    fov_df["ObjectNumber"] = fov_df["METADATA__OutlineIdx"]
-    fov_df["Parent_Nuclei"] = fov_df["METADATA__OutlineIdx"]
-    # Maybe in the future, we can check for cytoplasm.
-    fov_df["Children_Cytoplasm_Count"] = np.ones(column_shape, dtype=np.int32)
-    fov_df["Number_Object_Number"] = np.ones(column_shape, dtype=np.int32)
+    fov_df["ObjectNumber"] = outline_idx_column
+    fov_df["Number_Object_Number"] = outline_idx_column  # TODO: double check the correctness of this
 
     fov_df.drop(columns=[
         col for col in fov_df.columns if col.startswith("METADATA__")
@@ -244,11 +243,8 @@ def analyzed_fov_to_profiler_output(
 
     # Only the cell painting metadata
     metadata_columns = [
-        "TableNumber",
         "ImageNumber",
         "ObjectNumber",
-        "Parent_Nuclei",
-        "Children_Cytoplasm_Count",
         "Number_Object_Number"
     ]
 
@@ -259,16 +255,32 @@ def analyzed_fov_to_profiler_output(
         col for col in fov_df.columns if "Nuclear-localized" in col
     ]
 
-    cyto_df = fov_df[cyto_df_columns + metadata_columns]
-    nuclear_df = fov_df[nuclear_df_columns + metadata_columns]
-    cells_df = fov_df.drop(columns=cyto_df_columns + nuclear_df_columns)
+    cyto_df = fov_df[cyto_df_columns + metadata_columns].copy()
+    nuclear_df = fov_df[nuclear_df_columns + metadata_columns].copy()
+    cells_df = fov_df.drop(columns=cyto_df_columns + nuclear_df_columns).copy()
+
+    # Add the cell/cyto/nuclei relational metadata. They are lots of duplicate
+    # one columns and outline_idx due to the way our data is structured.
+    one_column = np.ones(column_shape, dtype=np.int32)
+
+    # Cells
+    cells_df["Children_Cytoplasm_Count"] = one_column
+    cells_df["Parent_Nuclei"] = outline_idx_column
+
+    # Nuclei
+    nuclear_df["Children_Cells_Count"] = one_column
+    nuclear_df["Children_Cytoplasm_Count"] = one_column
+
+    # Cytoplasm
+    cyto_df["Parent_Cells"] = outline_idx_column
+    cyto_df["Parent_Nuclei"] = outline_idx_column
 
     image_df = pd.DataFrame({
         # NOTE: this might need to be modified to the actual plate name.
         "Metadata_Plate": [fov.get_parent().get_parent().name],
         "Metadata_Well": [fov.get_parent().name],
         "ImageNumber": [image_number],
-        "TableNumber": [1]
+        "TableNumber": [image_number]
     })
 
     cyto_df.to_csv(os.path.join(save_dir, "Cytoplasm.csv"))
@@ -284,9 +296,20 @@ def analyzed_fov_to_profiler_output(
             "index": False
         }
 
-        cells_df.to_sql("Cells", **params)
-        cyto_df.to_sql("Cytoplasm", **params)
-        nuclear_df.to_sql("Nuclei", **params)
+        # sql specific metadata
+        metadata_columns.append("TableNumber")
+
+        tables = [("Cells", cells_df), ("Cytoplasm", cyto_df), ("Nuclei", nuclear_df)]
+        for prefix, df in tables:
+            # Unique one per image number.
+            df["TableNumber"] = np.full(column_shape, fill_value=image_number)
+
+            col_renaming = {
+                col: f"{prefix}_{col}" for col in df.columns if col not in metadata_columns
+            }
+            df = df.rename(columns=col_renaming)
+            df.to_sql(prefix, **params)
+
         image_df.to_sql("Image", **params)
 
     return cells_df, cyto_df, nuclear_df, image_df
@@ -345,3 +368,42 @@ def plate_to_profiler_output(
         con.execute(text(ins))
 
     con.close()
+
+
+@dataclass
+class PlatePath:
+    batch: str
+    plate: str
+    image_dir: str
+    analysis_dir: str
+    metadata_dir: str
+    paracell_output_dir: str
+
+
+def get_plate_paths(images_path, workspace_path, paracell_analysis_dir):
+    plates = []
+
+    for batch_dir in sorted(os.listdir(images_path)):
+        batch_dir_path = os.path.join(images_path, batch_dir)
+
+        if not os.path.isdir(batch_dir_path):
+            continue
+
+        plate_dirs = os.listdir(os.path.join(batch_dir_path, "images"))
+        for plate in sorted(plate_dirs):
+            plate_dir_path = os.path.join(batch_dir_path, "images", plate)
+
+            paracell_subdirs = [batch_dir]
+            if len(plate_dirs) > 1:
+                paracell_subdirs.append(plate)
+
+            plates.append(PlatePath(
+                batch=batch_dir,
+                plate=plate,
+                image_dir=plate_dir_path,
+                analysis_dir=os.path.join(workspace_path, "analysis", batch_dir, plate, "analysis"),
+                metadata_dir=os.path.join(workspace_path, "metadata", batch_dir),
+                paracell_output_dir=os.path.join(paracell_analysis_dir, *paracell_subdirs)
+            ))
+
+    return plates

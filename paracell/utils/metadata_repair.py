@@ -62,7 +62,14 @@ def get_fov_uuid(
     # Attempt getting uuid from cells' metadata.
     fov_df = None
     if os.path.exists(cells_csv_path):
-        fov_df = pd.read_csv(cells_csv_path)
+        try:
+            fov_df = pd.read_csv(cells_csv_path)
+        except Exception:
+            get_paralogger().warning(
+                "Failed to read FOV csv at %s.",
+                cells_csv_path
+            )
+            fov_df = cells_df
     else:
         fov_df = cells_df
 
