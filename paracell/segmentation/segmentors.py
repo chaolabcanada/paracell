@@ -139,7 +139,7 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
                     other_suffix, suffix
                 )
             else:
-                raise ValueError("Seg file not found when using load segmentor.")
+                raise ValueError(f"Seg file {seg_path} not found when using load segmentor.")
 
         dat = load_seg(seg_path)
 
