@@ -1,12 +1,12 @@
 """
 Utilities for regenerating analysis metadata such as plate.json and _imdata.json.
 """
-import os
-from typing import Dict, Optional, Literal
-from pathlib import Path
-import pandas as pd
+import csv
 import json
+import os
 import uuid
+from pathlib import Path
+from typing import Dict, Literal, Optional
 
 from paracell.paralog import get_paralogger
 
@@ -32,11 +32,47 @@ def well_from_fov_prefix(fov_prefix: str, plate_type: str) -> str:
     return well
 
 
+def _try_get_fov_uuid_from_cells_csv(cells_csv_path: str, fov_prefix: str) -> Optional[str]:
+    logger = get_paralogger()
+    if not os.path.exists(cells_csv_path):
+        return None
+
+    try:
+        with open(cells_csv_path, "r", newline="", encoding="utf-8", errors="replace") as file:
+            reader = csv.reader(file)
+            header = next(reader, None)
+            if not header:
+                return None
+
+            try:
+                prefix_index = header.index("METADATA__FOV_Prefix")
+                uuid_index = header.index("METADATA__FOV_UUID")
+            except ValueError:
+                return None
+
+            # These files are typically per-FOV, so the first data row is usually sufficient.
+            first_row = next(reader, None)
+            if first_row and len(first_row) > max(prefix_index, uuid_index):
+                if first_row[prefix_index] == fov_prefix and first_row[uuid_index]:
+                    return first_row[uuid_index]
+
+            # If the first row doesn't match, scan a bit further to find a matching prefix.
+            for row in reader:
+                if len(row) <= max(prefix_index, uuid_index):
+                    continue
+                if row[prefix_index] == fov_prefix and row[uuid_index]:
+                    return row[uuid_index]
+
+        return None
+    except Exception:
+        logger.warning("Failed to parse cells csv at %s.", cells_csv_path)
+        return None
+
+
 def get_fov_uuid(
     cells_csv_path: str,
     fov_prefix_to_uuid: Dict[str, str],
     fov_prefix: str,
-    cells_df: Optional[pd.DataFrame]
 ) -> str:
     """Gets the FOV UUID.
 
@@ -53,40 +89,19 @@ def get_fov_uuid(
         fov_prefix_to_uuid (Dict[str, str]): Mapping of FOV prefixes\
             to UUIDs.
         fov_prefix (str): FOV prefix.
-        cells_df (pd.DataFrame, optional): Dataframe of all cells. This\
-            is used if the _cells.csv is not found.
 
     Returns:
         str: String representation of a UUID.
     """
-    # Attempt getting uuid from cells' metadata.
-    fov_df = None
-    if os.path.exists(cells_csv_path):
-        try:
-            fov_df = pd.read_csv(cells_csv_path)
-        except Exception:
-            get_paralogger().warning(
-                "Failed to read FOV csv at %s.",
-                cells_csv_path
-            )
-            fov_df = cells_df
-    else:
-        fov_df = cells_df
-
-    fov_uuid = None
-    if fov_df is not None:
-        # Filter for only these FOVs.
-        fov_df = fov_df[fov_df["METADATA__FOV_Prefix"] == fov_prefix]
-
-        if len(fov_df) > 0:
-            fov_uuid = fov_df.iloc[0]["METADATA__FOV_UUID"]
+    logger = get_paralogger()
+    fov_uuid = _try_get_fov_uuid_from_cells_csv(cells_csv_path, fov_prefix)
 
     # Try getting it from the old plate.json
     if fov_uuid is None:
         fov_uuid = fov_prefix_to_uuid.get(fov_prefix, None)
     elif (fov_prefix in fov_prefix_to_uuid
           and fov_prefix_to_uuid[fov_prefix] != fov_uuid):
-        get_paralogger().warning(
+        logger.warning(
             "FOV %s UUID in cells.csv differs from that of plate.json. "
             "The cells.csv FOV UUID is prioritized.",
             fov_prefix
@@ -94,7 +109,7 @@ def get_fov_uuid(
 
     # None found so generate one.
     if fov_uuid is None:
-        get_paralogger().warning(
+        logger.warning(
             "No UUID found for FOV %s.",
             fov_prefix
         )
@@ -159,13 +174,6 @@ def regenerate_plate_json(
 
     wells = {}
 
-    # File path or none
-    cells_df_path = os.path.join(parent_dir, "all_cells.parquet")
-    if os.path.exists(cells_df_path):
-        cells_df = pd.read_parquet(cells_df_path)
-    else:
-        cells_df = None
-
     # Read the FOVs from the seg files.
     for seg_file in sorted(os.listdir(parent_dir)):
         if not seg_file.endswith("_seg.npy") and not seg_file.endswith("_seg.npz"):
@@ -187,7 +195,6 @@ def regenerate_plate_json(
             cells_csv_path,
             fov_prefix_to_uuid,
             fov_prefix,
-            cells_df
         )
 
         # Add FOV metadata
