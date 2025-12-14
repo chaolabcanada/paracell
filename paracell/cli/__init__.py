@@ -1,14 +1,14 @@
 """
 Entry point for paracell CLI.
 """
-# Import numpy before everything to prevent mkl errors
-# in environments using mkl.
-import numpy  # noqa: F401
-
 import logging
+
+# Loaded early to prevent MKL errors in some environments.
+import numpy  # noqa: F401
 import typer
-from paracell.paralog import get_paralogger, add_default_paralog_handlers
+
 from paracell.cli.loader import load_commands_from_dir
+from paracell.paralog import add_default_paralog_handlers, get_paralogger
 
 app = typer.Typer(
     pretty_exceptions_enable=False,
