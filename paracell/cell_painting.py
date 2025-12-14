@@ -341,7 +341,8 @@ def plate_to_profiler_output(
     plate: Plate,
     analysis_dir: str,
     backend_dir: str,
-    compressed: bool
+    compressed: bool,
+    database_url: str | None = None
 ):
     """Creates a Cell Profiler styled output for a Paracell plate.
     
@@ -354,6 +355,7 @@ def plate_to_profiler_output(
         analysis_dir (str): Analysis folder for the plate. Generally workspace/analysis/batch/plate/analysis/
         backend_dir (str): Backend directory for the plate. Generally workspace/backend/batch/plate/
         compressed (bool): If Paracell's analysis outputs have compressed seg files.
+        database_url (str, optional): URL of the database to connect to, for the sqlalchemy engine.
     """
     os.makedirs(analysis_dir, exist_ok=True)
     os.makedirs(backend_dir, exist_ok=True)
@@ -362,12 +364,18 @@ def plate_to_profiler_output(
     load_segmentor = CellposeLoadSegmentor(compressed)
 
     plate_name = os.path.basename(os.path.normpath(backend_dir))
-    db_path = os.path.join(backend_dir, f"{plate_name}.sqlite")
 
-    if os.path.exists(db_path):
-        os.remove(db_path)
+    # Default to the sqlite file if no database url is provided.
+    if database_url is not None:
+        engine = create_engine(database_url)
+        con = engine.connect()
+    else:
+        db_path = os.path.join(backend_dir, f"{plate_name}.sqlite")
 
-    engine = create_engine(f"sqlite:///{db_path}")
+        if os.path.exists(db_path):
+            os.remove(db_path)
+        engine = create_engine(f"sqlite:///{db_path}")
+
     con = engine.connect()
 
     for well in plate.wells:
