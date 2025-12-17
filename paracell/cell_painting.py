@@ -2,20 +2,38 @@
 Classes and functions to support analysis of cell painting plates.
 """
 
-import os
-from typing import Optional, List
-from collections import OrderedDict
 import json
+import os
+from collections import OrderedDict
 from dataclasses import dataclass
+from typing import List, Optional, cast
 from uuid import UUID
-from sqlalchemy import create_engine, Connection, text
+
 import cv2
 import numpy as np
 import pandas as pd
+from sqlalchemy import Connection, create_engine, text
+
+from paracell.feature_extraction.dfe import (
+    DINOV2FeatureExtractor,
+    RGBDINOv2FeatureExtractor,
+)
+from paracell.paracell_io import FOVDeserializer
 from paracell.paradata import FOV, Plate, Well
 from paracell.paralog import get_paralogger
-from paracell.paracell_io import FOVDeserializer
 from paracell.segmentation.segmentors import CellposeLoadSegmentor
+
+# The metadata columns from 
+METADATA_COLUMNS = [
+    "ImageNumber",
+    "ObjectNumber",
+    "Number_Object_Number"
+]
+
+SQL_METADATA_COLUMNS = [
+    *METADATA_COLUMNS,
+    "TableNumber"
+]
 
 
 class CellPaintingFOV(FOV):
@@ -34,7 +52,14 @@ class CellPaintingFOV(FOV):
         self._project_dir = project_dir
         self._channel_to_image_name = channel_to_image_name
 
-    def load_channels(self, reload=False) -> None:
+    def load_channels(
+        self,
+        parent_path: str = "",
+        divider: str = "_",
+        suffixes: List[str] = ["Mito", "AGP", "RNA", "ER", "DNA"],
+        ext: str = ".tif",
+        reload: bool = False
+    ) -> None:
         if self.is_channels_loaded() and not reload:
             return
 
@@ -229,6 +254,55 @@ def map_to_existing_plate(plate: Plate, plate_json_path: str):
             fov._imdata_path = fov_dict["METADATA__ImageLevelOutputPath"]
 
 
+def _get_channel_from_col(col: str) -> str:
+    try:
+        return col.split('__')[1].split('_')[0]
+    except IndexError:
+        return ""
+
+def split_cells_df_by_features(cells_df: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
+    """Splits the Cells table into smaller tables so they fit into SQL databases.
+
+    They are split into the following tables:
+    - Each DINO channel is a table.
+    - RGBDINO features.
+    - Cells table containing conventional features.
+
+    Args:
+        cells_df: DataFrame containing all cell features including deep features.
+
+    Returns:
+        List of tuples (table name, dataframe) containing.
+    """
+    RGBDINO_PREFIX = f"{RGBDINOv2FeatureExtractor.prefix}__"
+    DINO_PREFIX = f"{DINOV2FeatureExtractor.prefix}__"
+
+    # Identify different types of columns
+    rgb_dino_cols = [col for col in cells_df.columns if col.startswith(RGBDINO_PREFIX)]
+    dino_cols = [col for col in cells_df.columns if col.startswith(DINO_PREFIX)]
+
+    dino_channels = {
+        _get_channel_from_col(col) for col in dino_cols
+        if _get_channel_from_col(col) != ""
+    }
+
+    rgb_dino_df = cells_df[rgb_dino_cols + METADATA_COLUMNS].copy()
+    dino_dfs = [
+        cells_df[[col for col in dino_cols if f'__{channel}_' in col] + METADATA_COLUMNS].copy()
+        for channel in dino_channels
+    ]
+
+    cells_df = cells_df.drop(columns=rgb_dino_cols + dino_cols)
+
+    tables = [
+        ("Cells", cells_df),
+        ("RGBDINO", rgb_dino_df),
+    ]
+    tables.extend((f"DINO_{channel}", df) for channel, df in zip(dino_channels, dino_dfs))
+
+    return tables
+
+
 def analyzed_fov_to_profiler_output(
     fov: FOV,
     image_number: int,
@@ -252,7 +326,7 @@ def analyzed_fov_to_profiler_output(
     fov_df = fov.cells_to_df()
     column_shape = (len(fov_df),)
 
-    # Add cell profiler expected metadata, expected accross all csvs
+    # Add cell profiler expected metadata, expected across all csvs
     outline_idx_column = fov_df["METADATA__OutlineIdx"]
 
     fov_df["ImageNumber"] = np.full(column_shape, fill_value=image_number)
@@ -264,21 +338,17 @@ def analyzed_fov_to_profiler_output(
     ], inplace=True)
 
     # Only the cell painting metadata
-    metadata_columns = [
-        "ImageNumber",
-        "ObjectNumber",
-        "Number_Object_Number"
-    ]
 
-    cyto_df_columns = [
+
+    cyto_df_columns: list[str] = [
         col for col in fov_df.columns if "Cytoplasm-localized" in col
     ]
-    nuclear_df_columns = [
+    nuclear_df_columns: list[str] = [
         col for col in fov_df.columns if "Nuclear-localized" in col
     ]
 
-    cyto_df = fov_df[cyto_df_columns + metadata_columns].copy()
-    nuclear_df = fov_df[nuclear_df_columns + metadata_columns].copy()
+    cyto_df = cast(pd.DataFrame, fov_df[cyto_df_columns + METADATA_COLUMNS].copy())
+    nuclear_df = cast(pd.DataFrame, fov_df[nuclear_df_columns + METADATA_COLUMNS].copy())
     cells_df = fov_df.drop(columns=cyto_df_columns + nuclear_df_columns).copy()
 
     # Add the cell/cyto/nuclei relational metadata. They are lots of duplicate
@@ -305,6 +375,7 @@ def analyzed_fov_to_profiler_output(
         "TableNumber": [image_number]
     })
 
+    # Save CSV files (keep original structure for CSV output)
     cyto_df.to_csv(os.path.join(save_dir, "Cytoplasm.csv"))
     nuclear_df.to_csv(os.path.join(save_dir, "Nuclei.csv"))
     cells_df.to_csv(os.path.join(save_dir, "Cells.csv"))
@@ -315,22 +386,24 @@ def analyzed_fov_to_profiler_output(
         params = {
             "con": con,
             "if_exists": "append",
-            "index": False
+            "index": False,
+            "chunksize": 16,
+            "method": "multi"
         }
 
-        # sql specific metadata
-        metadata_columns.append("TableNumber")
+        tables = [*split_cells_df_by_features(cells_df), ("Cytoplasm", cyto_df), ("Nuclei", nuclear_df)]
+        for table_name, df in tables:
+            # Default the name to cells for the cells + deep features tables.
+            prefix = table_name if table_name in ["Cytoplasm", "Nuclei"] else "Cells"
 
-        tables = [("Cells", cells_df), ("Cytoplasm", cyto_df), ("Nuclei", nuclear_df)]
-        for prefix, df in tables:
             # Unique one per image number.
             df["TableNumber"] = np.full(column_shape, fill_value=image_number)
 
             col_renaming = {
-                col: f"{prefix}_{col}" for col in df.columns if col not in metadata_columns
+                col: f"{prefix}_{col}" for col in df.columns if col not in SQL_METADATA_COLUMNS
             }
             df = df.rename(columns=col_renaming)
-            df.to_sql(prefix, **params)
+            df.to_sql(table_name, **params)
 
         image_df.to_sql("Image", **params)
 
@@ -345,11 +418,11 @@ def plate_to_profiler_output(
     database_url: str | None = None
 ):
     """Creates a Cell Profiler styled output for a Paracell plate.
-    
+
     Note: This has limited support and only outputs:
         - Analysis folder data, excluding most Image.csv metadata, Experiment.csv, and the outlines.
         - Backend folder containing only the SQL database.
-    
+
     Args:
         plate (Plate): Plate in a folder with features extracted.
         analysis_dir (str): Analysis folder for the plate. Generally workspace/analysis/batch/plate/analysis/
