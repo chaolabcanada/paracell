@@ -6,7 +6,7 @@ import json
 import os
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import List, Optional, cast
+from typing import Any, List, Optional, cast
 from uuid import UUID
 
 import cv2
@@ -23,7 +23,7 @@ from paracell.paradata import FOV, Plate, Well
 from paracell.paralog import get_paralogger
 from paracell.segmentation.segmentors import CellposeLoadSegmentor
 
-# The metadata columns from 
+# The metadata columns from
 METADATA_COLUMNS = [
     "ImageNumber",
     "ObjectNumber",
@@ -303,6 +303,51 @@ def split_cells_df_by_features(cells_df: pd.DataFrame) -> list[tuple[str, pd.Dat
     return tables
 
 
+def _append_or_create_df(path: str, new_row: dict[str, list[Any]], sep: str = ",") -> pd.DataFrame:
+    if os.path.exists(path):
+        df = pd.read_csv(path, sep=sep)
+        df = pd.concat([df, pd.DataFrame(new_row)], ignore_index=True)
+    else:
+        df = pd.DataFrame(new_row)
+    df.drop_duplicates(inplace=True)
+    df.to_csv(path, sep=sep, index=False)
+    return df
+
+
+def _write_basic_platemap_metadata(
+    plate: Plate,
+    metadata_dir: str | None,
+    platemap_well_column: str,
+):
+    """Emit minimal metadata files expected by generate-profiles if a path is provided."""
+    if metadata_dir is None:
+        return
+
+    os.makedirs(metadata_dir, exist_ok=True)
+    platemap_dir = os.path.join(metadata_dir, "platemap")
+    os.makedirs(platemap_dir, exist_ok=True)
+
+    resolved_barcode = plate.name
+    resolved_platemap_name = resolved_barcode
+
+    barcode_df_path = os.path.join(metadata_dir, "barcode_platemap.csv")
+
+    _barcode_df = _append_or_create_df(barcode_df_path, {
+        "Assay_Plate_Barcode": [resolved_barcode],
+        "Plate_Map_Name": [resolved_platemap_name]
+    })
+
+    plate_map_df_path = os.path.join(platemap_dir, f"{resolved_platemap_name}.txt")
+    well_column = platemap_well_column if platemap_well_column.startswith("Metadata_") else f"Metadata_{platemap_well_column}"
+    _plate_map_df = _append_or_create_df(
+        plate_map_df_path,
+        {
+            well_column: [well.name for well in plate.wells]
+        },
+        sep="\t"
+    )
+
+
 def analyzed_fov_to_profiler_output(
     fov: FOV,
     image_number: int,
@@ -415,7 +460,9 @@ def plate_to_profiler_output(
     analysis_dir: str,
     backend_dir: str,
     compressed: bool,
-    database_url: str | None = None
+    database_url: str | None = None,
+    metadata_dir: str | None = None,
+    platemap_well_column: str = "Metadata_Well",
 ):
     """Creates a Cell Profiler styled output for a Paracell plate.
 
@@ -429,6 +476,8 @@ def plate_to_profiler_output(
         backend_dir (str): Backend directory for the plate. Generally workspace/backend/batch/plate/
         compressed (bool): If Paracell's analysis outputs have compressed seg files.
         database_url (str, optional): URL of the database to connect to, for the sqlalchemy engine.
+        metadata_dir (str, optional): If provided, emit minimal barcode/platemap files under this directory.
+        platemap_well_column (str, optional): Well column name for the platemap TSV.
     """
     os.makedirs(analysis_dir, exist_ok=True)
     os.makedirs(backend_dir, exist_ok=True)
@@ -450,6 +499,12 @@ def plate_to_profiler_output(
         engine = create_engine(f"sqlite:///{db_path}")
 
     con = engine.connect()
+
+    _write_basic_platemap_metadata(
+        plate=plate,
+        metadata_dir=metadata_dir,
+        platemap_well_column=platemap_well_column,
+    )
 
     for well in plate.wells:
         for fov in well.fovs:

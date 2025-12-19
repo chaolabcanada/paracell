@@ -12,7 +12,6 @@ setup(
     install_requires=[
         "BaSiCPy",
         "cellpose==3.1.1.1",
-        "duckdb",
         "fastparquet",
         "fastremap",
         "jax",
