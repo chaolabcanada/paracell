@@ -1,37 +1,57 @@
-import os
 import copy
 import datetime
 import glob
 import logging
+import os
 import warnings
-from typing import Optional, List, Union, Tuple, Literal
-from uuid import UUID
-from multiprocessing import set_start_method
-from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, FIRST_COMPLETED, wait, as_completed
-from torch.utils.data import Dataset, DataLoader
-from tqdm import tqdm
-import pandas as pd
-import numpy as np
 import zipfile
-from paracell.config import AnalysisPipelineConfig, IlluminationCorrectionConfig, SegmentationConfig
-from paracell.segmentation.config import save_config
-from paracell.improcess.illumination import BaSiCPyWrapper
-from paracell.segmentation.segmentors import DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor, SegmentationOutputGeneric
-from paracell.paralog import get_paralogger, add_default_paralog_handlers
-from paracell.paracell_io import PlateDeserializer
-from paracell.paradata import Plate, Well, FOV
-from paracell.manager import PlateFactory, FOVManager
-from paracell.paracell_io import FOVDeserializer
-from paracell.feature_extraction.analysis import get_cell_analysis_classes, CellAnalysisMixin
-from paracell.feature_extraction import dfe, vision
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    ProcessPoolExecutor,
+    ThreadPoolExecutor,
+    as_completed,
+    wait,
+)
+from multiprocessing import set_start_method
+from typing import List, Optional, Tuple, Union
+from uuid import UUID
+
+import numpy as np
+import pandas as pd
+from torch.utils.data import DataLoader, Dataset
+from tqdm import tqdm
+
 from paracell.cell_painting import create_cell_painting_plate, map_to_existing_plate
+from paracell.config import (
+    AnalysisPipelineConfig,
+    IlluminationCorrectionConfig,
+    SegmentationConfig,
+)
+from paracell.feature_extraction import dfe, vision
+from paracell.feature_extraction.analysis import (
+    CellAnalysisMixin,
+    get_cell_analysis_classes,
+)
+from paracell.improcess.illumination import BaSiCPyWrapper
+from paracell.manager import FOVManager, PlateFactory
+from paracell.paracell_io import FOVDeserializer, PlateDeserializer
+from paracell.paradata import FOV, Plate, Well
+from paracell.paralog import add_default_paralog_handlers, get_paralogger
+from paracell.segmentation.config import save_config
+from paracell.segmentation.segmentors import (
+    CellposeLoadSegmentor,
+    DefaultCellposeSegmentor,
+    SegmentationOutputGeneric,
+    ThreeChannelCellposeSegmentor,
+)
+from paracell.config import PlateType
 
 
 def create_plate(
     plate_name: str,
     image_dir: str,
     output_dir: str,
-    plate_type: Literal["chao_lab", "cell_painting"],
+    plate_type: PlateType,
     channels: Optional[List[str]] = None,
     overwrite_analysis: Optional[bool] = True
 ):
@@ -46,7 +66,7 @@ def create_plate(
         plate_name (str): Name of the plate.
         image_dir (str): Directory containing the raw microscopy images.
         output_dir (str): Directory to save analyses and segs.
-        plate_type ("chao_lab" | "cell_painting"): Type of plate.
+        plate_type (PlateType): Type of plate.
         channels (List[str], optional): Channels to be loaded for\
             the images. This is used only for cell_painting plate\
             formats, to map w1, w2, ..., w5 to their channels.

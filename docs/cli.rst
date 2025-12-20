@@ -216,6 +216,45 @@ Regenerate Plate JSON
 
    It's highly recommended to run the regenerate imdata command after this to ensure the ``_imdata.json`` have matching FOV metadata as the ``plate.json``.
 
+Rename Plate
+^^^^^^^^^^^^
+
+.. code-block:: bash
+
+   paracell regenerate rename_plate [--force] <parent_dir> <plate_type> <new_plate_name>
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+   :class: align-left
+
+   * - **Argument**
+     - **Description**
+   * - ``--force``
+     - Add a ``--force`` to skip the confirmation. This updates metadata and renames files.
+   * - ``parent_dir``
+     - Folder of the :doc:`analysis pipeline output <dataset/pipeline_output>` format, containing the ``plate.json`` file.
+   * - ``plate_type``
+     - Type of the plate. Should be either "chao_lab" or "cell_painting".
+   * - ``new_plate_name``
+     - New name for the plate (used for ``METADATA__Name`` and cell painting FOV prefixes).
+
+**Description**:
+
+   This command renames the plate in ``plate.json``. For cell painting plates, it also renames the per-FOV
+   output files (``*_seg.npy/.npz``, ``*_cells.csv``, ``*_imdata.json``) and updates ``METADATA__Prefix`` and
+   ``METADATA__FOV_Prefix`` so the outputs remain consistent.
+
+.. note::
+
+   For chao_lab plates, only ``METADATA__Name`` is updated.
+
+.. note::
+
+   The rename command uses the prefixes recorded in ``plate.json`` as the source of truth. It will rename files
+   that match those prefixes. If ``plate.json`` is out of sync with the files on disk (missing or already renamed),
+   the command will warn and still update ``plate.json``, which can leave paths mismatched.
+
 Regenerate Imdata
 ^^^^^^^^^^^^^^^^^
 

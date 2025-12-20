@@ -6,17 +6,18 @@ import json
 import os
 import uuid
 from pathlib import Path
-from typing import Dict, Literal, Optional
+from typing import Dict, Optional
 
+from paracell.config import PlateType
 from paracell.paralog import get_paralogger
 
 
-def well_from_fov_prefix(fov_prefix: str, plate_type: str) -> str:
+def well_from_fov_prefix(fov_prefix: str, plate_type: PlateType) -> str:
     """Get the well name from an FOV prefix.
 
     Args:
         fov_prefix (str)
-        plate_type (str): Either a chao_lab or cell_painting plate.
+        plate_type (PlateType): Either a chao_lab or cell_painting plate.
 
     Returns:
         str: Well name.
@@ -52,16 +53,9 @@ def _try_get_fov_uuid_from_cells_csv(cells_csv_path: str, fov_prefix: str) -> Op
 
             # These files are typically per-FOV, so the first data row is usually sufficient.
             first_row = next(reader, None)
-            if first_row and len(first_row) > max(prefix_index, uuid_index):
+            if first_row and len(first_row) == len(header):
                 if first_row[prefix_index] == fov_prefix and first_row[uuid_index]:
                     return first_row[uuid_index]
-
-            # If the first row doesn't match, scan a bit further to find a matching prefix.
-            for row in reader:
-                if len(row) <= max(prefix_index, uuid_index):
-                    continue
-                if row[prefix_index] == fov_prefix and row[uuid_index]:
-                    return row[uuid_index]
 
         return None
     except Exception:
@@ -118,9 +112,255 @@ def get_fov_uuid(
     return fov_uuid
 
 
+def _update_cells_csv_prefix(csv_path: str, new_prefix: str) -> None:
+    logger = get_paralogger()
+    temp_path = None
+
+    try:
+        with open(csv_path, "r", newline="", encoding="utf-8", errors="replace") as file:
+            reader = csv.reader(file)
+            header = next(reader, None)
+            if not header:
+                logger.warning("Empty cells csv at %s.", csv_path)
+                return
+
+            try:
+                prefix_idx = header.index("METADATA__FOV_Prefix")
+            except ValueError:
+                logger.warning(
+                    "METADATA__FOV_Prefix column missing in %s. Skipping prefix update.",
+                    csv_path
+                )
+                return
+
+            temp_path = f"{csv_path}.tmp"
+            with open(temp_path, "w", newline="", encoding="utf-8") as temp_file:
+                writer = csv.writer(temp_file)
+                writer.writerow(header)
+                for row in reader:
+                    if len(row) > prefix_idx:
+                        row[prefix_idx] = new_prefix
+                    writer.writerow(row)
+
+        os.replace(temp_path, csv_path)
+    except Exception as exc:
+        logger.warning("Failed to update cells csv prefix for %s: %s", csv_path, exc)
+        if temp_path and os.path.exists(temp_path):
+            os.remove(temp_path)
+
+
+def _update_imdata_json(
+    imdata_path: str,
+    new_prefix: str,
+    new_csv_path: Optional[str],
+    new_seg_path: Optional[str],
+    parent_dir: str,
+) -> None:
+    logger = get_paralogger()
+    try:
+        with open(imdata_path, "r") as file:
+            fov_dict = json.load(file)
+    except Exception as exc:
+        logger.warning("Failed to read imdata json at %s: %s", imdata_path, exc)
+        return
+
+    fov_dict["METADATA__Prefix"] = new_prefix
+    fov_dict["METADATA__ParentPath"] = parent_dir
+    fov_dict["METADATA__ImageLevelOutputPath"] = imdata_path
+
+    if new_csv_path is not None:
+        fov_dict["METADATA__CSVOutputPath"] = new_csv_path
+    if new_seg_path is not None:
+        fov_dict["METADATA__SegOutputPath"] = new_seg_path
+
+    try:
+        with open(imdata_path, "w") as file:
+            json.dump(fov_dict, file, indent=4)
+    except Exception as exc:
+        logger.warning("Failed to update imdata json at %s: %s", imdata_path, exc)
+
+
+def _get_seg_extension(
+    old_seg_path: Optional[str],
+    parent_dir: str,
+    old_prefix: str,
+) -> Optional[str]:
+    if old_seg_path:
+        _, ext = os.path.splitext(old_seg_path)
+        ext = ext.lower()
+        if ext in [".npz", ".npy"]:
+            return ext
+
+    if os.path.exists(os.path.join(parent_dir, f"{old_prefix}_seg.npz")):
+        return ".npz"
+    if os.path.exists(os.path.join(parent_dir, f"{old_prefix}_seg.npy")):
+        return ".npy"
+
+    return None
+
+
+def rename_plate(
+    parent_dir: str,
+    plate_type: PlateType,
+    new_plate_name: str,
+) -> dict:
+    """Rename a plate in an analysis output folder.
+
+    For cell_painting plates, this also updates FOV prefixes, renames the
+    per-FOV output files, and refreshes related metadata in plate.json,
+    _imdata.json, and _cells.csv.
+
+    Args:
+        parent_dir (str): Folder containing the analysis outputs and plate.json.
+        plate_type (PlateType): Type of plate.
+        new_plate_name (str): New name for the plate.
+
+    Returns:
+        dict: Updated plate.json data.
+    """
+    logger = get_paralogger()
+
+    if not new_plate_name:
+        raise ValueError("new_plate_name cannot be empty.")
+
+    parent_dir = str(Path(parent_dir).resolve())
+    plate_json_path = os.path.join(parent_dir, "plate.json")
+
+    if not os.path.exists(plate_json_path):
+        raise FileNotFoundError(f"plate.json not found at {plate_json_path}.")
+
+    with open(plate_json_path, "r") as file:
+        plate_dict = json.load(file)
+
+    plate_dict["METADATA__Name"] = new_plate_name
+
+    if plate_type != "cell_painting":
+        logger.info(
+            "rename_plate only updates METADATA__Name for %s plates.",
+            plate_type
+        )
+        return plate_dict
+
+    rename_ops = []
+    fov_updates = []
+    dest_paths = set()
+
+    wells = plate_dict.get("Wells", [])
+    for well in wells:
+        well_name = well.get("METADATA__Name")
+        for fov in well.get("FOVs", []):
+            old_prefix = fov.get("METADATA__Prefix")
+            if not old_prefix:
+                logger.warning("Skipping FOV with missing prefix in plate.json.")
+                continue
+
+            try:
+                _, prefix_well, site = old_prefix.rsplit("_", 2)
+            except ValueError as exc:
+                raise ValueError(
+                    f"Invalid cell_painting prefix format: {old_prefix}"
+                ) from exc
+
+            if well_name and prefix_well != well_name:
+                logger.warning(
+                    "Prefix well mismatch for %s: %s != %s.",
+                    old_prefix, prefix_well, well_name
+                )
+
+            if well_name:
+                new_prefix = f"{new_plate_name}_{well_name}_{site}"
+            else:
+                new_prefix = f"{new_plate_name}_{prefix_well}_{site}"
+
+            csv_old = os.path.join(parent_dir, f"{old_prefix}_cells.csv")
+            csv_new = os.path.join(parent_dir, f"{new_prefix}_cells.csv")
+            imdata_old = os.path.join(parent_dir, f"{old_prefix}_imdata.json")
+            imdata_new = os.path.join(parent_dir, f"{new_prefix}_imdata.json")
+
+            seg_ext = _get_seg_extension(
+                fov.get("METADATA__SegOutputPath"),
+                parent_dir,
+                old_prefix,
+            )
+
+            csv_exists = os.path.exists(csv_old)
+            imdata_exists = os.path.exists(imdata_old)
+
+            if csv_exists and csv_old != csv_new:
+                rename_ops.append((csv_old, csv_new))
+            if imdata_exists and imdata_old != imdata_new:
+                rename_ops.append((imdata_old, imdata_new))
+
+            for ext in [".npz", ".npy"]:
+                seg_old = os.path.join(parent_dir, f"{old_prefix}_seg{ext}")
+                seg_new = os.path.join(parent_dir, f"{new_prefix}_seg{ext}")
+                if os.path.exists(seg_old) and seg_old != seg_new:
+                    rename_ops.append((seg_old, seg_new))
+
+            new_csv_path = None
+            if fov.get("METADATA__CSVOutputPath") is not None or csv_exists:
+                new_csv_path = csv_new
+                if not csv_exists:
+                    logger.warning("Expected cells csv missing at %s.", csv_old)
+
+            new_imdata_path = None
+            if fov.get("METADATA__ImageLevelOutputPath") is not None or imdata_exists:
+                new_imdata_path = imdata_new
+                if not imdata_exists:
+                    logger.warning("Expected imdata json missing at %s.", imdata_old)
+
+            new_seg_path = None
+            if seg_ext is not None:
+                new_seg_path = os.path.join(parent_dir, f"{new_prefix}_seg{seg_ext}")
+
+            fov["METADATA__Prefix"] = new_prefix
+            fov["METADATA__ParentPath"] = parent_dir
+            if new_csv_path is not None:
+                fov["METADATA__CSVOutputPath"] = new_csv_path
+            if new_seg_path is not None:
+                fov["METADATA__SegOutputPath"] = new_seg_path
+            if new_imdata_path is not None:
+                fov["METADATA__ImageLevelOutputPath"] = new_imdata_path
+
+            fov_updates.append({
+                "old_prefix": old_prefix,
+                "new_prefix": new_prefix,
+                "csv_path": new_csv_path,
+                "seg_path": new_seg_path,
+                "imdata_path": new_imdata_path,
+            })
+
+    for old_path, new_path in rename_ops:
+        if os.path.exists(new_path):
+            raise FileExistsError(f"Destination already exists: {new_path}")
+        if new_path in dest_paths:
+            raise FileExistsError(f"Duplicate destination detected: {new_path}")
+        dest_paths.add(new_path)
+
+    for old_path, new_path in rename_ops:
+        os.replace(old_path, new_path)
+
+    for update in fov_updates:
+        csv_path = update["csv_path"]
+        if csv_path and os.path.exists(csv_path):
+            _update_cells_csv_prefix(csv_path, update["new_prefix"])
+
+        imdata_path = update["imdata_path"]
+        if imdata_path and os.path.exists(imdata_path):
+            _update_imdata_json(
+                imdata_path,
+                update["new_prefix"],
+                update["csv_path"],
+                update["seg_path"],
+                parent_dir,
+            )
+
+    return plate_dict
+
+
 def regenerate_plate_json(
     parent_dir: str,
-    plate_type: Literal["chao_lab", "cell_painting"]
+    plate_type: PlateType,
 ) -> dict:
     """Regenerate a plate.json dict.
 
@@ -136,7 +376,7 @@ def regenerate_plate_json(
 
     Args:
         parent_dir (str): Folder containing the seg files.
-        plate_type ("chao_lab" | "cell_painting"): Type of plate.
+        plate_type (PlateType): Type of plate.
 
     Returns:
         dict: New plate.json as a dict.
