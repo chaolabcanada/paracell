@@ -371,7 +371,9 @@ def analyzed_fov_to_profiler_output(
     fov_df = fov.cells_to_df()
     column_shape = (len(fov_df),)
 
-    # Add cell profiler expected metadata, expected across all csvs
+    # Ensure METADATA__OutlineIdx is added for empty FOV loads.
+    if fov_df.empty and "METADATA__OutlineIdx" not in fov_df.columns:
+        fov_df["METADATA__OutlineIdx"] = pd.Series(dtype=np.int32)
     outline_idx_column = fov_df["METADATA__OutlineIdx"]
 
     fov_df["ImageNumber"] = np.full(column_shape, fill_value=image_number)
@@ -414,8 +416,8 @@ def analyzed_fov_to_profiler_output(
 
     image_df = pd.DataFrame({
         # NOTE: this might need to be modified to the actual plate name.
-        "Metadata_Plate": [fov.get_parent().get_parent().name],
-        "Metadata_Well": [fov.get_parent().name],
+        "Metadata_Plate": [fov.get_parent().get_parent().name],  # type: ignore
+        "Metadata_Well": [fov.get_parent().name],  # type: ignore
         "ImageNumber": [image_number],
         "TableNumber": [image_number]
     })
