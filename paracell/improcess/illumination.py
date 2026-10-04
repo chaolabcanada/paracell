@@ -4,7 +4,8 @@ Source: https://github.com/peng-lab/BaSiCPy
 License: MIT
 Copyright 2022 BaSiCPy developing collaboration group
 """
-from typing import List
+from __future__ import annotations
+from typing import List, Any
 import os
 import logging
 import warnings
@@ -14,7 +15,11 @@ import glob
 import numpy as np
 import cv2
 from tqdm import tqdm
-from basicpy import BaSiC
+
+try:
+    from basicpy import BaSiC
+except ImportError:
+    BaSiC = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +154,7 @@ class BaSiCPyWrapper():
         if channel in self.illumcor_funcs.keys():
             basic = self.illumcor_funcs[channel]
             
-            if isinstance(basic, BaSiC):
+            if BaSiC is None or isinstance(basic, BaSiC):
                 return basic
             else:
                 raise ValueError("Illumination correction is not of correct object type.")
@@ -183,6 +188,8 @@ class BaSiCPyWrapper():
             images.append(curr_im)
             
         
+        if BaSiC is None:
+            raise ImportError("basicpy is required to fit illumination correction models.")
         basic = BaSiC(get_darkfield=True, smoothness_flatfield=1, max_reweight_iterations=50, max_workers=10)
         
         images_arr = np.array(images)

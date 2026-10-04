@@ -1,10 +1,10 @@
 default_missing_run_properties: true
-runs: 
-  - raw_image_path: /mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_K04/Screen_001/processed
-    base_path: /mnt/FNX/paracell2_outputs/pseudolabel_training_outputs/CDH1_KO4/
+runs:
+  - raw_image_path: /path/to/raw/plate_1/images
+    base_path: /path/to/pseudolabel_outputs/plate_1/
     no_gfp_wells: [D3, D4]
-  - raw_image_path: /mnt/DQX/microscopy_data_raw/APC_Images/APC_KO1_Batch3_Oct_8_24/Screen_001/processed
-    base_path: /mnt/FNX/paracell2_outputs/pseudolabel_training_outputs/APC_KO1_October/
+  - raw_image_path: /path/to/raw/plate_2/images
+    base_path: /path/to/pseudolabel_outputs/plate_2/
     no_gfp_wells: [A2, B3]
     illumination_correction_config:
       use_illumcor: false

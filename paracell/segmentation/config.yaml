@@ -1,13 +1,13 @@
 paths:
-  train_dir: /mnt/RSX/cellpose_3ch/processed_smaller/train
-  validation_dir: /mnt/RSX/cellpose_3ch/processed_smaller/test
-  model_save_path: /mnt/RSX/cellpose_3ch/models
+  train_dir: /path/to/segmentation_dataset/train
+  validation_dir: /path/to/segmentation_dataset/val
+  model_save_path: /path/to/saved_models
   image_suffix: .tif
   mask_suffix: _seg.npy
 model:
-  name: 3ch_GFP_no_early_stop_pretrained_less_rotate
+  name: custom_3ch_cellpose
   cell_diameter: 30
-  pretrained_model_path: /mnt/RSX/cellpose_3ch/models/3ch_cyto_latest/3ch_cyto_latest.pt
+  pretrained_model_path: null
 training:
   learning_rate: 0.1
   batch_size: 16

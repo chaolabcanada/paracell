@@ -76,7 +76,7 @@ def train_pipeline(config: CellposeTrainConfig):
     )
 
     # Below function is useful for debugging and visualizing the training data.
-    # save_sample_images(train_loader, output_dir="/home/adrit/RoughOutputs", max_samples=10)
+    # save_sample_images(train_loader, output_dir="./debug_outputs", max_samples=10)
 
     val_loader = DataLoader(
         val_dataset,

@@ -10,7 +10,10 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
-from cellpose.transforms import normalize99
+try:
+    from cellpose.transforms import normalize99
+except ImportError:
+    normalize99 = None  # type: ignore[assignment]
 
 
 def _loss_fn_seg(lbl: torch.Tensor, y: torch.Tensor, device: torch.device):
