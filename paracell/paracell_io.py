@@ -146,11 +146,11 @@ class FOVDeserializer(Deserializer):
         csv_path = fov.csv_path
 
         try:
-            cell_records = (
-                pd.read_csv(csv_path, engine="pyarrow")
-                .reset_index()
-                .to_dict(orient="records")
-            )
+            if csv_path.endswith(".parquet"):
+                df_loaded = pd.read_parquet(csv_path)
+            else:
+                df_loaded = pd.read_csv(csv_path, engine="pyarrow")
+            cell_records = df_loaded.reset_index().to_dict(orient="records")
         except Exception as _:
             logger.warning(
                 "Failed to read cell records at %s",
