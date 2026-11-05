@@ -11,6 +11,7 @@ from paracell.paradata import FOV, Cell
 class CellAnalysisMixin(ABC):
     name: str
     prefix: str
+    supports_fov_batch: bool = False
 
     @abstractmethod
     def analyze_cell(self, cell: Cell, fov: FOV) -> bool:
@@ -26,6 +27,14 @@ class CellAnalysisMixin(ABC):
         Return:
             bool: If the analysis was successful.
         """
+
+    def extract_fov_dataframe(self, fov: FOV):
+        """Optional FOV-level batched feature extractor for GPU-accelerated models.
+
+        When `supports_fov_batch = True`, returns a pandas DataFrame indexed by
+        `METADATA__OutlineIdx` containing all features for every cell in `fov`.
+        """
+        raise NotImplementedError(f"{self.__class__.__name__} does not implement extract_fov_dataframe")
 
 
 class ImageAnalysisMixin(ABC):
