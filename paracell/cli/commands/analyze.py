@@ -4,11 +4,23 @@ import typer
 cmd_name = "analyze"
 
 
-def export_cmd(config_path: Optional[str] = typer.Argument(default=None)):
+def export_cmd(
+    config_path: Optional[str] = typer.Argument(default=None),
+    shard_idx: Optional[int] = typer.Option(
+        None, "--shard-idx",
+        help="Process only FOVs with (fov_index % num_shards) == shard_idx. Overrides the config file."
+    ),
+    num_shards: Optional[int] = typer.Option(
+        None, "--num-shards",
+        help="Total number of shards the FOVs are split into. Overrides the config file."
+    ),
+):
     """Run analysis using a config file.
 
     Args:
         config_path (str, optional): Path for paracell2 configuration file. Defaults to "./config.yaml".
+        shard_idx (int, optional): Shard to process (0-based). Defaults to the config value (0).
+        num_shards (int, optional): Number of shards. Defaults to the config value (1 = unsharded).
     """
     import sys
     import os
@@ -36,4 +48,18 @@ def export_cmd(config_path: Optional[str] = typer.Argument(default=None)):
 
     # Load config file
     config = load_analysis_config(config_path)
+
+    # Optional CLI sharding overrides (backward compatible: unset keeps the config values).
+    if shard_idx is not None:
+        config.shard_idx = shard_idx
+    if num_shards is not None:
+        config.num_shards = num_shards
+    if shard_idx is not None or num_shards is not None:
+        from paracell.utils.sharding import validate_shard
+        try:
+            validate_shard(int(config.shard_idx), int(config.num_shards))
+        except ValueError as e:
+            logger.critical("Invalid sharding options: %s", e)
+            sys.exit(1)
+
     run_analysis(config)
