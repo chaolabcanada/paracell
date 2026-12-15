@@ -298,7 +298,7 @@ def centre_paste(to_paste: np.ndarray, canvas: np.ndarray, mode="static", inplac
     if to_paste.ndim == 2:
         h, w = to_paste.shape[0], to_paste.shape[1]
     elif to_paste.ndim == 3:
-        if np.argmin(to_paste.shape) != 2:
+        if to_paste.shape[2] not in (1, 3, 4):
             get_paralogger().warning("Image may not in the correct format. Should be H x W x C. Got format: %s", to_paste.shape)
 
         h, w, _ = to_paste.shape

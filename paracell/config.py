@@ -4,12 +4,11 @@ Data classes and utility for Paracell analysis and pseudolabelling config.
 
 from dataclasses import dataclass, fields, is_dataclass
 from typing import Any, List, Literal, Optional, Tuple, Union
-
 from omegaconf import OmegaConf, dictconfig, listconfig
-
 from paracell.feature_extraction.analysis import CellAnalysisMixin
 
 PlateType = Literal["chao_lab", "cell_painting"]
+
 
 @dataclass
 class SegmentationConfig:
@@ -20,6 +19,10 @@ class SegmentationConfig:
     batch_size: int
     load_workers: int
     image_cell_diam: int
+    # "cellpose3" (default: cyto3 / 3ch custom model) or "cellpose_sam" (Cellpose v4 cpsam).
+    seg_backend: str = "cellpose3"
+    # Interpreter of an isolated cellpose>=4 env; only used when seg_backend == "cellpose_sam".
+    external_python: Optional[str] = None
 
 
 @dataclass
@@ -37,7 +40,8 @@ class AnalysisPipelineConfig:
     output_dir: str
     # Defaults to our 5 main channels
     channels: Optional[List[str]]
-    save_analysis_mode: Literal["append", "overwrite"]
+    # "overwrite" recomputes all FOVs; "append" / "resume" skips completed FOVs and appends missing analyses.
+    save_analysis_mode: Literal["append", "overwrite", "resume"]
     seg_override: bool
     quality_control: bool
     well_range: Tuple[int, Optional[int]]
@@ -49,6 +53,24 @@ class AnalysisPipelineConfig:
 
     illumination_correction_config: IlluminationCorrectionConfig
     segmentation_config: SegmentationConfig
+
+    # Optional multi-process / multi-GPU sharding (e.g. one Slurm array task or one
+    # GPU per shard). FOVs are split deterministically by ``fov_index % num_shards``.
+    # The defaults reproduce the unsharded pipeline exactly.
+    shard_idx: int = 0
+    num_shards: int = 1
+    # Embedding granularity: "single_cell" (default: Cellpose-SAM + per-cell classical/deep),
+    # "fov" (segmentation-free whole-FOV/tiled foundation embeddings), or "both" (multiscale).
+    embedding_mode: Literal["single_cell", "fov", "both"] = "single_cell"
+    fov_tile_grid: int = 2
+
+    def __post_init__(self):
+        from paracell.utils.sharding import validate_shard
+        validate_shard(int(self.shard_idx), int(self.num_shards))
+        if self.embedding_mode not in ("single_cell", "fov", "both"):
+            raise ValueError(
+                f"embedding_mode must be 'single_cell', 'fov', or 'both'; got {self.embedding_mode!r}"
+            )
 
 
 def clean_dataclass_export(obj: Any) -> Any:
@@ -78,4 +100,4 @@ def clean_dataclass_export(obj: Any) -> Any:
 
 def load_analysis_config(config_path: str) -> AnalysisPipelineConfig:
     config = OmegaConf.load(config_path)
-    return AnalysisPipelineConfig(**config)  # type: ignore
+    return AnalysisPipelineConfig(**config)

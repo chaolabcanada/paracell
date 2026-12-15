@@ -16,6 +16,7 @@ import json
 import copy
 from paracell.improcess import ops
 from paracell.improcess import manipulation as manip
+from paracell.utils.io import atomic_write_csv, atomic_write_json, atomic_write_parquet
 from torch import Value
 
 logger = logging.getLogger(__name__)
@@ -591,6 +592,26 @@ class FOV:
 
         return pd.DataFrame(cell_list)
 
+    def to_parquet(self, path: str = "", feature_sets: list = []) -> None:
+        """Export all cell data in FOV directly to Parquet format (float32 compact)."""
+        if path == "":
+            path = f"{self.prefix}_cells.parquet"
+
+        if len(feature_sets) == 0:
+            df = self.cells_to_df()
+        else:
+            dfs = [self.cells_to_df(select_prefix=prefix) for prefix in feature_sets]
+            df = pd.concat(dfs, axis=1)
+            df = df.loc[:, ~df.columns.duplicated()]
+
+        # Downcast float64 feature columns to float32 for 2x smaller/faster I/O
+        f64_cols = df.select_dtypes(include=[np.float64]).columns
+        if len(f64_cols) > 0:
+            df[f64_cols] = df[f64_cols].astype(np.float32)
+
+        atomic_write_parquet(df, path, compression="snappy")
+        self._csv_path = path
+
     def to_csv(self, path: str = "", feature_sets: list = []) -> None:
         """Export all cell data in FOV to CSV format.
 
@@ -605,11 +626,11 @@ class FOV:
 
         if len(feature_sets) == 0:
             df = self.cells_to_df()
-            df.to_csv(path, index=False)
+            atomic_write_csv(df, path)
         else:
             for prefix in feature_sets:
                 df = self.cells_to_df(select_prefix=prefix)
-                df.to_csv(path, index=False)
+                atomic_write_csv(df, path)
 
         # after done saving, set the path
         self._csv_path = path
@@ -639,11 +660,18 @@ class FOV:
 
         return fov_dict
 
-    def to_json(self, fpath: str = "", export_imdata=False) -> None:
-        """Export image-level FOV data to JSON format.
+    def to_json(
+        self,
+        fpath: str = "",
+        export_imdata: bool = False,
+        extra_metadata: Optional[dict] = None,
+    ) -> None:
+        """Export image-level FOV data to JSON format atomically.
 
         Args:
             fpath (str, optional): Target file path to export JSON to. Defaults to "".
+            export_imdata (bool, optional): Include image-level stats. Defaults to False.
+            extra_metadata (dict, optional): Additional metadata keys (e.g. checkpoint markers).
         """
         if fpath == "":
             fpath = f"{self.prefix}.json"
@@ -651,15 +679,16 @@ class FOV:
         self._imdata_path = fpath
 
         fov_dict = self.get_metadata_dict()
+        if extra_metadata:
+            fov_dict.update(extra_metadata)
 
         # Export image-level data
         if export_imdata:
             for k, v in self._data.items():
                 fov_dict[f"IMDATA__{k}"] = float(v)
 
-        # Export dict to JSON format
-        with open(fpath, "w") as f:
-            json.dump(fov_dict, f, indent=4)
+        # Export dict to JSON format atomically
+        atomic_write_json(fpath, fov_dict, indent=4)
 
 
 class Well:
@@ -891,9 +920,8 @@ class Plate:
             well_dict = well.to_dict()
             plate_dict["Wells"].append(well_dict)
 
-        # Export dict to JSON format
-        with open(fpath, "w") as f:
-            json.dump(plate_dict, f, indent=4)
+        # Export dict to JSON format atomically
+        atomic_write_json(fpath, plate_dict, indent=4)
 
 
 """

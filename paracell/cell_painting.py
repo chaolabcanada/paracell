@@ -56,14 +56,17 @@ class CellPaintingFOV(FOV):
         self,
         parent_path: str = "",
         divider: str = "_",
-        suffixes: List[str] = ["Mito", "AGP", "RNA", "ER", "DNA"],
+        suffixes: Optional[List[str]] = None,
         ext: str = ".tif",
         reload: bool = False
     ) -> None:
         if self.is_channels_loaded() and not reload:
             return
 
+        wanted = set(suffixes) if suffixes is not None else None
         for key, name in self._channel_to_image_name.items():
+            if wanted is not None and key not in wanted:
+                continue
             # This should be warned about when the plate was made.
             if name is None:
                 continue

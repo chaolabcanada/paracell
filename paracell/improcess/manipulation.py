@@ -6,7 +6,6 @@ from typing import List
 import numpy as np
 import cv2
 import matplotlib.pyplot as plt
-import cellpose.utils as cp_utils
 
 def get_cell_indices(cp_masks: np.ndarray) -> List[int]:
     """Get cell indices from Cellpose masks.
@@ -168,6 +167,8 @@ def masks_to_outlines(masks: np.ndarray) -> np.ndarray:
     # cp_utils.masks_to_outlines() returns a binary mask of the outline (0 = background, 1 = outline)
     # multiplying by mask -> gives unique mask number for each cell
     # 1 = cell 1, 2 = cell 2, etc.
+    import cellpose.utils as cp_utils
+
     outlines = masks * cp_utils.masks_to_outlines(masks)
 
     return outlines

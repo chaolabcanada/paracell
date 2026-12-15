@@ -1,15 +1,24 @@
+import atexit
+import json
 import os
+import subprocess
+import sys
+import tempfile
 import numpy as np
 import torch
 from abc import ABC, abstractmethod
-from typing import List, Union, Optional, Generic, TypeVar
+from typing import Any, Dict, List, Union, Optional, Generic, TypeVar
 
-from cellpose import models, utils
+try:
+    from cellpose import models, utils
+except ImportError:
+    models = None  # type: ignore[assignment]
+    utils = None  # type: ignore[assignment]
 from paracell.paradata import FOV
 from paracell.paralog import get_paralogger
 import paracell.improcess.manipulation as manip
 from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
-from paracell.utils.io import load_seg
+from paracell.utils.io import atomic_save_seg, load_seg
 
 
 class SegmentationOutput:
@@ -348,10 +357,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
         elif not self.save_compressed and save_path.endswith(".npz"):
             raise ValueError("Use .npy to save when compression is turned off.")
 
-        if self.save_compressed:
-            np.savez_compressed(save_path, dat)
-        else:
-            np.save(save_path, dat)
+        atomic_save_seg(save_path, dat, compressed=self.save_compressed)
 
     def segment_images(self, images: List[np.ndarray]) -> List[CellposeSegmentationOutput]:
         masks, flows, styles = self._model.eval(
@@ -405,3 +411,200 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
             pretrained_model=self._model_path, nchan=3,
             **self._get_device_and_gpu()
         )
+
+
+def _installed_cellpose_major() -> Optional[int]:
+    """Major version of the cellpose installed in this environment (None if unknown)."""
+    try:
+        from importlib.metadata import version
+        return int(version("cellpose").split(".")[0])
+    except Exception:
+        return None
+
+
+class _CPSAMBridge:
+    """Client for the persistent ``_cpsam_worker.py`` subprocess (JSON lines over stdin/stdout,
+    image/mask payloads exchanged via ``.npz`` files in a temp dir that respects ``TMPDIR``)."""
+
+    def __init__(self, python: str, worker_script: str, gpu: bool, batch_size: int,
+                 eval_params: Dict[str, Any], pretrained: str = "cpsam"):
+        cmd = [python, worker_script, "--pretrained", pretrained, "--gpu", str(int(gpu)),
+               "--batch-size", str(batch_size), "--eval-params", json.dumps(eval_params)]
+        env = dict(os.environ, PYTHONUNBUFFERED="1")
+        # stderr is inherited so model-load logs / tracebacks are visible and can never fill a pipe.
+        self._proc = subprocess.Popen(
+            cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1, env=env
+        )
+        self._tmp_root = tempfile.mkdtemp(prefix="cpsam_", dir=os.environ.get("TMPDIR") or None)
+        atexit.register(self.close)
+        ready = self._read_msg()
+        if not ready.get("ready"):
+            self.close()
+            raise RuntimeError(f"Cellpose-SAM worker failed to start: {ready.get('error')}\n"
+                               f"{ready.get('traceback', '')}")
+        self.cellpose_version = ready.get("cellpose_version")
+
+    def _read_msg(self) -> dict:
+        line = self._proc.stdout.readline()
+        if not line:
+            code = self._proc.wait()
+            raise RuntimeError(f"Cellpose-SAM worker exited unexpectedly (code {code}); see stderr.")
+        return json.loads(line)
+
+    def segment(self, images: List[np.ndarray]):
+        """Returns ``(masks, cellprobs)`` lists, one entry per input image."""
+        if self._proc.poll() is not None:
+            raise RuntimeError(f"Cellpose-SAM worker is not running (code {self._proc.returncode}).")
+        in_path = os.path.join(self._tmp_root, "in.npz")
+        out_path = os.path.join(self._tmp_root, "out.npz")
+        try:
+            np.savez(in_path, **{f"img_{i}": im for i, im in enumerate(images)})
+            req = {"cmd": "segment", "input": in_path, "output": out_path, "n": len(images)}
+            self._proc.stdin.write(json.dumps(req) + "\n")
+            self._proc.stdin.flush()
+            resp = self._read_msg()
+            if not resp.get("ok"):
+                raise RuntimeError(f"Cellpose-SAM worker error: {resp.get('error')}\n"
+                                   f"{resp.get('traceback', '')}")
+            with np.load(out_path) as npz:
+                masks = [npz[f"mask_{i}"] for i in range(len(images))]
+                cellprobs = [npz[f"cellprob_{i}"] for i in range(len(images))]
+            return masks, cellprobs
+        finally:
+            for pth in (in_path, out_path):
+                if os.path.exists(pth):
+                    os.remove(pth)
+
+    def close(self):
+        proc = getattr(self, "_proc", None)
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                proc.stdin.flush()
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+        if proc is not None:
+            for stream in (proc.stdin, proc.stdout):
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+        root = getattr(self, "_tmp_root", None)
+        if root and os.path.isdir(root):
+            import shutil
+            shutil.rmtree(root, ignore_errors=True)
+        try:
+            atexit.unregister(self.close)
+        except Exception:
+            pass
+
+
+class CellposeSAMSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
+    """Cellpose-SAM (``cpsam``, Cellpose v4) segmentor.
+
+    Cellpose v4 dropped the ``channels=`` argument of ``eval()``; it takes 1-3 channel HWC images
+    directly and needs no diameter, so ``image_cell_diam`` from the config is deliberately unused.
+
+    Two execution modes:
+
+    * **native** (``external_python=None``): requires ``cellpose>=4`` in the current environment.
+    * **bridge** (``external_python="/path/to/cellpose-sam/bin/python"``): a persistent worker
+      (``_cpsam_worker.py``) runs in a separate environment, so Cellpose v4 can coexist with the
+      main environment's ``cellpose==3.1.1.1`` + custom 3-channel model. ``save_flows`` is not
+      supported in this mode (only the cell-probability map is returned).
+
+    Args:
+        channels: Up to three channel names fed to the model, in order (extras are ignored).
+        params: Extra ``CellposeModel.eval`` kwargs (e.g. ``flow_threshold``, ``cellprob_threshold``).
+        external_python: Interpreter of the isolated Cellpose v4 environment (enables bridge mode).
+        worker_script: Override the worker script path (testing).
+    """
+
+    def __init__(self, channels: Optional[List[str]] = None, params: Optional[dict] = None,
+                 output_path: str = "", save_flows: bool = False, save_compressed: bool = True,
+                 batch_size: int = 8, external_python: Optional[str] = None,
+                 worker_script: Optional[str] = None, pretrained_model: str = "cpsam"):
+        # Attributes needed by create_model() must exist before FOVSegmentor.__init__ runs it.
+        self.params = dict(params or {})
+        self.batch_size = int(batch_size)
+        self.external_python = external_python or None
+        self.pretrained_model = pretrained_model
+        self.worker_script = worker_script or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "_cpsam_worker.py")
+        self.save_flows = save_flows
+        if self.save_flows and self.external_python:
+            raise ValueError("save_flows is not supported by the Cellpose-SAM subprocess bridge.")
+        super().__init__(save_compressed)
+        self._seg_chans = list(channels if channels else ["DAPI", "Cyan", "FITC"])[:3]
+        self.set_seg_dir(output_path)
+
+    # Same on-disk format as the other Cellpose segmentors.
+    save_seg_output = DefaultCellposeSegmentor.save_seg_output
+
+    @staticmethod
+    def _use_gpu() -> bool:
+        return torch.cuda.is_available()
+
+    def create_model(self):
+        use_gpu = self._use_gpu()
+        # Use tile batch size 32 on >=12 GB CUDA GPUs (self.batch_size is often the FOV batch size 6-8)
+        tile_bs = self.batch_size
+        if use_gpu:
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
+            torch.backends.cudnn.benchmark = True
+            try:
+                vram_gb = torch.cuda.get_device_properties(0).total_memory / 1e9
+                if vram_gb >= 11.0:
+                    tile_bs = max(tile_bs, 32)
+            except Exception:
+                pass
+        self._tile_batch_size = tile_bs
+
+        if self.external_python:
+            return _CPSAMBridge(self.external_python, self.worker_script, use_gpu,
+                                tile_bs, self.params, self.pretrained_model)
+        major = _installed_cellpose_major()
+        if major is not None and major < 4:
+            raise RuntimeError(
+                f"CellposeSAMSegmentor needs cellpose>=4 but cellpose {major}.x is installed. "
+                "Install cellpose>=4 in a separate environment and set `external_python` to its interpreter."
+            )
+        model = models.CellposeModel(pretrained_model=self.pretrained_model, gpu=use_gpu)
+        if use_gpu and os.environ.get("PARACELL_TORCH_COMPILE", "1") != "0" and hasattr(torch, "compile"):
+            try:
+                if torch.cuda.get_device_capability(0)[0] >= 8 and hasattr(model, "net"):
+                    model.net = torch.compile(model.net, mode="default")
+                    get_paralogger().info("Compiled Cellpose-SAM net with torch.compile(mode='default') (tile_bs=%d)", tile_bs)
+            except Exception as exc:
+                get_paralogger().warning("torch.compile failed for Cellpose-SAM (%s); falling back to eager", exc)
+        return model
+
+    def deallocate(self):
+        if isinstance(self._model, _CPSAMBridge):
+            self._model.close()
+        super().deallocate()
+
+    def segment_images(self, images: List[np.ndarray]) -> List[CellposeSegmentationOutput]:
+        # Cellpose v4 accepts (H, W) or (H, W, C<=3); squeeze degenerate channel axes.
+        images = [im[..., 0] if im.ndim == 3 and im.shape[-1] == 1 else im for im in images]
+
+        if isinstance(self._model, _CPSAMBridge):
+            masks, cellprobs = self._model.segment(images)
+            flows = [[None, None, cp] for cp in cellprobs]
+        else:
+            eval_bs = getattr(self, "_tile_batch_size", self.batch_size)
+            masks, flows, _styles = self._model.eval(
+                images, batch_size=eval_bs, **self.params
+            )
+            if isinstance(masks, np.ndarray) and len(images) == 1 and masks.ndim == 2:
+                masks, flows = [masks], [flows]
+
+        seg_outputs = []
+        for mask, flow in zip(masks, flows):
+            mask = np.asarray(mask)
+            outlines = manip.masks_to_outlines(mask)
+            cell_prob = get_cell_probabilities(mask, flow[2])
+            seg_outputs.append(CellposeSegmentationOutput(mask, outlines, flow, cell_prob))
+        return seg_outputs
