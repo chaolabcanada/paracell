@@ -49,8 +49,16 @@ setup(
         ],
     },
     extras_require={
+        "v3": [
+            "polars",
+            "timm",
+            "huggingface-hub",
+            "safetensors",
+            "harmonypy",
+        ],
         "dev": [
             "pytest",
+            "pytest-cov",
             "sphinx",
             "furo",
             "graphviz",
