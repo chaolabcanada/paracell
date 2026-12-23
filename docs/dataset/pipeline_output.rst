@@ -61,7 +61,7 @@ Metadata Files
          "METADATA__UUID": "88f9974b746c4332b2e91b0730b40f25",
          "METADATA__Name": "Plate_Name",
          "METADATA__CreationTime": "2025-03-28 20:50:31.632040",
-         "METADATA__ParentDir": "/mnt/DQX/microscopy_data_raw/processed/",
+         "METADATA__ParentDir": "/path/to/raw/images/",
          "METADATA__NumWells": 1,
          "Wells": [
             {
@@ -89,10 +89,10 @@ Metadata Files
       {
          "METADATA__UUID": "e2ffe4aa0f2b4ceb94feb48732353bf1",
          "METADATA__Prefix": "A1--W00001--P00001--Z00002--T00000",
-         "METADATA__ParentPath": "/mnt/DQX/microscopy_data_raw/processed/",
-         "METADATA__ImageLevelOutputPath": "/mnt/FNX/analysis_outputs/A1--W00001--P00001--Z00002--T00000_imdata.json",
-         "METADATA__CSVOutputPath": "/mnt/FNX/analysis_outputs/A1--W00001--P00001--Z00002--T00000_cells.csv",
-         "METADATA__SegOutputPath": "/mnt/FNX/analysis_outputs/A1--W00001--P00001--Z00002--T00000_seg.npz",
+         "METADATA__ParentPath": "/path/to/raw/images/",
+         "METADATA__ImageLevelOutputPath": "/path/to/analysis_outputs/A1--W00001--P00001--Z00002--T00000_imdata.json",
+         "METADATA__CSVOutputPath": "/path/to/analysis_outputs/A1--W00001--P00001--Z00002--T00000_cells.parquet",
+         "METADATA__SegOutputPath": "/path/to/analysis_outputs/A1--W00001--P00001--Z00002--T00000_seg.npz",
          "METADATA__Well": "4b86efc63a2d4d7d9656b2d6daa15dae",
          "METADATA__Plate": "88f9974b746c4332b2e91b0730b40f25"
       }

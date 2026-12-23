@@ -9,6 +9,14 @@ paracell.feature_extraction.analysis
    :undoc-members:
    :show-inheritance:
 
+paracell.feature_extraction.backbones
+-------------------------------------
+
+.. automodule:: paracell.feature_extraction.backbones
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 paracell.feature_extraction.crop
 --------------------------------
 
@@ -21,6 +29,14 @@ paracell.feature_extraction.dfe
 -------------------------------
 
 .. automodule:: paracell.feature_extraction.dfe
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+paracell.feature_extraction.fov_backbones
+-----------------------------------------
+
+.. automodule:: paracell.feature_extraction.fov_backbones
    :members:
    :undoc-members:
    :show-inheritance:

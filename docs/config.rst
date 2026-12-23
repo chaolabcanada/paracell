@@ -9,25 +9,28 @@ Full Configuration Example
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 .. code-block:: yaml
 
-   plate_name: plate_name
-   plate_type: chao_lab
+   plate_name: example_plate
+   plate_type: cell_painting
    image_dir: /path/to/raw/images
    output_dir: /path/to/save/analysis
-   channels: [DAPI, Cyan, Cy3, Cy5, FITC]
-   save_analysis_mode: overwrite
+   channels: [DNA, ER, RNA, AGP, Mito]
+   save_analysis_mode: resume
    seg_override: false
    quality_control: true
    well_range: [0, null]
-   n_workers: 6
+   n_workers: 8
+   embedding_mode: single_cell
+   fov_tile_grid: 2
    illumination_correction_config:
       use_illumcor: false
       illumcor_model_path: default
       illumcor_path: default
    segmentation_config:
-      channels: [Cyan, DAPI]
+      seg_backend: cellpose3
+      channels: [AGP, DNA]
       seg_model_path: null
       save_compressed: true
-      batch_size: 6
+      batch_size: 8
       load_workers: 2
       image_cell_diam: 100
    analyses:
@@ -37,8 +40,8 @@ Full Configuration Example
       - Intensity Analysis
       - Object Analysis
       - Compartment Analysis
-      - DINOv2
-      - RGBDINOv2
+      - OpenPhenom
+      - DINOv3-ViT-L
 
 .. _analysis_pipeline_config_fields:
 
@@ -49,11 +52,14 @@ Config Fields
 - ``image_dir``: The directory containing the :doc:`raw microscopy images <dataset/raw_image_dir>`.
 - ``output_dir``: The directory to save the analysis results. It has :doc:`this <dataset/pipeline_output>` format.
 - ``channels``: A list of channels to analyze. These channels will be loaded for analysis. For cell painting datasets, these channels correspond to the w1, w2, ... ordering used in their images.
-- ``save_analysis_mode``: ``append`` or ``overwrite``. It's recommended to overwrite analyses, as it's more flexible and will always work. Use append when adding analyses. See :ref:`the cli docs <append_vs_overwrite>` for more info.
+- ``save_analysis_mode``: ``resume``, ``append``, or ``overwrite``. Use ``resume`` to skip already-completed per-FOV Parquet checkpoints after an interruption, ``append`` to add new analyses to completed FOVs, or ``overwrite`` to recompute everything. See :ref:`the cli docs <append_vs_overwrite>` for details.
 - ``seg_override``: If previously created seg files are to be overridden.
-- ``quality_control``: Whether to run quality control. This aggregates all the cell csvs into a single parquet.
-- ``well_range``: [start_well, end_well] to analyze. Uses python slice notation, and end_well is not included. Recommended to set to ``[null, null]`` to analyze all wells from first to last.
-- ``n_workers``: The number of workers to use for analysis. More workers use more memory. If you're running out of memory, try lowering this parameter.
+- ``quality_control``: Whether to run O(1)-RAM streaming quality control and aggregate per-FOV tables into ``all_cells.parquet`` and ``plate_cells.parquet``.
+- ``well_range``: [start_well, end_well] to analyze. Uses python slice notation, and end_well is not included. Recommended to set to ``[0, null]`` to analyze all wells from first to last.
+- ``n_workers``: Number of CPU worker processes for classical feature extraction.
+- ``embedding_mode``: ``single_cell`` (default), ``fov`` (segmentation-free whole-field and tiled foundation embeddings), or ``both`` (multiscale single-cell plus FOV embeddings).
+- ``fov_tile_grid``: Grid size for tiled whole-field extraction when ``embedding_mode`` is ``fov`` or ``both`` (default ``2`` for 2x2 tiling plus global view).
+- ``shard_idx`` / ``num_shards``: Optional deterministic FOV sharding parameters (default ``0`` / ``1``; typically passed via CLI flags ``--shard-idx`` and ``--num-shards``). See :doc:`hpc_slurm`.
 
 .. _illumination_correction_config:
 
@@ -65,6 +71,8 @@ Config Fields
 .. _segmentation_config:
 
 - ``segmentation_config``:
+   - ``seg_backend``: ``cellpose3`` (default) or ``cellpose_sam`` (Cellpose-SAM v4).
+   - ``external_python``: Optional path to a Python binary with ``cellpose>=4`` installed, used only when ``seg_backend: cellpose_sam`` runs via the subprocess bridge.
    - ``channels``: Channels used by the Cellpose segmentor, as expected in that order. The two channel cyto3 has the cytoplasm, then the nuclear channel. Whereas, most three channel models have the nuclear, cytoplasm, and then GFP channel.
 
    .. caution::
@@ -83,6 +91,11 @@ Config Fields
    - ``Intensity Analysis``: Analyzes intensity of channels of the cells.
    - ``Object Analysis``: Object analysis of the cells.
    - ``Compartment Analysis``: Compartment analysis of the cells.
+   - ``OpenPhenom``: Recursion OpenPhenom channel-aggregated embeddings (384-D).
+   - ``OpenPhenom (Channelwise)``: Per-channel OpenPhenom embeddings (1,920-D for 5 channels).
+   - ``DINOv3-ViT-L``: Per-channel DINOv3-ViT-L/16 embeddings via ``timm``.
+   - ``DINOv3-ViT-H+``: Per-channel DINOv3-ViT-H+/16 embeddings via ``timm``.
+   - ``DINOv2-Reg4-ViT-L``: Per-channel DINOv2-Reg4-ViT-L/14 embeddings via ``timm``.
    - ``DINOv2``: DINOv2 deep feature analysis of the cells.
    - ``RGBDINOv2``: Deep feature using the coloured FOV images.
 
@@ -160,8 +173,8 @@ Full Configuration Example
 
    default_missing_run_properties: true
    runs:
-      - raw_image_path: /mnt/DQX/microscopy_data_raw/APC_Images/APC_KO1_Batch3_Oct_8_24/Screen_001/processed
-         base_path: /mnt/FNX/paracell2_outputs/pseudolabel_training_outputs/APC_KO1_October/
+      - raw_image_path: /path/to/raw/images
+        base_path: /path/to/pseudolabel_outputs/plate_1/
          no_gfp_wells: [A2, B3]
          illumination_correction_config:
             use_illumcor: false

@@ -32,3 +32,19 @@ paracell.utils.metadata_repair
    :members:
    :undoc-members:
    :show-inheritance:
+
+paracell.utils.sharding
+-----------------------
+
+.. automodule:: paracell.utils.sharding
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+paracell.utils.tabular
+----------------------
+
+.. automodule:: paracell.utils.tabular
+   :members:
+   :undoc-members:
+   :show-inheritance:

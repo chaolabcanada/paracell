@@ -26,7 +26,7 @@ First, a ``config.yaml`` file is needed. Create a file named ``config.yaml``. Th
       illumcor_path: default
    segmentation_config:
       channels: [DAPI, Cyan, FITC]
-      seg_model_path: "/mnt/FNX/paracell2_outputs/three_channel_models/3ch_gfp_fs_v3/3ch_gfp_fs_v3.pt"
+      seg_model_path: null # or "/path/to/custom_3ch_model.pt"
       save_compressed: true
       batch_size: 5
       load_workers: 2

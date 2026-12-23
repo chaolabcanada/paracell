@@ -21,12 +21,12 @@ In addition to the imports, we will also define some important global constants 
 
 .. code-block:: python
 
-   RAW_IMAGE_DIR = "/mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO5/Screen_001/processed"
-   SAMPLE_IMAGE_PATH = "/mnt/FNX/Datasets/3ch_cellpose/original/train/CDH1_KO5/A2--W00002--P00064--Z00002--T00000.tif"
-   SEG_DIR = "/mnt/FNX/paracell2_outputs/analysis_outputs/CDH1/CDH1_KO5_Tutorial_Sample"
-   SEG_SAVE_DIR = "/mnt/FNX/paracell2_outputs/Sandbox/tutorial"
+   RAW_IMAGE_DIR = "/path/to/raw/images"
+   SAMPLE_IMAGE_PATH = "/path/to/sample_3ch_image.tif"
+   SEG_DIR = "/path/to/analysis_outputs/sample_plate"
+   SEG_SAVE_DIR = "/path/to/tutorial_outputs"
    SEG_SAVE_PATH = os.path.join(SEG_SAVE_DIR, "A2--W00002--P00064--Z00002--T00000_seg.npz")
-   THREE_CHANNEL_SEGMENTATION_MODEL_PATH = "/mnt/FNX/paracell2_outputs/three_channel_models/3ch_gfp_fs_v3/3ch_gfp_fs_v3.pt"
+   THREE_CHANNEL_SEGMENTATION_MODEL_PATH = "/path/to/models/custom_3ch_cellpose.pt"
 
 - ``RAW_IMAGE_DIR`` is the directory with raw microscope images. It should be in :doc:`this <../../dataset/raw_image_dir>` format.
 - ``SAMPLE_IMAGE_PATH`` is the path to a coloured tiff image. It should have three channels.

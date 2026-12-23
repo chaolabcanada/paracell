@@ -14,6 +14,7 @@ Table of Contents
    guides/developer/index
    cli
    config
+   hpc_slurm
    dataset/index
    api/index
 

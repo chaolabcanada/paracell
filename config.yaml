@@ -1,35 +1,42 @@
-plate_name: CDH1_KO6_Oct_New_Model
-plate_type: chao_lab # chao_lab or cell_painting
-image_dir: /mnt/DQX/microscopy_data_raw/CDH1_Images/CDH1_KO6_Oct_9_24/Screen_001/processed/
-output_dir: /mnt/FNX/paracell2_outputs/CDH1_KO6_Oct_New_Model/
+plate_name: example_plate
+plate_type: cell_painting # cell_painting or chao_lab
+image_dir: /path/to/raw/images/
+output_dir: /path/to/paracell_outputs/example_plate/
 channels:
-  - DAPI
-  - Cyan
-  - Cy3
-  - Cy5
-  - FITC
-save_analysis_mode: append # append or overwrite
+  - DNA
+  - ER
+  - RNA
+  - AGP
+  - Mito
+save_analysis_mode: resume # resume, append, or overwrite
 seg_override: false
 quality_control: true
 well_range: [0, null] # [start_well, end_well]
 n_workers: 8
+embedding_mode: single_cell # single_cell, fov, or both
+fov_tile_grid: 2
 illumination_correction_config:
   use_illumcor: false
   illumcor_model_path: default
   illumcor_path: default
 segmentation_config:
-  channels: [DAPI, Cyan, FITC]
-  seg_model_path: /mnt/FNX/paracell2_outputs/three_channel_models/3ch_gfp_fs_v3/3ch_gfp_fs_v3.pt
+  seg_backend: cellpose3 # cellpose3 or cellpose_sam
+  channels: [AGP, DNA]
+  seg_model_path: null # null uses default pretrained model, or path to custom weights
   save_compressed: true
   batch_size: 8
   load_workers: 2
   image_cell_diam: 100
 analyses:
-  # - Texture Analysis
-  # - Colocalization Analysis
   - Basic Shape Analysis
   - Intensity Analysis
-  # - Object Analysis
-  # - Compartment Analysis
+  - Texture Analysis
+  - Colocalization Analysis
+  - Object Analysis
+  - Compartment Analysis
+  # - OpenPhenom
+  # - OpenPhenom (Channelwise)
+  # - DINOv3-ViT-L
+  # - DINOv2-Reg4-ViT-L
   # - DINOv2
   # - RGBDINOv2

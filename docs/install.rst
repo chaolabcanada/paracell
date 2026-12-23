@@ -3,45 +3,40 @@ Installation
 
 Prerequisites
 -------------
-Paracell can be installed using pip. Python (and preferably a Python environment), should be installed.
 
-If you want xFormers to speed up DINO deep feature extraction, install xFormers first. See the `xFormers installation instructions <https://github.com/facebookresearch/xformers#installing-xformers>`_ for more information. It's recommended to install ``torch`` and ``torchvision`` alongside xFormers.
-
-Example code:
-
-.. code-block:: bash
-
-   pip install -U xformers --index-url https://download.pytorch.org/whl/cu118
-   pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu118
+Paracell requires Python 3.9 or newer (3.10–3.11 recommended). If you are running on an NVIDIA GPU, install PyTorch 2.0+ with CUDA support first following the `PyTorch installation guide <https://pytorch.org/get-started/locally/>`_. PyTorch 2.x native scaled dot-product attention (SDPA) and BF16 autocast are used automatically without requiring xFormers.
 
 Main Installation
 -----------------
-1. Clone the `Paracell GitHub repository <https://github.com/chaolabcanada/paracell>`_ into a folder.
+
+1. Clone the repository:
 
    .. code-block:: bash
 
       git clone https://github.com/chaolabcanada/paracell.git
-
-2. In the terminal, navigate to the root of the Paracell directory.
-
-   .. code-block:: bash
-
       cd paracell
 
-3. Install Paracell as experimental. Dependencies are installed automatically by pip.
+2. Install Paracell:
 
    .. code-block:: bash
 
+      # Base installation
       pip install -e .
 
-   For development, make sure to install dev dependencies.
+      # Recommended: modern GPU backbones, Polars Parquet streaming, and batch correction
+      pip install -e ".[v3]"
 
-   .. code-block:: bash
+      # Development, testing, coverage, and docs
+      pip install -e ".[v3,dev]"
 
-      pip install -e .[dev]
+Cellpose-SAM v4 (Optional)
+--------------------------
+
+Paracell installs ``cellpose==3.1.1.1`` by default for backward compatibility with existing Cellpose 3 models. To use Cellpose-SAM v4 (``seg_backend: cellpose_sam``), either install ``cellpose>=4`` in the active environment (native mode) or install it in a separate virtual environment and set ``segmentation_config.external_python`` to that environment's Python binary.
 
 After Installation
 ------------------
 
-- Paracell CLI can be run with the ``paracell`` command. More info: :doc:`Paracell CLI Guide <cli>`.
-- Paracell can be imported as a Python package, ``import paracell``. More info: :doc:`Paracell Developer Guide <guides/developer/index>` and :doc:`Paracell API Documentation <api/index>`.
+- Run the CLI with ``paracell --help`` (see :doc:`cli`).
+- Import the Python API with ``import paracell`` (see :doc:`guides/developer/index` and :doc:`api/index`).
+- Run the test suite with ``pytest --cov=paracell``.

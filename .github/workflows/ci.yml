@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install CPU PyTorch and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install \
+            pytest pytest-cov \
+            numpy scipy pandas pyarrow polars \
+            opencv-python-headless scikit-image scikit-learn mahotas \
+            omegaconf sqlalchemy typer timm tqdm matplotlib \
+            natsort numba roifile fastremap huggingface-hub safetensors \
+            harmonypy cellpose==3.1.1.1
+
+      - name: Run unit and parity tests with coverage
+        env:
+          MPLBACKEND: Agg
+          PYTHONPATH: .
+        run: |
+          pytest -v --cov=paracell --cov-report=term-missing --cov-report=xml:coverage.xml tests/
+
+      - name: Upload coverage report
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml

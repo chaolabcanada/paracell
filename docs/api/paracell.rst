@@ -1,6 +1,14 @@
 paracell
 ========
 
+batch_correction
+----------------
+
+.. automodule:: paracell.batch_correction
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 cell_painting
 -------------
 
@@ -13,6 +21,14 @@ config
 ------
 
 .. automodule:: paracell.config
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+fusion
+------
+
+.. automodule:: paracell.fusion
    :members:
    :undoc-members:
    :show-inheritance:
