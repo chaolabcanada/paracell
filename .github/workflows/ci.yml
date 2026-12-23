@@ -85,3 +85,25 @@ jobs:
           python -m pip install --upgrade pip build twine
           python -m build
           twine check dist/*
+
+  conda:
+    name: Conda Recipe (rattler-build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pixi
+        uses: prefix-dev/setup-pixi@v0.11.4
+        with:
+          pixi-version: latest
+          run-install: false
+
+      - name: Build and test conda-forge recipe
+        run: |
+          export PATH="$HOME/.pixi/bin:$PATH"
+          pixi global install rattler-build
+          rattler-build build \
+            --recipe conda/recipe.yaml \
+            --variant-config conda/variants.yaml \
+            --channel conda-forge \
+            --output-dir conda-bld

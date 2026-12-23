@@ -12,7 +12,7 @@ All notable changes to Paracell are documented in this file.
 - **Deterministic multi-GPU sharding** (`paracell.utils.sharding`, `slurm/paracell_gpu_array.sbatch`, `slurm/merge_shards.py`).
 - **Inductive batch correction** (`paracell.batch_correction`): control-fitted ZCA-cor sphering, empirical-Bayes plate centering, per-plate robust MAD scaling, ComBat/Harmony comparators, and historical drift auditing.
 - **Zero-label multi-modal feature fusion** (`paracell.fusion`): `FastZCAWhitener`, orthogonal residual projection, soft-power joint ZCA-cor, Cosine-Z, and Reciprocal Rank Fusion (RRF).
-- **Packaging and CI**: PEP 621 `pyproject.toml`, BSD-3-Clause `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CITATION.cff`, `conda/meta.yaml`, `.readthedocs.yaml`, `.codecov.yml`, and GitHub Actions CI + PyPI Trusted Publishing workflows.
+- **Packaging and CI**: PEP 621 `pyproject.toml`, BSD-3-Clause `LICENSE`, `THIRD_PARTY_LICENSES.md`, `CITATION.cff`, `conda/recipe.yaml`, `.readthedocs.yaml`, `.codecov.yml`, and GitHub Actions CI + PyPI Trusted Publishing workflows.
 
 ### Changed
 - Vectorized classical feature extraction (`paracell.feature_extraction.vision`) using sparse GLCM Haralick matrices, recurrence-basis degree-8 Zernike polynomials, and vectorized Manders/Pearson colocalization (`<1e-11` maximum error vs. legacy outputs).

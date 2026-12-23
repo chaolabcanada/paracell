@@ -1,0 +1,3 @@
+# Matches conda-forge's global python_min pinning (CFEP-25) for local/CI rattler-build checks.
+python_min:
+  - "3.11"

@@ -11,8 +11,8 @@
   <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" alt="PyTorch 2.0+"/></a>
   <a href="https://github.com/chaolabcanada/paracell/stargazers"><img src="https://img.shields.io/github/stars/chaolabcanada/paracell?style=flat-square&logo=github&color=eab308" alt="GitHub Stars"/></a>
   <a href="https://chaolabcanada.github.io/chaolab/"><img src="https://img.shields.io/badge/Chao%20Lab-Sunnybrook-B40000?style=flat-square" alt="Chao Lab, Sunnybrook"/></a>
-  <!-- Uncomment once published to PyPI and conda-forge:
   <a href="https://pypi.org/project/paracell"><img src="https://img.shields.io/pypi/v/paracell?style=flat-square" alt="PyPI"/></a>
+  <!-- Uncomment once published to conda-forge:
   <a href="https://anaconda.org/conda-forge/paracell"><img src="https://img.shields.io/conda/vn/conda-forge/paracell?style=flat-square" alt="conda-forge"/></a>
   -->
 </p>
