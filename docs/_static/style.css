@@ -1,3 +1,414 @@
+/* ==========================================================================
+   Paracell Documentation Theme — Furo + sphinx-design
+   ========================================================================== */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap");
+
+:root {
+  --paracell-accent: #B40000;
+  --paracell-accent-soft: rgba(180, 0, 0, 0.08);
+  --paracell-accent-border: rgba(180, 0, 0, 0.28);
+  --paracell-surface: #FFFFFF;
+  --paracell-surface-subtle: #F8FAFC;
+  --paracell-border: #E2E8F0;
+  --paracell-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --paracell-shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.12);
+  --paracell-radius-sm: 0.5rem;
+  --paracell-radius-md: 0.75rem;
+  --paracell-radius-lg: 1rem;
+  --sd-color-primary: #B40000;
+  --sd-color-primary-highlight: #991B1B;
+  --sd-color-primary-text: #FFFFFF;
+}
+
+body[data-theme="dark"] {
+  --paracell-accent: #F87171;
+  --paracell-accent-soft: rgba(248, 113, 113, 0.14);
+  --paracell-accent-border: rgba(248, 113, 113, 0.40);
+  --paracell-surface: #111827;
+  --paracell-surface-subtle: #0E1420;
+  --paracell-border: rgba(148, 163, 184, 0.18);
+  --paracell-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --paracell-shadow-md: 0 12px 28px -8px rgba(0, 0, 0, 0.55);
+  --sd-color-primary: #DC2626;
+  --sd-color-primary-highlight: #EF4444;
+  --sd-color-primary-text: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  body[data-theme="auto"] {
+    --paracell-accent: #F87171;
+    --paracell-accent-soft: rgba(248, 113, 113, 0.14);
+    --paracell-accent-border: rgba(248, 113, 113, 0.40);
+    --paracell-surface: #111827;
+    --paracell-surface-subtle: #0E1420;
+    --paracell-border: rgba(148, 163, 184, 0.18);
+    --paracell-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --paracell-shadow-md: 0 12px 28px -8px rgba(0, 0, 0, 0.55);
+    --sd-color-primary: #DC2626;
+    --sd-color-primary-highlight: #EF4444;
+    --sd-color-primary-text: #FFFFFF;
+  }
+}
+
+/* --- Base Typography & Readability ---------------------------------------- */
+
+body {
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.65;
+}
+
+article p,
+article li {
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+article h1,
+article h2,
+article h3,
+article h4,
+th {
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+}
+
+article h1 {
+  font-size: clamp(1.75rem, 1.35rem + 1.5vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 0.75rem;
+}
+
+article h2 {
+  font-size: clamp(1.3rem, 1.15rem + 0.55vw, 1.55rem);
+  font-weight: 650;
+  margin-top: 2.25rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--paracell-border);
+}
+
+article h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+}
+
+/* --- Sidebar Brand & Navigation ------------------------------------------- */
+
 .sidebar-drawer {
-    width: unset;
+  width: 16.5rem;
+}
+
+.sidebar-brand {
+  padding: 1.25rem 1rem 0.75rem;
+}
+
+.sidebar-logo-container {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  padding-inline: 0.25rem;
+}
+
+.sidebar-logo {
+  max-width: 9.5rem;
+  height: auto;
+}
+
+.sidebar-search-container {
+  margin: 0.5rem 0.85rem 0.75rem;
+  border: 1px solid var(--paracell-border);
+  border-radius: var(--paracell-radius-sm);
+  background: var(--paracell-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sidebar-search-container:focus-within {
+  border-color: var(--paracell-accent);
+  box-shadow: 0 0 0 3px var(--paracell-accent-soft);
+}
+
+.sidebar-search {
+  font-size: 0.875rem;
+  padding: 0.5rem 0.75rem 0.5rem 2.2rem;
+}
+
+.sidebar-tree .caption {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-foreground-muted);
+  margin-top: 1.15rem;
+  padding-inline: 1rem;
+}
+
+.sidebar-tree .reference {
+  border-radius: 0.425rem;
+  margin: 0.1rem 0.6rem;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.9rem;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sidebar-tree .current-page > .reference {
+  font-weight: 600;
+  color: var(--paracell-accent);
+}
+
+/* --- Hero Banner & Intro Block -------------------------------------------- */
+
+.paracell-hero-banner {
+  margin: 0 0 1.5rem;
+}
+
+.paracell-hero-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--paracell-radius-lg);
+  border: 1px solid var(--paracell-border);
+  box-shadow: var(--paracell-shadow-md);
+}
+
+.paracell-lead {
+  font-size: 1.075rem;
+  line-height: 1.65;
+  color: var(--color-foreground-secondary);
+  max-width: 66ch;
+  margin-bottom: 1.25rem;
+}
+
+.paracell-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.75rem;
+}
+
+.paracell-cta-row .sd-btn {
+  border-radius: var(--paracell-radius-sm);
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0.55rem 1.05rem;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.paracell-cta-row .sd-btn-primary {
+  background-color: var(--sd-color-primary) !important;
+  border-color: var(--sd-color-primary) !important;
+  color: #FFFFFF !important;
+}
+
+.paracell-cta-row .sd-btn-primary:hover {
+  background-color: var(--sd-color-primary-highlight) !important;
+  border-color: var(--sd-color-primary-highlight) !important;
+  color: #FFFFFF !important;
+}
+
+.paracell-cta-row .sd-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--paracell-shadow-sm);
+}
+
+.paracell-cta-row .sd-btn-outline-primary {
+  color: var(--color-foreground-primary) !important;
+  border-color: var(--paracell-border) !important;
+  background: var(--paracell-surface) !important;
+}
+
+.paracell-cta-row .sd-btn-outline-primary:hover {
+  border-color: var(--paracell-accent) !important;
+  color: var(--paracell-accent) !important;
+  background: var(--paracell-accent-soft) !important;
+}
+
+/* --- sphinx-design Cards -------------------------------------------------- */
+
+.sd-card {
+  border: 1px solid var(--paracell-border) !important;
+  border-radius: var(--paracell-radius-md) !important;
+  background-color: var(--paracell-surface) !important;
+  box-shadow: var(--paracell-shadow-sm) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.sd-card.sd-card-hover:hover {
+  border-color: var(--paracell-accent-border) !important;
+  box-shadow: var(--paracell-shadow-md) !important;
+  transform: translateY(-2px);
+}
+
+.sd-card-header {
+  background-color: transparent !important;
+  border-bottom: 1px solid var(--paracell-border) !important;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--paracell-accent);
+  padding: 0.65rem 1.05rem !important;
+}
+
+.sd-card-body {
+  padding: 1.05rem 1.15rem !important;
+}
+
+.sd-card-title {
+  font-size: 1.02rem !important;
+  font-weight: 650 !important;
+  color: var(--color-foreground-primary) !important;
+  margin-bottom: 0.4rem !important;
+}
+
+.sd-card-body p {
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--color-foreground-secondary);
+  margin-bottom: 0;
+}
+
+/* --- sphinx-design Tabs --------------------------------------------------- */
+
+.sd-tab-set > label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-foreground-muted);
+  border-bottom: 2px solid transparent;
+  padding: 0.55rem 0.95rem;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.sd-tab-set > input:checked + label {
+  color: var(--paracell-accent) !important;
+  border-color: var(--paracell-accent) !important;
+}
+
+.sd-tab-content {
+  border-top: 1px solid var(--paracell-border) !important;
+  border-bottom: none !important;
+  padding: 0.9rem 0 0.25rem !important;
+}
+
+/* --- Code Blocks & Inline Code -------------------------------------------- */
+
+div.highlight,
+.literal-block-wrapper {
+  border: 1px solid var(--paracell-border);
+  border-radius: var(--paracell-radius-sm);
+  box-shadow: var(--paracell-shadow-sm);
+  overflow: hidden;
+}
+
+div.highlight pre {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  padding: 0.9rem 1.1rem;
+  background-color: var(--color-code-background) !important;
+}
+
+article code.literal {
+  font-size: 0.85em;
+  padding: 0.14em 0.38em;
+  border-radius: 0.3rem;
+  border: 1px solid var(--paracell-border);
+}
+
+.toc-drawer code.literal,
+.sidebar-drawer code.literal {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.85em;
+}
+
+/* --- Tables --------------------------------------------------------------- */
+
+.table-wrapper {
+  border: 1px solid var(--paracell-border);
+  border-radius: var(--paracell-radius-sm);
+  overflow-x: auto;
+  margin-block: 1.25rem;
+}
+
+table.docutils {
+  margin: 0;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  box-shadow: none;
+}
+
+table.docutils thead th {
+  text-align: left;
+  background-color: var(--paracell-surface-subtle);
+  font-weight: 600;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  color: var(--color-foreground-primary);
+  border-bottom: 1px solid var(--paracell-border);
+  padding: 0.65rem 0.9rem;
+}
+
+table.docutils td {
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid var(--paracell-border);
+  vertical-align: top;
+}
+
+/* --- Admonitions ---------------------------------------------------------- */
+
+.admonition {
+  border-radius: var(--paracell-radius-sm);
+  border: 1px solid var(--paracell-border);
+  border-left-width: 0.25rem;
+  box-shadow: var(--paracell-shadow-sm);
+}
+
+.admonition-title {
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+
+/* --- API Reference Signatures --------------------------------------------- */
+
+dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.citation):not(.glossary):not(.simple) > dt {
+  margin-left: 0;
+  text-indent: 0;
+  background: var(--paracell-surface-subtle);
+  border: 1px solid var(--paracell-border);
+  border-left: 3px solid var(--paracell-accent);
+  border-radius: var(--paracell-radius-sm);
+  padding: 0.6rem 0.9rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.citation):not(.glossary):not(.simple) > dd {
+  margin-left: 1.25rem;
+  margin-top: 0.65rem;
+}
+
+/* --- Attribution Footer Callout ------------------------------------------- */
+
+.paracell-attribution {
+  margin-top: 2rem;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--paracell-border);
+  border-radius: var(--paracell-radius-md);
+  background: var(--paracell-surface-subtle);
+  font-size: 0.9rem;
+  color: var(--color-foreground-secondary);
+}
+
+.paracell-attribution p:last-child {
+  margin-bottom: 0;
+}
+
+/* --- Hide duplicate H1 title on landing page when banner is shown --------- */
+
+.paracell-landing-title {
+  margin-top: 0;
 }
