@@ -13,9 +13,9 @@ Paracell source code is released under the **BSD 3-Clause License** (see [`LICEN
 | `tqdm`, `joblib` | Core | MPL-2.0 / MIT / BSD |
 | `pycocotools` | Optional (`[train]`) | FreeBSD |
 | `fastremap` (transitive via `cellpose`) | Transitive | LGPL-3.0 (dynamically imported) |
-| `harmonypy` | Optional (`[harmony]`) | **GPL-3.0-or-later** |
+| `harmonypy` | Optional (`[harmony]`, `[all]`) | **GPL-3.0-or-later** |
 
-> **Note on `harmonypy` (`[harmony]` extra):** `harmonypy` is licensed under GPL-3.0-or-later and is intentionally excluded from Paracell's core dependencies and `[v3]` extra. Installing `paracell[harmony]` to run Harmony comparisons brings GPL-3.0-or-later obligations for combined distributions.
+> **Note on `harmonypy` (`[harmony]` and `[all]` extras):** `harmonypy` is licensed under GPL-3.0-or-later and is excluded from Paracell's core dependencies and `[v3]` extra. Installing `paracell[harmony]` or `paracell[all]` brings GPL-3.0-or-later obligations for combined distributions.
 
 ## Pretrained Model Weights (Downloaded at Runtime)
 

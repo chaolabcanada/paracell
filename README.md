@@ -75,6 +75,8 @@ This installs `polars`, `timm`, `huggingface-hub`, and `safetensors` (all MIT/Ap
 | `illumcor` | `pip install -e ".[illumcor]"` | BaSiCPy flat-field illumination correction |
 | `train` | `pip install -e ".[train]"` | Custom 3-channel Cellpose model training and COCO evaluation |
 | `harmony` | `pip install -e ".[harmony]"` | Optional Harmony batch-correction wrapper (`harmonypy`, GPL-3.0-or-later) |
+| `analysis` | `pip install -e ".[analysis]"` | Downstream clustering and visualization (`seaborn`, `plotly`, `umap-learn`, `xgboost`) |
+| `all` | `pip install -e ".[all]"` | All runtime extras above (`v3`, `illumcor`, `train`, `analysis`, and GPL-3.0-or-later `harmony`) |
 | `docs` | `pip install -e ".[docs]"` | Sphinx HTML documentation build |
 | `dev` | `pip install -e ".[v3,dev]"` | Testing (`pytest`, `pytest-cov`), linting (`ruff`), and packaging (`build`, `twine`) |
 
@@ -278,7 +280,7 @@ cd docs && make html
 
 ## License
 
-Paracell source code is licensed under the **BSD 3-Clause License** ([`LICENSE`](./LICENSE)). Core dependencies and the `[v3]` extra use permissive licenses (BSD, MIT, Apache-2.0). Optional pretrained model weights downloaded at runtime and the opt-in `[harmony]` extra (`harmonypy`, GPL-3.0-or-later) remain subject to their respective upstream licenses; see [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+Paracell source code is licensed under the **BSD 3-Clause License** ([`LICENSE`](./LICENSE)). Core dependencies and the `[v3]`, `[illumcor]`, `[train]`, and `[analysis]` extras use permissive licenses (BSD, MIT, Apache-2.0). Optional pretrained model weights downloaded at runtime and the opt-in `[harmony]` / `[all]` extras (`harmonypy`, GPL-3.0-or-later) remain subject to their respective upstream licenses; see [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
 
 ---
 

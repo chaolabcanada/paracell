@@ -104,7 +104,7 @@ dev = [
     "twine>=5.0",
 ]
 all = [
-    "paracell[v3,illumcor,train]",
+    "paracell[v3,illumcor,train,analysis,harmony]",
 ]
 
 [project.scripts]
