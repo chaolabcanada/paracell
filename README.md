@@ -3,11 +3,18 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/chaolabcanada/paracell/actions/workflows/ci.yml"><img src="https://github.com/chaolabcanada/paracell/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://codecov.io/gh/chaolabcanada/paracell"><img src="https://codecov.io/gh/chaolabcanada/paracell/branch/main/graph/badge.svg" alt="Codecov"/></a>
+  <a href="https://paracell.readthedocs.io/en/latest/"><img src="https://readthedocs.org/projects/paracell/badge/?version=latest" alt="Documentation"/></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-BSD_3--Clause-2563EB?style=flat-square" alt="BSD-3-Clause License"/></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.9+"/></a>
   <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" alt="PyTorch 2.0+"/></a>
-  <a href="https://github.com/chaolabcanada/paracell/actions/workflows/ci.yml"><img src="https://github.com/chaolabcanada/paracell/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://github.com/chaolabcanada/paracell/stargazers"><img src="https://img.shields.io/github/stars/chaolabcanada/paracell?style=flat-square&logo=github&color=eab308" alt="GitHub Stars"/></a>
   <a href="https://chaolabcanada.github.io/chaolab/"><img src="https://img.shields.io/badge/Chao%20Lab-Sunnybrook-B40000?style=flat-square" alt="Chao Lab, Sunnybrook"/></a>
-  <a href="https://github.com/nguyenldavid/2026-Nguyen-et-al-Paracell"><img src="https://img.shields.io/badge/Paper-Companion%20Repo-163A5F?style=flat-square&logo=github&logoColor=white" alt="Paper Companion Repository"/></a>
+  <!-- Uncomment once published to PyPI and conda-forge:
+  <a href="https://pypi.org/project/paracell"><img src="https://img.shields.io/pypi/v/paracell?style=flat-square" alt="PyPI"/></a>
+  <a href="https://anaconda.org/conda-forge/paracell"><img src="https://img.shields.io/conda/vn/conda-forge/paracell?style=flat-square" alt="conda-forge"/></a>
+  -->
 </p>
 
 <div align="center">
@@ -52,19 +59,24 @@ cd paracell
 pip install -e .
 ```
 
-### Modern GPU backbones, Polars streaming, and batch correction (recommended)
+### Modern GPU backbones and Polars streaming (recommended)
 
 ```bash
 pip install -e ".[v3]"
 ```
 
-This installs optional dependencies used by the v3 modules: `polars`, `timm`, `huggingface-hub`, `safetensors`, and `harmonypy`.
+This installs `polars`, `timm`, `huggingface-hub`, and `safetensors` (all MIT/Apache-2.0 licensed).
 
-### Development and test dependencies
+### Optional feature extras
 
-```bash
-pip install -e ".[v3,dev]"
-```
+| Extra | Command | Purpose |
+| --- | --- | --- |
+| `v3` | `pip install -e ".[v3]"` | OpenPhenom, DINOv2-Reg4, DINOv3 backbones, and Polars Parquet streaming |
+| `illumcor` | `pip install -e ".[illumcor]"` | BaSiCPy flat-field illumination correction |
+| `train` | `pip install -e ".[train]"` | Custom 3-channel Cellpose model training and COCO evaluation |
+| `harmony` | `pip install -e ".[harmony]"` | Optional Harmony batch-correction wrapper (`harmonypy`, GPL-3.0-or-later) |
+| `docs` | `pip install -e ".[docs]"` | Sphinx HTML documentation build |
+| `dev` | `pip install -e ".[v3,dev]"` | Testing (`pytest`, `pytest-cov`), linting (`ruff`), and packaging (`build`, `twine`) |
 
 ### Optional: Cellpose-SAM v4 (`cpsam`)
 
@@ -261,6 +273,12 @@ Build the Sphinx documentation locally:
 ```bash
 cd docs && make html
 ```
+
+---
+
+## License
+
+Paracell source code is licensed under the **BSD 3-Clause License** ([`LICENSE`](./LICENSE)). Core dependencies and the `[v3]` extra use permissive licenses (BSD, MIT, Apache-2.0). Optional pretrained model weights downloaded at runtime and the opt-in `[harmony]` extra (`harmonypy`, GPL-3.0-or-later) remain subject to their respective upstream licenses; see [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
 
 ---
 

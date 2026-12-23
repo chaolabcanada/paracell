@@ -1,0 +1,46 @@
+cff-version: 1.2.0
+title: "Paracell: A Generalizable GPU-Accelerated Morphological Profiling Platform"
+message: "If you use Paracell in your research, please cite the software and manuscript."
+type: software
+version: 0.3.0
+repository-code: "https://github.com/chaolabcanada/paracell"
+url: "https://chaolabcanada.github.io/chaolab/"
+license: BSD-3-Clause
+authors:
+  - family-names: Nguyen
+    given-names: David
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Wen
+    given-names: Jasmine
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Singh
+    given-names: Ajay
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Khan
+    given-names: Vedanta
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Martin
+    given-names: Ben
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Zhang
+    given-names: Richard
+    affiliation: "Sunnybrook Research Institute"
+  - family-names: Panday
+    given-names: Adrit
+    affiliation: "Sunnybrook Research Institute"
+  - family-names: Soman
+    given-names: Saily
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Acharya
+    given-names: Shrey
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+  - family-names: Chao
+    given-names: Jesse T.
+    affiliation: "Sunnybrook Research Institute; University of Toronto"
+keywords:
+  - microscopy
+  - cell-painting
+  - morphological-profiling
+  - cell-segmentation
+  - vision-transformer
+  - pytorch
