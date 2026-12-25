@@ -40,10 +40,11 @@ Key capabilities:
 
 - **Instance segmentation:** Cellpose 3 (`cyto3` and custom 3-channel models) and Cellpose-SAM v4 (`cpsam`, native or isolated subprocess bridge) with batched multi-FOV execution.
 - **Classical descriptors (956 features/cell):** Vectorized intensity, compartment, sparse GLCM Haralick texture, degree-8 Zernike shape, Manders/Pearson colocalization, and cell geometry.
-- **Foundation vision backbones:** Batched mixed-precision GPU inference for OpenPhenom (384-D aggregated or 1,920-D channelwise), DINOv2, DINOv2-Reg4, DINOv3-ViT-L, DINOv3-ViT-H+, and custom `timm` Vision Transformers.
+- **Foundation vision backbones:** Batched mixed-precision GPU inference for OpenPhenom (384-D aggregated or 1,920-D channelwise, single-cell and FOV), DINOv2, DINOv2-Reg4, DINOv3-ViT-L, DINOv3-ViT-H+ (Bag-of-Channels or joint 3-plane `rgb_triplet` for brightfield/DPC), and custom `timm` Vision Transformers.
+- **Label-free brightfield & Virtual Cell Painting:** Multi-Z brightfield pseudo-RGB and Transport-of-Intensity Digital Phase Contrast (`paracell.improcess.brightfield`), optical-contrast QC, and a self-contained ResNet34-UNet Virtual Cell Painting translator (`paracell.virtual_staining`, opt-in via `virtual_staining_config`) supporting quadrant and seam-free Hann-blended tiling.
 - **Flexible granularity:** Single-cell (`single_cell`), segmentation-free whole-field/tiled (`fov`), and multiscale (`both`) embedding modes sharing a single GPU backbone cache.
 - **Constant-memory streaming and crash-resume:** Atomic per-FOV Parquet checkpoints, `save_analysis_mode: resume`, buffered Parquet aggregation, Polars acceleration, and deterministic multi-GPU FOV sharding.
-- **Downstream normalization and fusion:** Inductive control-fitted ZCA-cor whitening (`paracell.batch_correction`) and zero-label multi-modal fusion (`paracell.fusion`).
+- **Downstream normalization and fusion:** Inductive control-fitted ZCA-cor / analytical Chen–OAS shrinkage (`reg="oas"`), microscope-grouped whitening (`paracell.batch_correction`), and zero-label multi-modal fusion (`paracell.fusion`).
 
 ---
 
@@ -151,6 +152,7 @@ Outputs are written to `output_dir`:
 | `paracell analyze config.yaml` | Run segmentation, feature extraction, and Parquet QC aggregation |
 | `paracell analyze config.yaml --shard-idx 0 --num-shards 4` | Run one deterministic FOV shard on a multi-GPU node or cluster |
 | `paracell train seg_config.yaml` | Fine-tune a 3-channel Cellpose segmentation model |
+| `paracell virtual-stain train / predict` | Train or apply a label-free brightfield $\to$ Virtual Cell Painting model |
 | `paracell regenerate <output_dir> <image_dir> <plate_type>` | Rebuild `plate.json` or rename a plate directory |
 
 See `docs/cli.rst` and `docs/config.rst` for full CLI and schema documentation.

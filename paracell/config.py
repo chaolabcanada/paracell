@@ -2,7 +2,7 @@
 Data classes and utility for Paracell analysis and pseudolabelling config.
 """
 
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
 from typing import Any, List, Literal, Optional, Tuple, Union
 from omegaconf import OmegaConf, dictconfig, listconfig
 from paracell.feature_extraction.analysis import CellAnalysisMixin
@@ -30,6 +30,48 @@ class IlluminationCorrectionConfig:
     use_illumcor: bool
     illumcor_model_path: Optional[str]
     illumcor_path: str
+
+
+@dataclass
+class VirtualStainingConfig:
+    """Optional label-free brightfield -> Virtual Cell Painting configuration.
+
+    Disabled by default (``enabled=False``) so all existing fluorescence pipeline
+    configurations remain 100% unchanged.
+    """
+
+    enabled: bool = False
+    checkpoint_path: Optional[Union[str, List[str]]] = None
+    hf_repo_id: Optional[str] = None
+    hf_filename: Optional[str] = None
+    encoder_name: str = "resnet34"
+    input_channels: List[str] = field(
+        default_factory=lambda: ["HighZBF", "Brightfield", "LowZBF"]
+    )
+    output_channels: List[str] = field(
+        default_factory=lambda: ["Mito", "AGP", "RNA", "ER", "DNA"]
+    )
+    use_tie_dpc: bool = True
+    tile_mode: Literal["quadrant", "tiled_blend", "full"] = "tiled_blend"
+    tile_size: int = 256
+    tile_overlap: int = 64
+    batch_size: int = 32
+    work_size: Optional[int] = None
+    channel_strategy: Literal["replace", "append"] = "replace"
+    output_prefix: str = "Virt_"
+    save_virtual_tiffs: bool = False
+    virtual_tiff_dir: Optional[str] = None
+    restore_orig_shape: bool = True
+
+    def __post_init__(self):
+        if self.tile_mode not in ("quadrant", "tiled_blend", "full"):
+            raise ValueError(
+                f"tile_mode must be 'quadrant', 'tiled_blend', or 'full'; got {self.tile_mode!r}"
+            )
+        if self.channel_strategy not in ("replace", "append"):
+            raise ValueError(
+                f"channel_strategy must be 'replace' or 'append'; got {self.channel_strategy!r}"
+            )
 
 
 @dataclass
@@ -63,6 +105,12 @@ class AnalysisPipelineConfig:
     # "fov" (segmentation-free whole-FOV/tiled foundation embeddings), or "both" (multiscale).
     embedding_mode: Literal["single_cell", "fov", "both"] = "single_cell"
     fov_tile_grid: int = 2
+    # Optional brightfield / Virtual Cell Painting extensions (all disabled/defaulted for
+    # strict backwards compatibility with existing fluorescence pipeline configs).
+    virtual_staining_config: Optional[VirtualStainingConfig] = None
+    fov_channel_mode: Literal["bag_of_channels", "rgb_triplet"] = "bag_of_channels"
+    fov_rgb_channels: Optional[List[str]] = None
+    fov_include_global: bool = True
 
     def __post_init__(self):
         from paracell.utils.sharding import validate_shard
@@ -71,6 +119,17 @@ class AnalysisPipelineConfig:
             raise ValueError(
                 f"embedding_mode must be 'single_cell', 'fov', or 'both'; got {self.embedding_mode!r}"
             )
+        if self.fov_channel_mode not in ("bag_of_channels", "rgb_triplet"):
+            raise ValueError(
+                f"fov_channel_mode must be 'bag_of_channels' or 'rgb_triplet'; got {self.fov_channel_mode!r}"
+            )
+        if isinstance(self.virtual_staining_config, (dict, dictconfig.DictConfig)):
+            vs_dict = (
+                OmegaConf.to_container(self.virtual_staining_config, resolve=True)
+                if isinstance(self.virtual_staining_config, dictconfig.DictConfig)
+                else dict(self.virtual_staining_config)
+            )
+            self.virtual_staining_config = VirtualStainingConfig(**vs_dict)
 
 
 def clean_dataclass_export(obj: Any) -> Any:

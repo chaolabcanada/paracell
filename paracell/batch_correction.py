@@ -25,15 +25,145 @@ PCA basis without refitting) and Arévalo et al. (2024) / cpdrift (2026) diagnos
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Dict, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.decomposition import PCA
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import roc_auc_score
-from sklearn.model_selection import StratifiedKFold
+from sklearn.linear_model import LogisticRegression, RidgeCV
+from sklearn.metrics import r2_score, roc_auc_score
+from sklearn.model_selection import KFold, StratifiedKFold
+
+
+def oas_correlation_shrinkage(eigvals: np.ndarray, n0: int, p: int) -> float:
+    """Exact Chen et al. (IEEE TSP 2010) OAS analytical shrinkage for correlation R_0.
+
+    Computes optimal shrinkage ``lam`` in ``R_lam = (1 - lam) R_0 + lam I_p`` directly from
+    sample eigenvalues without materializing a ``p x p`` matrix. Automatically increases
+    shrinkage when ``p >= n0`` to prevent Marchenko-Pastur trailing-eigenvalue amplification.
+    """
+    ev = np.maximum(np.asarray(eigvals, dtype=np.float64), 0.0)
+    tr_r = float(np.sum(ev))
+    tr_r2 = float(np.sum(ev ** 2))
+    p_f = float(max(p, 2))
+    n_f = float(max(n0, 2))
+    num = (1.0 - 2.0 / p_f) * tr_r2 + (tr_r ** 2)
+    denom = (n_f + 1.0 - 2.0 / p_f) * max(tr_r2 - (tr_r ** 2) / p_f, 1e-8)
+    return float(np.clip(num / denom, 0.01, 0.98))
+
+
+def _whiten_block_from_controls(
+    Xs: np.ndarray,
+    fit_ctrl: np.ndarray,
+    reg: Union[float, Literal["oas"]] = 0.1,
+    shrinkage_mode: Literal["additive", "convex"] = "additive",
+    unit_ctrl_std: bool = False,
+    valid_cols: Optional[np.ndarray] = None,
+) -> Tuple[np.ndarray, float]:
+    """Fit exact regularized ZCA-cor whitening on ``Xs[fit_ctrl]`` and apply to ``Xs``.
+
+    ``shrinkage_mode="additive"`` (Paracell default) applies ``(R + reg * I)^{-1/2}``.
+    ``shrinkage_mode="convex"`` (or ``reg="oas"``) applies ``((1 - lam) R + lam * I)^{-1/2}``.
+    """
+    C_ctrl = Xs[fit_ctrl]
+    C_ctrl = C_ctrl - C_ctrl.mean(axis=0, keepdims=True)
+    n_ctrl, d = C_ctrl.shape
+    use_oas = isinstance(reg, str) and reg.lower() == "oas"
+    if isinstance(reg, str) and not use_oas:
+        raise ValueError(f"Unsupported reg={reg!r}; expected float or 'oas'.")
+    if shrinkage_mode not in ("additive", "convex"):
+        raise ValueError(f"shrinkage_mode must be 'additive' or 'convex'; got {shrinkage_mode!r}")
+
+    p_eff = int(valid_cols.sum()) if valid_cols is not None else d
+    use_convex = use_oas or (shrinkage_mode == "convex")
+
+    if d <= n_ctrl or d <= 1500:
+        cov = (C_ctrl.T @ C_ctrl) / max(n_ctrl - 1, 1)
+        eigvals, eigvecs = np.linalg.eigh(cov)
+        eigvals = np.maximum(eigvals, 0.0)
+        if use_oas:
+            lam = oas_correlation_shrinkage(eigvals, n0=n_ctrl, p=p_eff)
+        else:
+            lam = float(np.clip(float(reg), 1e-6, 0.9999)) if use_convex else float(reg)
+        denom = ((1.0 - lam) * eigvals + lam) if use_convex else (eigvals + lam)
+        inv_sqrt = 1.0 / np.sqrt(np.maximum(denom, 1e-12))
+        Z = ((Xs @ eigvecs) * inv_sqrt[None, :]) @ eigvecs.T
+        Z0 = ((Xs[fit_ctrl] @ eigvecs) * inv_sqrt[None, :]) @ eigvecs.T if unit_ctrl_std else None
+    else:
+        _, S, Vt = np.linalg.svd(C_ctrl, full_matrices=False)
+        eigvals = (S ** 2) / max(n_ctrl - 1, 1)
+        if use_oas:
+            lam = oas_correlation_shrinkage(eigvals, n0=n_ctrl, p=p_eff)
+        else:
+            lam = float(np.clip(float(reg), 1e-6, 0.9999)) if use_convex else float(reg)
+        base = 1.0 / np.sqrt(max(lam, 1e-12))
+        denom = ((1.0 - lam) * eigvals + lam) if use_convex else (eigvals + lam)
+        delta = (1.0 / np.sqrt(np.maximum(denom, 1e-12))) - base
+        proj = Xs @ Vt.T
+        Z = base * Xs + (proj * delta[None, :]) @ Vt
+        if unit_ctrl_std:
+            proj0 = Xs[fit_ctrl] @ Vt.T
+            Z0 = base * Xs[fit_ctrl] + (proj0 * delta[None, :]) @ Vt
+        else:
+            Z0 = None
+
+    if unit_ctrl_std and Z0 is not None:
+        w_sd = Z0.std(axis=0)
+        w_sd = np.where(w_sd > 1e-6, w_sd, 1.0)
+        Z = Z / w_sd[None, :]
+        if valid_cols is not None:
+            Z[:, ~valid_cols] = 0.0
+
+    return Z, float(lam)
+
+
+def _apply_grouped_or_global_zca(
+    Xs: np.ndarray,
+    fit_ctrl: np.ndarray,
+    reg: Union[float, Literal["oas"]] = 0.1,
+    shrinkage_mode: Literal["additive", "convex"] = "additive",
+    groups: Optional[Sequence[object]] = None,
+    min_group_ctrls: int = 10,
+    unit_ctrl_std: bool = False,
+) -> np.ndarray:
+    if groups is None:
+        Z, _ = _whiten_block_from_controls(
+            Xs,
+            fit_ctrl=fit_ctrl,
+            reg=reg,
+            shrinkage_mode=shrinkage_mode,
+            unit_ctrl_std=unit_ctrl_std,
+        )
+        return Z
+
+    g_arr = np.asarray(groups, dtype=object)
+    if len(g_arr) != len(Xs):
+        raise ValueError(f"groups length ({len(g_arr)}) must match X rows ({len(Xs)}).")
+    Z = np.empty_like(Xs, dtype=np.float64)
+    for g in pd.unique(g_arr):
+        mg = g_arr == g
+        g_ctrl = mg & fit_ctrl
+        if int(g_ctrl.sum()) >= int(min_group_ctrls):
+            Zg, _ = _whiten_block_from_controls(
+                Xs[mg],
+                fit_ctrl=fit_ctrl[mg],
+                reg=reg,
+                shrinkage_mode=shrinkage_mode,
+                unit_ctrl_std=unit_ctrl_std,
+            )
+            Z[mg] = Zg
+        else:
+            # Inductive fallback to global fit_ctrl when group controls are sparse
+            Z_glob, _ = _whiten_block_from_controls(
+                Xs,
+                fit_ctrl=fit_ctrl,
+                reg=reg,
+                shrinkage_mode=shrinkage_mode,
+                unit_ctrl_std=unit_ctrl_std,
+            )
+            Z[mg] = Z_glob[mg]
+    return Z
 
 
 def l2_normalize_rows(X: np.ndarray, eps: float = 1e-8) -> np.ndarray:
@@ -103,11 +233,14 @@ def per_plate_mad_correct(
     kappa: float = 0.0,
     clip: float = 10.0,
     l2_norm: bool = True,
+    preserve_columns: bool = False,
 ) -> np.ndarray:
     """Inductive per-plate control median/MAD scaling (Broad Cell Painting standard).
 
     Global fallback median and MAD are estimated strictly on ``fit_mask & ctrl_mask``
     so unseen plates are normalized independently with 0.0000 historical drift.
+    When ``preserve_columns=True``, retains exact input column count/order (zero-variance
+    columns are centered to 0.0 rather than dropped) for DataFrame alignment.
     """
     n = len(X)
     b_arr = np.asarray(batches, dtype=object)
@@ -117,11 +250,25 @@ def per_plate_mad_correct(
     if fit_ctrl.sum() < 2:
         fit_ctrl = fit_m
 
-    arr, _, _ = _sanitize_and_select_columns(X, fit_ctrl)
-    g_med = np.median(arr[fit_ctrl], axis=0)
-    g_mad = np.median(np.abs(arr[fit_ctrl] - g_med[None, :]), axis=0) * 1.4826
-    g_std = np.std(arr[fit_ctrl], axis=0)
-    g_scale = np.where(g_mad > 1e-6, g_mad, np.where(g_std > 1e-6, g_std, 1.0))
+    if preserve_columns:
+        arr = np.asarray(X, dtype=np.float64)
+        arr = np.where(np.isfinite(arr), arr, np.nan)
+        with np.errstate(all="ignore"):
+            g_med = np.nanmedian(arr[fit_ctrl], axis=0)
+            g_mad = np.nanmedian(np.abs(arr[fit_ctrl] - g_med[None, :]), axis=0) * 1.4826
+            g_std = np.nanstd(arr[fit_ctrl], axis=0)
+        g_med = np.where(np.isfinite(g_med), g_med, 0.0)
+        g_scale = np.where(
+            np.isfinite(g_mad) & (g_mad > 1e-6),
+            g_mad,
+            np.where(np.isfinite(g_std) & (g_std > 1e-6), g_std, 1.0),
+        )
+    else:
+        arr, _, _ = _sanitize_and_select_columns(X, fit_ctrl)
+        g_med = np.median(arr[fit_ctrl], axis=0)
+        g_mad = np.median(np.abs(arr[fit_ctrl] - g_med[None, :]), axis=0) * 1.4826
+        g_std = np.std(arr[fit_ctrl], axis=0)
+        g_scale = np.where(g_mad > 1e-6, g_mad, np.where(g_std > 1e-6, g_std, 1.0))
 
     Z = np.empty_like(arr)
     for b in pd.unique(b_arr):
@@ -129,17 +276,26 @@ def per_plate_mad_correct(
         mc = mb & c_mask
         n_c = int(mc.sum())
         if n_c >= 1:
-            p_med = np.median(arr[mc], axis=0)
+            with np.errstate(all="ignore"):
+                p_med = np.nanmedian(arr[mc], axis=0) if preserve_columns else np.median(arr[mc], axis=0)
+            if preserve_columns:
+                p_med = np.where(np.isfinite(p_med), p_med, g_med)
             w = n_c / (n_c + kappa)
             med = w * p_med + (1.0 - w) * g_med
         else:
             med = g_med
         if n_c >= min_plate_ctrls:
-            p_mad = np.median(np.abs(arr[mc] - p_med[None, :]), axis=0) * 1.4826
-            scale = np.where(p_mad > 1e-6, p_mad, g_scale)
+            with np.errstate(all="ignore"):
+                p_mad = (
+                    np.nanmedian(np.abs(arr[mc] - p_med[None, :]), axis=0) * 1.4826
+                    if preserve_columns
+                    else np.median(np.abs(arr[mc] - p_med[None, :]), axis=0) * 1.4826
+                )
+            scale = np.where(np.isfinite(p_mad) & (p_mad > 1e-6), p_mad, g_scale)
         else:
             scale = g_scale
-        Z[mb] = np.clip((arr[mb] - med[None, :]) / scale[None, :], -clip, clip)
+        z_blk = (arr[mb] - med[None, :]) / scale[None, :]
+        Z[mb] = np.where(np.isfinite(z_blk), np.clip(z_blk, -clip, clip), 0.0)
 
     return l2_normalize_rows(Z) if l2_norm else Z
 
@@ -150,16 +306,25 @@ def control_zca_cor_correct(
     ctrl_mask: np.ndarray,
     fit_mask: Optional[np.ndarray] = None,
     cov_ctrl_mask: Optional[np.ndarray] = None,
-    reg: float = 0.1,
+    reg: Union[float, Literal["oas"]] = 0.1,
     kappa: float = 2.0,
     clip: float = 10.0,
     l2_norm: bool = True,
+    shrinkage_mode: Literal["additive", "convex"] = "additive",
+    groups: Optional[Sequence[object]] = None,
+    min_group_ctrls: int = 10,
+    unit_ctrl_std: bool = False,
 ) -> np.ndarray:
     """Inductive Paracell default: EB plate-control centering + control-fitted ZCA-cor sphering.
 
     Fits global control center, feature scaling, and whitening matrix strictly on
     ``fit_mask & (cov_ctrl_mask or ctrl_mask)``; unseen plates are centered independently on
     their own internal ``ctrl_mask`` (shrunk via ``kappa``) and projected zero-shot with 0.0000 drift.
+
+    Supports fixed regularization (``reg=0.1``) or exact Chen et al. (2010) analytical OAS
+    optimal shrinkage (``reg="oas"``), optional convex correlation shrinkage
+    (``shrinkage_mode="convex"``), and optional per-group/microscope control whitening
+    (``groups=...``). All defaults preserve exact Paracell v0.3.0 behavior.
     """
     n = len(X)
     b_arr = np.asarray(batches, dtype=object)
@@ -191,27 +356,15 @@ def control_zca_cor_correct(
     sd = np.where(sd > 1e-8, sd, 1.0)
     Xs = np.clip(Xc / sd[None, :], -clip, clip)
 
-    # Fit exact regularized ZCA-cor whitening matrix strictly on fit_ctrl
-    C_ctrl = Xs[fit_ctrl]
-    C_ctrl = C_ctrl - C_ctrl.mean(axis=0, keepdims=True)
-    n_ctrl, d = C_ctrl.shape
-
-    if d <= n_ctrl or d <= 1500:
-        cov = (C_ctrl.T @ C_ctrl) / max(n_ctrl - 1, 1)
-        eigvals, eigvecs = np.linalg.eigh(cov)
-        eigvals = np.maximum(eigvals, 0.0)
-        inv_sqrt = 1.0 / np.sqrt(eigvals + reg)
-        # Apply ZCA-cor: (Xs @ V) * inv_sqrt @ V.T
-        Z = ((Xs @ eigvecs) * inv_sqrt[None, :]) @ eigvecs.T
-    else:
-        # Thin SVD exact ZCA-cor for wide matrices (d > n_ctrl, e.g. DINOv3 5120d):
-        # W = reg^{-1/2} I + V ( (s^2/(n-1) + reg)^{-1/2} - reg^{-1/2} ) V^T
-        _, S, Vt = np.linalg.svd(C_ctrl, full_matrices=False)
-        eigvals = (S ** 2) / max(n_ctrl - 1, 1)
-        base = 1.0 / np.sqrt(reg)
-        delta = (1.0 / np.sqrt(eigvals + reg)) - base
-        proj = Xs @ Vt.T  # (N, r)
-        Z = base * Xs + (proj * delta[None, :]) @ Vt
+    Z = _apply_grouped_or_global_zca(
+        Xs,
+        fit_ctrl=fit_ctrl,
+        reg=reg,
+        shrinkage_mode=shrinkage_mode,
+        groups=groups,
+        min_group_ctrls=min_group_ctrls,
+        unit_ctrl_std=unit_ctrl_std,
+    )
 
     return l2_normalize_rows(Z) if l2_norm else Z
 
@@ -223,10 +376,14 @@ def per_plate_mad_then_zca_cor_correct(
     fit_mask: Optional[np.ndarray] = None,
     cov_ctrl_mask: Optional[np.ndarray] = None,
     min_plate_ctrls: int = 5,
-    reg: float = 0.1,
+    reg: Union[float, Literal["oas"]] = 0.1,
     kappa: float = 2.0,
     clip: float = 10.0,
     l2_norm: bool = True,
+    shrinkage_mode: Literal["additive", "convex"] = "additive",
+    groups: Optional[Sequence[object]] = None,
+    min_group_ctrls: int = 10,
+    unit_ctrl_std: bool = False,
 ) -> np.ndarray:
     """Unified strictly inductive zero-drift pipeline: Per-Plate WT MAD -> Control ZCA-cor.
 
@@ -234,6 +391,7 @@ def per_plate_mad_then_zca_cor_correct(
        shift using that plate's internal controls (exact median/MAD when ``n_c >= min_plate_ctrls``,
        shrinking gracefully to global training control statistics via ``kappa`` when sparse).
     2. Applies regularized ZCA-cor covariance whitening fitted strictly on ``fit_mask & cov_ctrl_mask``
+       (globally or per ``groups``, with fixed ``reg`` or analytical ``reg="oas"``)
        to decorrelate redundant morphology/deep dimensions with 0.0000 historical drift.
     """
     n = len(X)
@@ -272,25 +430,92 @@ def per_plate_mad_then_zca_cor_correct(
             scale = g_scale
         Xs[mb] = np.clip((arr[mb] - med[None, :]) / scale[None, :], -clip, clip)
 
-    C_ctrl = Xs[fit_ctrl]
-    C_ctrl = C_ctrl - C_ctrl.mean(axis=0, keepdims=True)
-    n_ctrl, d = C_ctrl.shape
-
-    if d <= n_ctrl or d <= 1500:
-        cov = (C_ctrl.T @ C_ctrl) / max(n_ctrl - 1, 1)
-        eigvals, eigvecs = np.linalg.eigh(cov)
-        eigvals = np.maximum(eigvals, 0.0)
-        inv_sqrt = 1.0 / np.sqrt(eigvals + reg)
-        Z = ((Xs @ eigvecs) * inv_sqrt[None, :]) @ eigvecs.T
-    else:
-        _, S, Vt = np.linalg.svd(C_ctrl, full_matrices=False)
-        eigvals = (S ** 2) / max(n_ctrl - 1, 1)
-        base = 1.0 / np.sqrt(reg)
-        delta = (1.0 / np.sqrt(eigvals + reg)) - base
-        proj = Xs @ Vt.T
-        Z = base * Xs + (proj * delta[None, :]) @ Vt
+    Z = _apply_grouped_or_global_zca(
+        Xs,
+        fit_ctrl=fit_ctrl,
+        reg=reg,
+        shrinkage_mode=shrinkage_mode,
+        groups=groups,
+        min_group_ctrls=min_group_ctrls,
+        unit_ctrl_std=unit_ctrl_std,
+    )
 
     return l2_normalize_rows(Z) if l2_norm else Z
+
+
+def zca_cor_whiten_pre_normalized(
+    X: np.ndarray,
+    ctrl_mask: np.ndarray,
+    fit_mask: Optional[np.ndarray] = None,
+    reg: Union[float, Literal["oas"]] = 0.05,
+    groups: Optional[Sequence[object]] = None,
+    min_group_ctrls: int = 10,
+    shrinkage_mode: Literal["additive", "convex"] = "convex",
+    unit_ctrl_std: bool = True,
+    clip: float = 15.0,
+    l2_norm: bool = False,
+    return_lambda: bool = False,
+) -> Union[np.ndarray, Tuple[np.ndarray, Dict[str, float]]]:
+    """Apply inductive control-fitted ZCA-cor / OAS whitening to already plate-normalized features.
+
+    Preserves exact column count and order (zero-variance control columns are zeroed rather
+    than dropped), matching TVN sphering on pre-standardized Cell Painting / brightfield tables.
+    """
+    Xa = np.asarray(X, dtype=np.float64)
+    Xa = np.where(np.isfinite(Xa), Xa, 0.0)
+    n = len(Xa)
+    c_mask = np.asarray(ctrl_mask, dtype=bool)
+    fit_m = np.ones(n, dtype=bool) if fit_mask is None else np.asarray(fit_mask, dtype=bool)
+    fit_ctrl = fit_m & c_mask
+
+    def _run_block(X_blk: np.ndarray, m_ctrl: np.ndarray) -> Tuple[np.ndarray, float]:
+        n0 = int(m_ctrl.sum())
+        if n0 < 5:
+            return np.clip(X_blk, -clip, clip).astype(np.float32), 1.0
+        X0 = X_blk[m_ctrl]
+        mu = X0.mean(axis=0)
+        sd = X0.std(axis=0)
+        valid_sd = sd > 1e-6
+        sd_safe = np.where(valid_sd, sd, 1.0)
+        Xs_blk = (X_blk - mu[None, :]) / sd_safe[None, :]
+        Xs_blk[:, ~valid_sd] = 0.0
+        Z_blk, lam_u = _whiten_block_from_controls(
+            Xs_blk,
+            fit_ctrl=m_ctrl,
+            reg=reg,
+            shrinkage_mode=shrinkage_mode,
+            unit_ctrl_std=unit_ctrl_std,
+            valid_cols=valid_sd,
+        )
+        Z_blk = np.where(np.isfinite(Z_blk), np.clip(Z_blk, -clip, clip), 0.0)
+        return Z_blk.astype(np.float32), lam_u
+
+    lam_info: Dict[str, float] = {}
+    if groups is None:
+        Z, lam_u = _run_block(Xa, fit_ctrl)
+        lam_info["global"] = round(float(lam_u), 4)
+    else:
+        g_arr = np.asarray(groups, dtype=object)
+        if len(g_arr) != n:
+            raise ValueError(f"groups length ({len(g_arr)}) must match X rows ({n}).")
+        Z = np.empty_like(Xa, dtype=np.float32)
+        global_cache: Optional[Tuple[np.ndarray, float]] = None
+        for g in pd.unique(g_arr):
+            mg = g_arr == g
+            g_ctrl = mg & fit_ctrl
+            if int(g_ctrl.sum()) >= int(min_group_ctrls):
+                Zg, lam_u = _run_block(Xa[mg], fit_ctrl[mg])
+                Z[mg] = Zg
+                lam_info[str(g)] = round(float(lam_u), 4)
+            else:
+                if global_cache is None:
+                    global_cache = _run_block(Xa, fit_ctrl)
+                Z[mg] = global_cache[0][mg]
+                lam_info[str(g)] = round(float(global_cache[1]), 4)
+
+    if l2_norm:
+        Z = l2_normalize_rows(Z).astype(np.float32)
+    return (Z, lam_info) if return_lambda else Z
 
 
 def _it_sol_combat(
@@ -786,12 +1011,53 @@ def compute_historical_drift(
     return out
 
 
+def compute_cell_density_r2(
+    X: np.ndarray,
+    cell_counts: Sequence[float],
+    n_splits: int = 5,
+    alphas: Sequence[float] = (0.1, 1.0, 10.0, 100.0, 1000.0),
+    seed: int = 42,
+) -> Dict[str, float]:
+    """Quantify cell-density / confluence confounding via cross-validated Ridge R^2 on log(1+n_cells)."""
+    arr = np.asarray(X, dtype=np.float64)
+    arr = np.where(np.isfinite(arr), arr, 0.0)
+    y = np.log1p(np.maximum(np.asarray(cell_counts, dtype=np.float64), 0.0))
+    valid = np.isfinite(y)
+    arr = arr[valid]
+    y = y[valid]
+    n = len(y)
+    if n < max(6, n_splits + 1) or float(np.std(y)) < 1e-8:
+        return {"cv_r2": float("nan"), "spearman_rho": float("nan"), "n_points": int(n)}
+
+    kf = KFold(n_splits=min(n_splits, n), shuffle=True, random_state=seed)
+    oof = np.zeros(n, dtype=np.float64)
+    for tr, va in kf.split(arr):
+        mu = arr[tr].mean(axis=0)
+        sd = arr[tr].std(axis=0)
+        sd = np.where(sd > 1e-8, sd, 1.0)
+        X_tr = (arr[tr] - mu) / sd
+        X_va = (arr[va] - mu) / sd
+        reg_m = RidgeCV(alphas=tuple(alphas))
+        reg_m.fit(X_tr, y[tr])
+        oof[va] = reg_m.predict(X_va)
+
+    r2 = float(r2_score(y, oof))
+    rho = float(stats.spearmanr(y, oof).statistic)
+    return {
+        "cv_r2": round(r2, 4),
+        "spearman_rho": round(rho, 4),
+        "n_points": int(n),
+    }
+
+
 __all__ = [
     "l2_normalize_rows",
+    "oas_correlation_shrinkage",
     "raw_zscore_correct",
     "per_plate_mad_correct",
     "control_zca_cor_correct",
     "per_plate_mad_then_zca_cor_correct",
+    "zca_cor_whiten_pre_normalized",
     "combat_eb_correct",
     "harmony_correct",
     "harmony_train_only_project",
@@ -800,4 +1066,5 @@ __all__ = [
     "compute_batch_ilisi",
     "compute_batch_probe_auroc",
     "compute_historical_drift",
+    "compute_cell_density_r2",
 ]

@@ -18,6 +18,7 @@ from paracell.config import (
     IlluminationCorrectionConfig,
     PlateType,
     SegmentationConfig,
+    VirtualStainingConfig,
 )
 from paracell.segmentation.config import save_config
 from paracell.improcess.illumination import BaSiCPyWrapper
@@ -636,12 +637,57 @@ def _save_fov_embeddings_table(
     return out_df
 
 
+def _create_virtual_staining_translator(
+    vs_cfg: Optional[VirtualStainingConfig],
+):
+    """Instantiate a ``VirtualCPTranslator`` only when virtual staining is explicitly enabled."""
+    if vs_cfg is None or not getattr(vs_cfg, "enabled", False):
+        return None
+    from paracell.virtual_staining.inference import VirtualCPTranslator
+
+    return VirtualCPTranslator(
+        checkpoint_path=vs_cfg.checkpoint_path,
+        hf_repo_id=vs_cfg.hf_repo_id,
+        hf_filename=vs_cfg.hf_filename,
+        encoder_name=vs_cfg.encoder_name,
+        use_tie_dpc=vs_cfg.use_tie_dpc,
+        out_chans=len(vs_cfg.output_channels),
+        tile_mode=vs_cfg.tile_mode,
+        tile_size=vs_cfg.tile_size,
+        tile_overlap=vs_cfg.tile_overlap,
+        batch_size=vs_cfg.batch_size,
+        work_size=vs_cfg.work_size,
+    )
+
+
+def _apply_virtual_staining_to_fov(
+    fov: FOV,
+    translator,
+    vs_cfg: VirtualStainingConfig,
+    output_dir: str,
+) -> None:
+    save_dir = None
+    if vs_cfg.save_virtual_tiffs:
+        save_dir = vs_cfg.virtual_tiff_dir or os.path.join(output_dir, "virtual_stains")
+    translator.translate_fov(
+        fov,
+        input_channels=vs_cfg.input_channels,
+        output_channels=vs_cfg.output_channels,
+        channel_strategy=vs_cfg.channel_strategy,
+        output_prefix=vs_cfg.output_prefix,
+        restore_orig_shape=vs_cfg.restore_orig_shape,
+        save_dir=save_dir,
+    )
+
+
 def run_fov_embeddings_batch(
     fov_extractors: Sequence[object],
     dataloader: DataLoader[FOVTorchDataset],
     output_dir: str,
     output_tag: Optional[str] = None,
     overwrite: bool = False,
+    virtual_staining_translator=None,
+    virtual_staining_config: Optional[VirtualStainingConfig] = None,
 ) -> pd.DataFrame:
     """Run segmentation-free FOV-level foundation extraction over ``dataloader``.
 
@@ -659,6 +705,10 @@ def run_fov_embeddings_batch(
         for fov, data in batch:
             try:
                 if fov.prefix not in existing_prefixes:
+                    if virtual_staining_translator is not None and virtual_staining_config is not None:
+                        _apply_virtual_staining_to_fov(
+                            fov, virtual_staining_translator, virtual_staining_config, output_dir
+                        )
                     rec: dict = {"METADATA__FOV_Prefix": fov.prefix}
                     for ext in fov_extractors:
                         rec.update(ext.extract_fov_embedding(fov))
@@ -682,6 +732,8 @@ def segment_and_analyze_batch(
     analysis_override: bool = True,
     fov_extractors: Optional[Sequence[object]] = None,
     fov_output_path: Optional[str] = None,
+    virtual_staining_translator=None,
+    virtual_staining_config: Optional[VirtualStainingConfig] = None,
 ):
     # Partition analyses into centralized batched GPU extractors vs CPU multiprocessing workers.
     gpu_analyses = [a for a in analyses if getattr(a, "supports_fov_batch", False)]
@@ -748,6 +800,12 @@ def segment_and_analyze_batch(
 
                 if not active_batch:
                     continue
+
+                if virtual_staining_translator is not None and virtual_staining_config is not None:
+                    for fov, _ in active_batch:
+                        _apply_virtual_staining_to_fov(
+                            fov, virtual_staining_translator, virtual_staining_config, output_dir
+                        )
 
                 newly_segmented = []
                 seg_outputs: List[Optional[SegmentationOutputGeneric]] = [None] * len(active_batch)
@@ -1351,8 +1409,16 @@ def run_analysis(config: AnalysisPipelineConfig):
 
     embedding_mode = getattr(config, "embedding_mode", "single_cell") or "single_cell"
     fov_tile_grid = int(getattr(config, "fov_tile_grid", 2))
+    fov_channel_mode = getattr(config, "fov_channel_mode", "bag_of_channels") or "bag_of_channels"
+    fov_rgb_channels = getattr(config, "fov_rgb_channels", None)
+    fov_include_global = bool(getattr(config, "fov_include_global", True))
+    vs_cfg = getattr(config, "virtual_staining_config", None)
+    vs_enabled = bool(vs_cfg is not None and getattr(vs_cfg, "enabled", False))
     fov_output_path = os.path.join(config.output_dir, f"{file_prefix}fov_embeddings.parquet")
-    logger.info("Embedding mode: %s (fov_tile_grid=%d)", embedding_mode, fov_tile_grid)
+    logger.info(
+        "Embedding mode: %s (fov_tile_grid=%d, virtual_staining=%s)",
+        embedding_mode, fov_tile_grid, vs_enabled,
+    )
 
     wells = plate.wells[slice(*config.well_range)]
     gpu_prefixes = [a.prefix for a in analyses if getattr(a, "supports_fov_batch", False)]
@@ -1376,8 +1442,17 @@ def run_analysis(config: AnalysisPipelineConfig):
         else set()
     )
 
+    fov_ext_kwargs = {
+        "tile_grid": fov_tile_grid,
+        "include_global": fov_include_global,
+    }
+    if fov_channel_mode != "bag_of_channels":
+        fov_ext_kwargs["channel_mode"] = fov_channel_mode
+    if fov_rgb_channels is not None:
+        fov_ext_kwargs["rgb_channels"] = fov_rgb_channels
+
     if embedding_mode == "fov":
-        fov_extractors = fov_backbones.build_fov_extractors(analyses, tile_grid=fov_tile_grid)
+        fov_extractors = fov_backbones.build_fov_extractors(analyses, **fov_ext_kwargs)
         if can_resume and existing_fov_prefixes:
             for w, f in shard_fov_wells:
                 if f.prefix in existing_fov_prefixes:
@@ -1406,13 +1481,20 @@ def run_analysis(config: AnalysisPipelineConfig):
                 shuffle=False,
                 collate_fn=collate_fovs,
             )
-            run_fov_embeddings_batch(
-                fov_extractors,
-                dataloader,
-                config.output_dir,
-                output_tag=tag,
-                overwrite=(config.save_analysis_mode == "overwrite"),
-            )
+            vs_translator = _create_virtual_staining_translator(vs_cfg)
+            try:
+                run_fov_embeddings_batch(
+                    fov_extractors,
+                    dataloader,
+                    config.output_dir,
+                    output_tag=tag,
+                    overwrite=(config.save_analysis_mode == "overwrite"),
+                    virtual_staining_translator=vs_translator,
+                    virtual_staining_config=vs_cfg if vs_enabled else None,
+                )
+            finally:
+                if vs_translator is not None:
+                    vs_translator.deallocate_model()
         else:
             logger.info("All %d FOV embeddings already completed on disk; skipping extraction.", len(shard_fov_wells))
 
@@ -1422,7 +1504,7 @@ def run_analysis(config: AnalysisPipelineConfig):
         return
 
     fov_extractors = (
-        fov_backbones.build_fov_extractors(analyses, tile_grid=fov_tile_grid)
+        fov_backbones.build_fov_extractors(analyses, **fov_ext_kwargs)
         if embedding_mode == "both"
         else None
     )
@@ -1476,6 +1558,7 @@ def run_analysis(config: AnalysisPipelineConfig):
             config.segmentation_config,
             config.output_dir,
         )
+        vs_translator = _create_virtual_staining_translator(vs_cfg)
         dataloader = DataLoader(
             dataset,
             batch_size=config.segmentation_config.batch_size,
@@ -1496,9 +1579,13 @@ def run_analysis(config: AnalysisPipelineConfig):
                 config.save_analysis_mode == "overwrite",
                 fov_extractors=fov_extractors,
                 fov_output_path=fov_output_path if fov_extractors else None,
+                virtual_staining_translator=vs_translator,
+                virtual_staining_config=vs_cfg if vs_enabled else None,
             )
         finally:
             segmentor.deallocate()
+            if vs_translator is not None:
+                vs_translator.deallocate_model()
     else:
         logger.info("All %d FOVs already completed on disk; skipping model load & extraction.", len(shard_fov_wells))
 

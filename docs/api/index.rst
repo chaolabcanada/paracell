@@ -11,4 +11,5 @@ This section serves as a comprehensive technical reference for the API. We recom
    paracell.improcess
    paracell.segmentation
    paracell.utils
+   paracell.virtual_staining
 

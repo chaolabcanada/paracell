@@ -558,14 +558,26 @@ class CompartmentAnalysis(CellAnalysisMixin):
     name = 'Compartment Analysis'
     prefix = 'COMPARTMENT'
     _erode_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    DEFAULT_NUCLEAR_CHANNELS = ("DAPI", "DNA", "Virt_DNA")
+
+    def __init__(
+        self,
+        nuclear_channels=None,
+        skip_missing_nuclear: bool = False,
+    ):
+        self.nuclear_channels = (
+            tuple(nuclear_channels)
+            if nuclear_channels is not None
+            else self.DEFAULT_NUCLEAR_CHANNELS
+        )
+        self.skip_missing_nuclear = bool(skip_missing_nuclear)
+        self._warned_missing_nuclear = False
 
     @staticmethod
-    def get_nuclear_chan(fov: FOV):
-        if "DAPI" in fov.channels:
-            return fov.channels["DAPI"]
-
-        if "DNA" in fov.channels:
-            return fov.channels["DNA"]
+    def get_nuclear_chan(fov: FOV, nuclear_channels=("DAPI", "DNA", "Virt_DNA")):
+        for chan in nuclear_channels:
+            if chan in fov.channels:
+                return fov.channels[chan]
 
         raise ValueError("No nuclear channel found on FOV.", fov)
 
@@ -573,7 +585,21 @@ class CompartmentAnalysis(CellAnalysisMixin):
         eroded = cv2.erode(cell.mask, self._erode_kernel, iterations=5)
         cell_outline = cv2.subtract(cell.mask, eroded)
 
-        nuclear_chan = CompartmentAnalysis.get_nuclear_chan(fov)
+        try:
+            nuclear_chan = CompartmentAnalysis.get_nuclear_chan(
+                fov, nuclear_channels=self.nuclear_channels
+            )
+        except ValueError:
+            if self.skip_missing_nuclear:
+                if not self._warned_missing_nuclear:
+                    logger.warning(
+                        "CompartmentAnalysis skipped for FOV %s: no nuclear channel (%s) found.",
+                        fov.prefix,
+                        ", ".join(self.nuclear_channels),
+                    )
+                    self._warned_missing_nuclear = True
+                return False
+            raise
         cropped_nuclear_fill = ops.cropped_img(nuclear_chan, cell.bbox)
         li_threshold = threshold_li(cropped_nuclear_fill)
 
