@@ -554,3 +554,102 @@ def test_oas_grouped_zca_and_density_r2_and_orth_soft_zca():
         beta=0.25,
     )
     assert Z_f.shape == (n, d) and np.all(np.isfinite(Z_f))
+
+
+# ---------------------------------------------------------------------------
+# 7. Regression tests: timm Issue #2653 bias patch & FOV.deallocate(run_gc)
+# ---------------------------------------------------------------------------
+def test_timm_parallel_scaling_block_bias_patch_and_cache_isolation():
+    import torch.nn.functional as F
+
+    from paracell.feature_extraction.backbones import (
+        _has_timm_parallel_bias_bug,
+        _patch_timm_parallel_bias_bug,
+    )
+
+    class ParallelScalingBlock(nn.Module):
+        """Minimal replica of timm<=1.0.23 buggy ParallelScalingBlock."""
+
+        def __init__(self, dim: int = 8, num_heads: int = 2, mlp_ratio: float = 2.0):
+            super().__init__()
+            self.num_heads = num_heads
+            self.head_dim = dim // num_heads
+            self.scale = self.head_dim**-0.5
+            self.fused_attn = True
+            mlp_hidden = int(dim * mlp_ratio)
+            self.in_norm = nn.LayerNorm(dim)
+            self.in_proj = nn.Linear(dim, mlp_hidden + 3 * dim, bias=False)
+            self.in_split = [mlp_hidden, dim, dim, dim]
+            self.register_buffer("qkv_bias", torch.zeros(3 * dim), persistent=False)
+            self.mlp_bias = nn.Parameter(torch.linspace(-0.5, 0.5, mlp_hidden))
+            self.q_norm = nn.LayerNorm(self.head_dim)
+            self.k_norm = nn.LayerNorm(self.head_dim)
+            self.attn_drop = nn.Dropout(0.0)
+            self.attn_out_proj = nn.Linear(dim, dim)
+            self.mlp_drop = nn.Dropout(0.0)
+            self.mlp_act = nn.GELU()
+            self.mlp_out_proj = nn.Linear(mlp_hidden, dim)
+            self.ls = nn.Identity()
+            self.drop_path = nn.Identity()
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            B, N, C = x.shape
+            y = self.in_norm(x)
+            # Reversed concatenation from timm<=1.0.23 (Issue #2653)
+            y = F.linear(y, self.in_proj.weight, torch.cat((self.qkv_bias, self.mlp_bias)))
+            x_mlp, q, k, v = torch.split(y, self.in_split, dim=-1)
+            q = self.q_norm(q.view(B, N, self.num_heads, self.head_dim)).transpose(1, 2)
+            k = self.k_norm(k.view(B, N, self.num_heads, self.head_dim)).transpose(1, 2)
+            v = v.view(B, N, self.num_heads, self.head_dim).transpose(1, 2)
+            x_attn = F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(B, N, C)
+            x_attn = self.attn_out_proj(x_attn)
+            x_mlp = self.mlp_out_proj(self.mlp_act(x_mlp))
+            return x + x_attn + x_mlp
+
+    torch.manual_seed(0)
+    blk = ParallelScalingBlock().eval()
+    x = torch.randn(2, 4, 8)
+    with torch.no_grad():
+        out_buggy = blk(x)
+
+    assert _has_timm_parallel_bias_bug(blk) is True
+    assert _patch_timm_parallel_bias_bug(blk) == 1
+
+    with torch.no_grad():
+        out_patched = blk(x)
+        # Reference timm>=1.0.24 forward math
+        y = blk.in_proj(blk.in_norm(x))
+        x_mlp, q, k, v = torch.split(y, blk.in_split, dim=-1)
+        x_mlp = x_mlp + blk.mlp_bias
+        q = blk.q_norm(q.view(2, 4, 2, 4)).transpose(1, 2)
+        k = blk.k_norm(k.view(2, 4, 2, 4)).transpose(1, 2)
+        v = v.view(2, 4, 2, 4).transpose(1, 2)
+        x_attn = blk.attn_out_proj(F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(2, 4, 8))
+        out_ref = x + x_attn + blk.mlp_out_proj(blk.mlp_act(x_mlp))
+
+    assert not torch.allclose(out_buggy, out_ref, atol=1e-3)
+    torch.testing.assert_close(out_patched, out_ref, rtol=1e-5, atol=1e-6)
+
+    # Default OpenPhenomFeatureExtractor keeps exact legacy _CACHE_KEY; opt-in flags isolate keys
+    ext_default = OpenPhenomFeatureExtractor()
+    assert ext_default._cache_key == OpenPhenomFeatureExtractor._CACHE_KEY
+    ext_fix = OpenPhenomFeatureExtractor(fix_timm_parallel_bias=True, pure_bf16=False)
+    assert ext_fix._cache_key != ext_default._cache_key
+    assert "timm_bias_fix" in ext_fix._cache_key and "fp32w" in ext_fix._cache_key
+
+
+def test_fov_deallocate_run_gc_option(monkeypatch):
+    import gc
+
+    calls = []
+    monkeypatch.setattr(gc, "collect", lambda *a, **kw: calls.append(1) or 0)
+
+    fov1 = _make_bf_fov("gc_off", 16, 16)
+    fov1.deallocate(run_gc=False)
+    assert len(fov1.channels) == 0
+    assert len(calls) == 0
+
+    fov2 = _make_bf_fov("gc_default", 16, 16)
+    fov2.deallocate()
+    assert len(fov2.channels) == 0
+    assert len(calls) == 1

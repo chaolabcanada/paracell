@@ -769,6 +769,74 @@ def _load_openphenom_model(repo_id: str = OPENPHENOM_REPO) -> torch.nn.Module:
     return model
 
 
+def _patch_timm_parallel_bias_bug(model: torch.nn.Module) -> int:
+    """Fix ``timm<=1.0.23`` ``ParallelScalingBlock`` bias ordering (timm Issue #2653).
+
+    In ``timm<=1.0.23``, ``ParallelScalingBlock.forward`` concatenated
+    ``torch.cat((self.qkv_bias, self.mlp_bias))`` while ``self.in_split`` is
+    ``[mlp_hidden_dim, dim, dim, dim]``, routing ``mlp_bias`` into ``q, k, v``.
+    Fixed upstream in ``timm>=1.0.24`` (which also removed the ``qkv_bias`` buffer).
+    Structurally detects affected blocks via ``qkv_bias is not None`` so this is a
+    clean no-op on ``timm>=1.0.24``.
+    """
+    import torch.nn.functional as F
+
+    patched = 0
+    for blk in model.modules():
+        if type(blk).__name__ != "ParallelScalingBlock":
+            continue
+        if getattr(blk, "qkv_bias", None) is None or getattr(blk, "mlp_bias", None) is None:
+            continue
+
+        def _fixed_forward(self, x: torch.Tensor, attn_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+            B, N, C = x.shape
+            y = self.in_norm(x)
+            y = self.in_proj(y)
+            x_mlp, q, k, v = torch.split(y, self.in_split, dim=-1)
+            if self.mlp_bias is not None:
+                x_mlp = x_mlp + self.mlp_bias
+            q = self.q_norm(q.view(B, N, self.num_heads, self.head_dim)).transpose(1, 2)
+            k = self.k_norm(k.view(B, N, self.num_heads, self.head_dim)).transpose(1, 2)
+            v = v.view(B, N, self.num_heads, self.head_dim).transpose(1, 2)
+            if self.fused_attn:
+                x_attn = F.scaled_dot_product_attention(
+                    q,
+                    k,
+                    v,
+                    attn_mask=attn_mask,
+                    dropout_p=self.attn_drop.p if self.training else 0.0,
+                )
+            else:
+                q = q * self.scale
+                attn = q @ k.transpose(-2, -1)
+                if attn_mask is not None:
+                    attn = attn + attn_mask
+                attn = attn.softmax(dim=-1)
+                attn = self.attn_drop(attn)
+                x_attn = attn @ v
+            x_attn = x_attn.transpose(1, 2).reshape(B, N, C)
+            x_attn = self.attn_out_proj(x_attn)
+            x_mlp = self.mlp_act(x_mlp)
+            x_mlp = self.mlp_drop(x_mlp)
+            x_mlp = self.mlp_out_proj(x_mlp)
+            return x + self.drop_path(self.ls(x_attn + x_mlp))
+
+        blk.forward = types.MethodType(_fixed_forward, blk)
+        patched += 1
+    return patched
+
+
+def _has_timm_parallel_bias_bug(model: torch.nn.Module) -> bool:
+    for blk in model.modules():
+        if (
+            type(blk).__name__ == "ParallelScalingBlock"
+            and getattr(blk, "qkv_bias", None) is not None
+            and getattr(blk, "mlp_bias", None) is not None
+        ):
+            return True
+    return False
+
+
 class OpenPhenomFeatureExtractor(CellAnalysisMixin):
     """Batched multi-channel embeddings from Recursion's OpenPhenom channel-agnostic MAE.
 
@@ -805,6 +873,8 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         crop_generator=None,
         crop_workers: Optional[int] = None,
         channel_subset: Optional[Sequence[str]] = None,
+        fix_timm_parallel_bias: bool = False,
+        pure_bf16: Optional[bool] = None,
     ):
         if input_dtype not in ("uint8", "float32"):
             raise ValueError("input_dtype must be 'uint8' or 'float32'")
@@ -817,9 +887,22 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         self.crop_generator = crop_generator
         self.crop_workers = crop_workers
         self.channel_subset = tuple(channel_subset) if channel_subset is not None else None
+        self.fix_timm_parallel_bias = bool(fix_timm_parallel_bias)
+        self.pure_bf16 = pure_bf16
         self.img_size = OPENPHENOM_IMG_SIZE
 
     _CACHE_KEY = f"openphenom::{OPENPHENOM_REPO}"
+
+    @property
+    def _cache_key(self) -> str:
+        key = self._CACHE_KEY
+        if self.fix_timm_parallel_bias:
+            key += "::timm_bias_fix"
+        if self.pure_bf16 is False:
+            key += "::fp32w"
+        elif self.pure_bf16 is True:
+            key += "::bf16w"
+        return key
 
     @staticmethod
     def _optimize_loaded_model(model: torch.nn.Module, device: torch.device) -> torch.nn.Module:
@@ -833,16 +916,51 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
                 get_paralogger().warning("torch.compile failed for OpenPhenom (%s); falling back to eager", exc)
         return model
 
+    def _load_configured_model(self) -> torch.nn.Module:
+        model = _load_openphenom_model()
+        if self.fix_timm_parallel_bias:
+            n_patched = _patch_timm_parallel_bias_bug(model)
+            if n_patched:
+                get_paralogger().info(
+                    "Patched %d timm ParallelScalingBlock(s) for Issue #2653 bias-order parity with timm>=1.0.24",
+                    n_patched,
+                )
+        elif _has_timm_parallel_bias_bug(model):
+            get_paralogger().warning(
+                "Detected timm<=1.0.23 ParallelScalingBlock reversed (qkv_bias, mlp_bias) ordering "
+                "(timm Issue #2653). Keeping legacy environment behaviour; pass "
+                "fix_timm_parallel_bias=True or upgrade to timm>=1.0.24 for timm>=1.0.24 parity."
+            )
+        return model
+
     def get_model(self) -> Tuple[torch.nn.Module, torch.device]:
-        return _ModelCache.get(self._CACHE_KEY, _load_openphenom_model, post_load=self._optimize_loaded_model)
+        if self.pure_bf16 is None:
+            return _ModelCache.get(
+                self._cache_key,
+                self._load_configured_model,
+                post_load=self._optimize_loaded_model,
+            )
+        prev_env = os.environ.get("PARACELL_PURE_BF16")
+        os.environ["PARACELL_PURE_BF16"] = "1" if self.pure_bf16 else "0"
+        try:
+            return _ModelCache.get(
+                self._cache_key,
+                self._load_configured_model,
+                post_load=self._optimize_loaded_model,
+            )
+        finally:
+            if prev_env is None:
+                os.environ.pop("PARACELL_PURE_BF16", None)
+            else:
+                os.environ["PARACELL_PURE_BF16"] = prev_env
 
     def set_model_for_testing(self, model: torch.nn.Module, device: Optional[torch.device] = None) -> None:
         """Inject a mock whose ``predict(x)`` maps ``(B, C, 256, 256) -> (B, 384)`` (or
         ``(B, C, 384)`` / ``(B, C*384)`` when channelwise)."""
-        _ModelCache.set(self._CACHE_KEY, model, device)
+        _ModelCache.set(self._cache_key, model, device)
 
     def deallocate_model(self) -> None:
-        _ModelCache.drop(self._CACHE_KEY)
+        _ModelCache.drop(self._cache_key)
 
     def _predict(self, model: torch.nn.Module, x: torch.Tensor) -> torch.Tensor:
         flag = self.return_channelwise_embeddings

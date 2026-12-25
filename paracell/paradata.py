@@ -294,8 +294,15 @@ class FOV:
         Cell 1 = 1, Cell 2 = 2, ... 0 = background."""
         self._outlines = arr
 
-    def deallocate(self):
-        """Deallocate all channels and cells from memory."""
+    def deallocate(self, run_gc: bool = True):
+        """Deallocate all channels and cells from memory.
+
+        Args:
+            run_gc: If ``True`` (default, preserving legacy behaviour), invoke
+                ``gc.collect()`` immediately. Pass ``run_gc=False`` in tight
+                high-throughput loops (e.g., FOV-only embedding sweeps) to avoid
+                repeated full-heap garbage collection pauses.
+        """
         self.channels = OrderedDict()
         self.processed_channels = OrderedDict()
         self._masks = None
@@ -303,7 +310,8 @@ class FOV:
 
         del self._cells
 
-        gc.collect()
+        if run_gc:
+            gc.collect()
 
     def set_seg_path(self, seg_path: str) -> None:
         """Set segmentation output path of the FOV.
