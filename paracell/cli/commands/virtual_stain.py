@@ -28,6 +28,11 @@ def train_cmd(
     batch_size: int = typer.Option(16, "--batch-size", help="Minibatch size."),
     steps: int = typer.Option(12000, "--steps", help="Total optimizer steps."),
     lr: float = typer.Option(3e-4, "--lr", help="Peak AdamW learning rate."),
+    pretrained_encoder: bool = typer.Option(
+        True,
+        "--pretrained-encoder/--no-pretrained-encoder",
+        help="Initialize encoder from ImageNet weights (disable for offline/scratch runs).",
+    ),
     seed: int = typer.Option(42, "--seed", help="Random seed."),
 ):
     """Train a VirtualCPUNet brightfield -> Virtual Cell Painting model."""
@@ -46,6 +51,7 @@ def train_cmd(
     cfg = VirtualCPTrainConfig(
         output_dir=output_dir,
         encoder_name=encoder_name,
+        pretrained_encoder=pretrained_encoder,
         in_chans=in_chans,
         out_chans=out_chans,
         crop_size=crop_size,
@@ -71,6 +77,7 @@ def predict_cmd(
     low_z: str = typer.Option(..., "--low-z", help="Path to Low-Z brightfield TIFF."),
     output_dir: str = typer.Option(..., "--output-dir", "-o", help="Directory to write virtual stain TIFFs."),
     prefix: str = typer.Option("fov", "--prefix", help="Output filename prefix."),
+    encoder_name: str = typer.Option("resnet34", "--encoder", help="timm encoder backbone matching checkpoint."),
     tile_mode: str = typer.Option("tiled_blend", "--tile-mode", help="quadrant, tiled_blend, or full."),
     work_size: Optional[int] = typer.Option(None, "--work-size", help="Optional working square resolution."),
     use_tie_dpc: bool = typer.Option(True, "--tie-dpc/--no-tie-dpc", help="Include TIE-DPC channels."),
@@ -90,6 +97,7 @@ def predict_cmd(
 
     translator = VirtualCPTranslator(
         checkpoint_path=checkpoint,
+        encoder_name=encoder_name,
         use_tie_dpc=use_tie_dpc,
         tile_mode=tile_mode,  # type: ignore[arg-type]
         work_size=work_size,

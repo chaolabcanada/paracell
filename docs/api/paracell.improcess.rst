@@ -1,6 +1,14 @@
 paracell.improcess
 ==================
 
+paracell.improcess.brightfield
+------------------------------
+
+.. automodule:: paracell.improcess.brightfield
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 paracell.improcess.channels
 ---------------------------
 

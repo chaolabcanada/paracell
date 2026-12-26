@@ -133,6 +133,7 @@ def extract_bf_planes_from_fov(
     """Extract ``(high_z, brightfield, low_z)`` arrays from a Paracell ``FOV``.
 
     Supports:
+
     * 3-plane Z-stacks ordered ``(high_z, brightfield, low_z)`` (default).
     * 1-plane brightfield FOVs (replicates the single plane into all 3 Z slots so
       downstream 3-ch / 5-ch translators still execute gracefully, with zero phase gradient).

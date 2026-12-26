@@ -653,3 +653,82 @@ def test_fov_deallocate_run_gc_option(monkeypatch):
     fov2.deallocate()
     assert len(fov2.channels) == 0
     assert len(calls) == 1
+
+
+def test_virtual_stain_cli_train_and_predict_end_to_end(tmp_path: Path):
+    from typer.testing import CliRunner
+
+    from paracell.cli import app
+
+    runner = CliRunner()
+    res_help = runner.invoke(app, ["virtual-stain", "--help"])
+    assert res_help.exit_code == 0 and "train" in res_help.stdout and "predict" in res_help.stdout
+
+    rng = np.random.default_rng(7)
+    train_npz = tmp_path / "train.npz"
+    np.savez(
+        train_npz,
+        inputs=rng.integers(0, 255, size=(3, 5, 64, 64), dtype=np.uint8),
+        targets=rng.integers(0, 255, size=(3, 5, 64, 64), dtype=np.uint8),
+    )
+    train_out = tmp_path / "ckpt_out"
+    res_tr = runner.invoke(
+        app,
+        [
+            "virtual-stain",
+            "train",
+            str(train_npz),
+            str(train_out),
+            "--encoder",
+            "resnet18",
+            "--no-pretrained-encoder",
+            "--crop-size",
+            "64",
+            "--batch-size",
+            "2",
+            "--steps",
+            "1",
+        ],
+    )
+    assert res_tr.exit_code == 0, res_tr.stdout
+    ckpt = train_out / "virtual_cp_best_ema.pt"
+    assert ckpt.is_file()
+
+    bf_dir = tmp_path / "bf_in"
+    bf_dir.mkdir()
+    for name in ("high.tif", "mid.tif", "low.tif"):
+        cv2.imwrite(str(bf_dir / name), rng.integers(1000, 40000, size=(64, 64), dtype=np.uint16))
+
+    pred_out = tmp_path / "pred_out"
+    res_pr = runner.invoke(
+        app,
+        [
+            "virtual-stain",
+            "predict",
+            "--checkpoint",
+            str(ckpt),
+            "--encoder",
+            "resnet18",
+            "--high-z",
+            str(bf_dir / "high.tif"),
+            "--brightfield",
+            str(bf_dir / "mid.tif"),
+            "--low-z",
+            str(bf_dir / "low.tif"),
+            "--output-dir",
+            str(pred_out),
+            "--prefix",
+            "cli_fov",
+            "--tile-mode",
+            "full",
+        ],
+    )
+    assert res_pr.exit_code == 0, res_pr.stdout
+    written = sorted(p.name for p in pred_out.glob("*.tif"))
+    assert written == [
+        "cli_fov--AGP.tif",
+        "cli_fov--DNA.tif",
+        "cli_fov--ER.tif",
+        "cli_fov--Mito.tif",
+        "cli_fov--RNA.tif",
+    ]

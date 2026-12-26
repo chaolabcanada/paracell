@@ -1,6 +1,7 @@
 """Batched GPU/CPU Virtual Cell Painting inference and Paracell FOV integration.
 
 Supports:
+
 * Exact 2x2 non-overlapping quadrant synthesis (``tile_mode="quadrant"``) for strict
   parity with 256x256-trained 512x512 virtual-staining checkpoints.
 * Overlapping raised-cosine (Hann) windowed tiling (``tile_mode="tiled_blend"``) for
