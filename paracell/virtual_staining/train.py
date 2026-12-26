@@ -1,4 +1,23 @@
-"""Reusable trainer for brightfield -> Virtual Cell Painting translation models."""
+"""Reusable trainer for brightfield -> Virtual Cell Painting translation models.
+
+Implements dihedral D4-augmented patch sampling, AdamW with cosine learning-rate decay,
+exponential moving average (EMA) weights, and ``VirtualCPLoss`` supervision for label-free
+brightfield-to-fluorescence prediction (Christiansen et al., 2018; Ounkomol et al., 2018;
+Cross-Zamirski et al., 2022).
+
+References
+----------
+
+* Cross-Zamirski, J. O., Mouchet, E., Williams, G., Schönlieb, C.-B., Turkki, R., &
+  Wang, Y. (2022). Label-free prediction of cell painting from brightfield images.
+  *Scientific Reports*, 12, 10001. https://doi.org/10.1038/s41598-022-12914-x
+* Christiansen, E. M., Yang, S. J., Ando, D. M., et al. (2018). In silico labeling:
+  predicting fluorescent labels in unlabeled images. *Cell*, 173(3), 792-803.e19.
+  https://doi.org/10.1016/j.cell.2018.03.040
+* Ounkomol, C., Seshamani, S., Maleckar, M. M., Collman, F., & Johnson, G. R. (2018).
+  Label-free prediction of three-dimensional fluorescence images from transmitted-light
+  microscopy. *Nature Methods*, 15(11), 917-920. https://doi.org/10.1038/s41592-018-0111-2
+"""
 
 from __future__ import annotations
 

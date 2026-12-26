@@ -1,5 +1,18 @@
-"""
-Classes and functions to support analysis of cell painting plates.
+"""Classes and functions to support analysis of Cell Painting plates.
+
+Supports standard 5-channel Cell Painting plates (Bray et al., 2016) as well as extended
+multi-channel acquisitions such as 8-channel JUMP-CP plates combining 5 fluorescence
+stains with 3 brightfield Z-planes (Chandrasekaran et al., 2025).
+
+References
+----------
+
+* Bray, M.-A., Singh, S., Han, H., et al. (2016). Cell Painting, a high-content
+  image-based assay for morphological profiling using multiplexed fluorescent dyes.
+  *Nature Protocols*, 11(9), 1757-1774. https://doi.org/10.1038/nprot.2016.105
+* Chandrasekaran, S. N., Ackerman, J., Alix, E., et al. (2025). JUMP Cell Painting
+  dataset: morphological impact of 136,000 chemical and genetic perturbations.
+  *Nature Methods*. https://doi.org/10.1038/s41592-025-02753-9
 """
 
 import json

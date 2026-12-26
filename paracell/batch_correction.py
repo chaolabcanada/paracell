@@ -21,6 +21,22 @@ PCA basis without refitting) and Arévalo et al. (2024) / cpdrift (2026) diagnos
   * ``compute_batch_ilisi`` (normalized kNN batch-mixing inverse Simpson index on controls)
   * ``compute_batch_probe_auroc`` (5-fold CV batch predictability on controls; 0.50 = ideal)
   * ``compute_historical_drift`` (representation & similarity rank shift when new batches arrive)
+
+References
+----------
+
+* Kessy, A., Lewin, A., & Strimmer, K. (2018). Optimal whitening and decorrelation.
+  *The American Statistician*, 72(4), 309-314.
+  https://doi.org/10.1080/00031305.2016.1277159
+* Chen, Y., Wiesel, A., Eldar, Y. C., & Hero, A. O. (2010). Shrinkage algorithms for
+  MMSE covariance estimation. *IEEE Transactions on Signal Processing*, 58(10),
+  5016-5029. https://doi.org/10.1109/TSP.2010.2053029
+* Arevalo, J., Su, E., Ewald, J. D., et al. (2024). Evaluating batch correction methods
+  for image-based cell profiling. *Nature Communications*, 15, 6516.
+  https://doi.org/10.1038/s41467-024-50613-5
+* Korsunsky, I., Millard, N., Fan, J., et al. (2019). Fast, sensitive and accurate
+  integration of single-cell data with Harmony. *Nature Methods*, 16(12), 1289-1296.
+  https://doi.org/10.1038/s41592-019-0619-0
 """
 
 from __future__ import annotations
@@ -321,10 +337,12 @@ def control_zca_cor_correct(
     ``fit_mask & (cov_ctrl_mask or ctrl_mask)``; unseen plates are centered independently on
     their own internal ``ctrl_mask`` (shrunk via ``kappa``) and projected zero-shot with 0.0000 drift.
 
-    Supports fixed regularization (``reg=0.1``) or exact Chen et al. (2010) analytical OAS
-    optimal shrinkage (``reg="oas"``), optional convex correlation shrinkage
-    (``shrinkage_mode="convex"``), and optional per-group/microscope control whitening
-    (``groups=...``). All defaults preserve exact Paracell v0.3.0 behavior.
+    Supports fixed regularization (``reg=0.1``) or exact Chen et al. (2010;
+    https://doi.org/10.1109/TSP.2010.2053029) analytical OAS optimal shrinkage
+    (``reg="oas"``), optional convex correlation shrinkage (``shrinkage_mode="convex"``),
+    ZCA-cor sphering (Kessy et al., 2018; https://doi.org/10.1080/00031305.2016.1277159),
+    and optional per-group/microscope control whitening (``groups=...``). All defaults
+    preserve exact Paracell v0.3.0 behavior.
     """
     n = len(X)
     b_arr = np.asarray(batches, dtype=object)

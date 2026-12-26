@@ -12,6 +12,22 @@ vision backbones without altering existing fluorescence workflows:
   DPC_phase, DPC_curv]`` input tensor for Virtual Cell Painting translation.
 * ``assess_brightfield_qc``: Optical contrast and segmentation-yield guardrail for
   detecting low-contrast widefield brightfield dropout.
+
+References
+----------
+
+* Teague, M. R. (1983). Deterministic phase retrieval: a Green's function solution.
+  *Journal of the Optical Society of America*, 73(11), 1434-1441.
+  https://doi.org/10.1364/JOSA.73.001434
+* Tian, L., & Waller, L. (2015). Quantitative differential phase contrast imaging in an
+  LED array microscope. *Optics Express*, 23(9), 11394-11403.
+  https://doi.org/10.1364/OE.23.011394
+* Harrison, P. J., Gupta, A., Rietdijk, J., et al. (2023). Evaluating the utility of
+  brightfield image data for mechanism of action prediction. *PLOS Computational
+  Biology*, 19(7), e1011323. https://doi.org/10.1371/journal.pcbi.1011323
+* Cross-Zamirski, J. O., Mouchet, E., Williams, G., Schönlieb, C.-B., Turkki, R., &
+  Wang, Y. (2022). Label-free prediction of cell painting from brightfield images.
+  *Scientific Reports*, 12, 10001. https://doi.org/10.1038/s41598-022-12914-x
 """
 
 from __future__ import annotations

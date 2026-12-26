@@ -10,6 +10,13 @@ Supports:
 * Local ``.pt``/``.pth``/``.safetensors`` checkpoints, multi-checkpoint ensemble averaging,
   and optional Hugging Face Hub download via ``huggingface_hub``.
 * Shared process-wide ``_ModelCache``, mixed-precision autocast, and OOM batch-size backoff.
+
+References
+----------
+
+* Cross-Zamirski, J. O., Mouchet, E., Williams, G., Schönlieb, C.-B., Turkki, R., &
+  Wang, Y. (2022). Label-free prediction of cell painting from brightfield images.
+  *Scientific Reports*, 12, 10001. https://doi.org/10.1038/s41598-022-12914-x
 """
 
 from __future__ import annotations

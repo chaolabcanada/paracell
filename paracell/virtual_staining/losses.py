@@ -1,4 +1,20 @@
-"""Perceptual, structural, and edge-preserving losses & metrics for Virtual Cell Painting."""
+"""Perceptual, structural, and edge-preserving losses & metrics for Virtual Cell Painting.
+
+Combines pixel-level L1 error with a 3-scale multi-scale structural similarity (MS-SSIM)
+objective (Wang, Simoncelli, & Bovik, 2003) and Sobel edge-gradient fidelity, and evaluates
+per-stain SSIM and Pearson correlation following standard label-free virtual Cell Painting
+benchmarks (Cross-Zamirski et al., 2022).
+
+References
+----------
+
+* Wang, Z., Simoncelli, E. P., & Bovik, A. C. (2003). Multiscale structural similarity for
+  image quality assessment. *Proc. 37th Asilomar Conference on Signals, Systems and
+  Computers*, 2, 1398-1402. https://doi.org/10.1109/ACSSC.2003.1292216
+* Cross-Zamirski, J. O., Mouchet, E., Williams, G., Schönlieb, C.-B., Turkki, R., &
+  Wang, Y. (2022). Label-free prediction of cell painting from brightfield images.
+  *Scientific Reports*, 12, 10001. https://doi.org/10.1038/s41598-022-12914-x
+"""
 
 from __future__ import annotations
 

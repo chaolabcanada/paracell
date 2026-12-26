@@ -2,6 +2,24 @@
 
 Self-contained multi-scale U-Net built solely on ``torch`` and ``timm`` (already part of
 ``paracell[v3]``) with zero additional dependencies and strict BSD-3-Clause compatibility.
+Inspired by label-free brightfield-to-fluorescence and virtual Cell Painting translation
+frameworks (Christiansen et al., 2018; Ounkomol et al., 2018; Cross-Zamirski et al., 2022).
+
+References
+----------
+
+* Cross-Zamirski, J. O., Mouchet, E., Williams, G., Schönlieb, C.-B., Turkki, R., &
+  Wang, Y. (2022). Label-free prediction of cell painting from brightfield images.
+  *Scientific Reports*, 12, 10001. https://doi.org/10.1038/s41598-022-12914-x
+* Christiansen, E. M., Yang, S. J., Ando, D. M., et al. (2018). In silico labeling:
+  predicting fluorescent labels in unlabeled images. *Cell*, 173(3), 792-803.e19.
+  https://doi.org/10.1016/j.cell.2018.03.040
+* Ounkomol, C., Seshamani, S., Maleckar, M. M., Collman, F., & Johnson, G. R. (2018).
+  Label-free prediction of three-dimensional fluorescence images from transmitted-light
+  microscopy. *Nature Methods*, 15(11), 917-920. https://doi.org/10.1038/s41592-018-0111-2
+* Bray, M.-A., Singh, S., Han, H., et al. (2016). Cell Painting, a high-content
+  image-based assay for morphological profiling using multiplexed fluorescent dyes.
+  *Nature Protocols*, 11(9), 1757-1774. https://doi.org/10.1038/nprot.2016.105
 """
 
 from __future__ import annotations

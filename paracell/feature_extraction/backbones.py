@@ -21,6 +21,20 @@ numpy -> DataFrame construction.
 Heavy dependencies (``timm``, ``transformers``, ``huggingface_hub``) are imported lazily, so
 importing this module (and class discovery via ``get_cell_analysis_classes``) is cheap and works
 in environments that lack them.
+
+References
+----------
+
+* Kraus, O. Z., Kenyon-Dean, K., Saberian, S., et al. (2024). Masked autoencoders for
+  microscopy are scalable learners of cellular biology. *Proc. IEEE/CVF CVPR*,
+  11757-11768. https://doi.org/10.1109/cvpr52733.2024.01117
+* Oquab, M., Darcet, T., Moutakanni, T., et al. (2024). DINOv2: learning robust visual
+  features without supervision. *Transactions on Machine Learning Research*.
+  https://doi.org/10.48550/arXiv.2304.07193
+* Darcet, T., Oquab, M., Mairal, J., & Bojanowski, P. (2024). Vision transformers need
+  registers. *ICLR*, 2632-2652. https://doi.org/10.48550/arXiv.2309.16588
+* Siméoni, O., Vo, H. V., Seitzer, M., et al. (2025). DINOv3. *arXiv:2508.10104*.
+  https://doi.org/10.48550/arXiv.2508.10104
 """
 
 from __future__ import annotations
