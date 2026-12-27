@@ -18,12 +18,14 @@ reference/training wells (`fit_unlab_mask`) — ZERO test labels are ever touche
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 from sklearn.svm import LinearSVC
+
+from paracell.batch_correction import oas_correlation_shrinkage
 
 
 # ---------------------------------------------------------------------------
@@ -53,13 +55,25 @@ class FastZCAWhitener:
 
     Automatically uses thin SVD when d > n (e.g., cpg0028: n=148, d=6076) and symmetric
     eigendecomposition of the d x d correlation matrix when n >= d (e.g., RxRx3-core: n=217k, d=2671).
+    Supports fixed ``reg`` (additive default or convex correlation shrinkage) and analytical
+    Chen et al. (2010) OAS shrinkage (``reg="oas"``).
     """
 
-    def __init__(self, reg: float = 0.1, beta: float = 0.5, l2_norm: bool = True, clip: float = 10.0):
-        self.reg = float(reg)
+    def __init__(
+        self,
+        reg: Union[float, str] = 0.1,
+        beta: float = 0.5,
+        l2_norm: bool = True,
+        clip: float = 10.0,
+        shrinkage_mode: str = "additive",
+    ):
+        self.reg = reg if isinstance(reg, str) else float(reg)
         self.beta = float(beta)
         self.l2_norm = bool(l2_norm)
         self.clip = float(clip)
+        if shrinkage_mode not in ("additive", "convex"):
+            raise ValueError(f"shrinkage_mode must be 'additive' or 'convex'; got {shrinkage_mode!r}")
+        self.shrinkage_mode = shrinkage_mode
 
     def fit(self, X_ctrl: np.ndarray) -> "FastZCAWhitener":
         Xc = np.asarray(X_ctrl, dtype=np.float64)
@@ -70,21 +84,32 @@ class FastZCAWhitener:
         self.sd_ = np.where(sd > 1e-8, sd, 1.0)
         Z = np.clip((Xc - self.mu_[None, :]) / self.sd_[None, :], -self.clip, self.clip)
 
+        use_oas = isinstance(self.reg, str) and self.reg.lower() == "oas"
+        if isinstance(self.reg, str) and not use_oas:
+            raise ValueError(f"Unsupported reg={self.reg!r}; expected float or 'oas'.")
+        use_convex = use_oas or (self.shrinkage_mode == "convex")
+
         if d > n:
             # Thin SVD on (n, d): R = (Z^T Z)/n = V diag(s^2/n) V^T
             _, S, Vt = np.linalg.svd(Z, full_matrices=False)
             eigvals = (S ** 2) / max(n, 1)
+            lam = oas_correlation_shrinkage(eigvals, n0=n, p=d) if use_oas else float(self.reg)
+            self.lam_ = float(lam)
             self.mode_ = "dual"
             self.V_ = Vt.T.astype(np.float64)  # (d, r)
-            base = self.reg ** (-self.beta)
+            base = lam ** (-self.beta)
             self.base_ = float(base)
-            self.delta_ = ((eigvals + self.reg) ** (-self.beta)) - base
+            eff = ((1.0 - lam) * eigvals + lam) if use_convex else (eigvals + lam)
+            self.delta_ = (np.maximum(eff, 1e-12) ** (-self.beta)) - base
         else:
             R = (Z.T @ Z) / max(n, 1)
             R = 0.5 * (R + R.T)
             eigvals, evecs = np.linalg.eigh(R)
             eigvals = np.maximum(eigvals, 0.0)
-            scale = (eigvals + self.reg) ** (-self.beta)
+            lam = oas_correlation_shrinkage(eigvals, n0=n, p=d) if use_oas else float(self.reg)
+            self.lam_ = float(lam)
+            eff = ((1.0 - lam) * eigvals + lam) if use_convex else (eigvals + lam)
+            scale = np.maximum(eff, 1e-12) ** (-self.beta)
             self.mode_ = "primal"
             self.W_ = (evecs * scale[None, :]) @ evecs.T
         return self
@@ -385,6 +410,30 @@ def fuse_orthogonal_residual(
     w_s = max(1e-6, float(alpha_sec) / len(res_list))
     parts = [base * np.float32(math.sqrt(w_p))] + [r * np.float32(math.sqrt(w_s)) for r in res_list]
     return l2_normalize(np.concatenate(parts, axis=1))
+
+
+def fuse_orth_plus_soft_zca(
+    primary: np.ndarray,
+    secondaries: Sequence[np.ndarray],
+    fit_mask: np.ndarray,
+    fit_ctrl_mask: np.ndarray,
+    alpha_sec: float = 0.25,
+    beta: float = 0.25,
+    ridge: float = 1.0,
+    reg: Union[float, str] = 0.1,
+) -> np.ndarray:
+    """Sequential orthogonal residual fusion followed by soft power ZCA-cor sphering (beta=0.25)."""
+    Z_or = fuse_orthogonal_residual(
+        primary,
+        secondaries,
+        fit_mask=fit_mask,
+        fit_ctrl_mask=fit_ctrl_mask,
+        alpha_sec=alpha_sec,
+        ridge=ridge,
+        reg=reg if isinstance(reg, float) else 0.1,
+    )
+    whit = FastZCAWhitener(reg=reg, beta=beta, l2_norm=True).fit(Z_or[fit_ctrl_mask])
+    return whit.transform(Z_or)
 
 
 def fuse_rcca(

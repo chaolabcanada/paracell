@@ -21,6 +21,20 @@ numpy -> DataFrame construction.
 Heavy dependencies (``timm``, ``transformers``, ``huggingface_hub``) are imported lazily, so
 importing this module (and class discovery via ``get_cell_analysis_classes``) is cheap and works
 in environments that lack them.
+
+References
+----------
+
+* Kraus, O. Z., Kenyon-Dean, K., Saberian, S., et al. (2024). Masked autoencoders for
+  microscopy are scalable learners of cellular biology. *Proc. IEEE/CVF CVPR*,
+  11757-11768. https://doi.org/10.1109/cvpr52733.2024.01117
+* Oquab, M., Darcet, T., Moutakanni, T., et al. (2024). DINOv2: learning robust visual
+  features without supervision. *Transactions on Machine Learning Research*.
+  https://doi.org/10.48550/arXiv.2304.07193
+* Darcet, T., Oquab, M., Mairal, J., & Bojanowski, P. (2024). Vision transformers need
+  registers. *ICLR*, 2632-2652. https://doi.org/10.48550/arXiv.2309.16588
+* Siméoni, O., Vo, H. V., Seitzer, M., et al. (2025). DINOv3. *arXiv:2508.10104*.
+  https://doi.org/10.48550/arXiv.2508.10104
 """
 
 from __future__ import annotations
@@ -55,6 +69,7 @@ from paracell.paradata import Cell, FOV
 from paracell.paralog import get_paralogger
 
 POOL_MODES = ("cls", "cls_patch_mean")
+CHANNEL_MODES = ("bag_of_channels", "rgb_triplet")
 
 _CROP_POOL: Optional[ThreadPoolExecutor] = None
 _CROP_POOL_WORKERS: int = 0
@@ -184,7 +199,12 @@ def _run_chunked(
 def _ensure_float32_channels(fov: FOV) -> None:
     for chan_name, chan_image in fov.channels.items():
         if not fov.is_processed_channel(plabel="float32", channel=chan_name):
-            img = (chan_image * np.float32(1.0 / 65535.0)).astype(np.float32)
+            if np.issubdtype(chan_image.dtype, np.floating):
+                img = chan_image.astype(np.float32, copy=False)
+            elif chan_image.dtype == np.uint8:
+                img = (chan_image * np.float32(1.0 / 255.0)).astype(np.float32)
+            else:
+                img = (chan_image * np.float32(1.0 / 65535.0)).astype(np.float32)
             fov.add_processed_channel(plabel="float32", channel=chan_name, arr=img)
 
 
@@ -307,9 +327,17 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         pool_mode: str = "cls",
         crop_generator=None,
         crop_workers: Optional[int] = None,
+        channel_mode: str = "bag_of_channels",
+        rgb_channels: Optional[Sequence[str]] = None,
+        rgb_label: str = "RGB",
+        channel_subset: Optional[Sequence[str]] = None,
     ):
         if pool_mode not in POOL_MODES:
             raise ValueError(f"pool_mode must be one of {POOL_MODES}, got {pool_mode!r}")
+        if channel_mode not in CHANNEL_MODES:
+            raise ValueError(f"channel_mode must be one of {CHANNEL_MODES}, got {channel_mode!r}")
+        if rgb_channels is not None and len(rgb_channels) != 3:
+            raise ValueError(f"rgb_channels must have exactly 3 channel names; got {len(rgb_channels)}")
         if model_name is not None:
             self.model_name = model_name
         if not self.model_name:
@@ -319,6 +347,10 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         self.pool_mode = pool_mode
         self.crop_generator = crop_generator
         self.crop_workers = crop_workers
+        self.channel_mode = channel_mode
+        self.rgb_channels = tuple(rgb_channels) if rgb_channels is not None else None
+        self.rgb_label = str(rgb_label)
+        self.channel_subset = tuple(channel_subset) if channel_subset is not None else None
         self._norm_cache: Dict[torch.device, Tuple[torch.Tensor, torch.Tensor]] = {}
 
     # -- model management ---------------------------------------------------------------
@@ -374,9 +406,13 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         return torch.cat([cls, patch_mean], dim=-1)
 
     def _run_batched_tensor(self, batch_cpu: torch.Tensor) -> np.ndarray:
-        """``(N, 1, S, S)`` float32 in [0, 1] -> ``(N, D)`` embeddings."""
+        """``(N, 1 or 3, S, S)`` float32 in [0, 1] -> ``(N, D)`` embeddings."""
         if batch_cpu.shape[0] == 0:
             return np.empty((0, 0), dtype=np.float32)
+        if batch_cpu.shape[1] not in (1, 3):
+            raise ValueError(
+                f"Expected 1-channel or 3-channel input tensor; got shape {tuple(batch_cpu.shape)}"
+            )
         model, device = self.get_model()
         amp_dtype = _select_autocast_dtype(device)
         model_dtype = next((p.dtype for p in model.parameters()), torch.float32)
@@ -391,15 +427,74 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         mean, std = self._norm_cache[cache_key]
 
         def forward(chunk: torch.Tensor) -> torch.Tensor:
+            if chunk.shape[1] == 1:
+                chunk = chunk.expand(-1, 3, -1, -1)
             if use_pure_bf16:
-                chunk = (chunk.to(dtype=torch.bfloat16).expand(-1, 3, -1, -1) - mean) / std
+                chunk = (chunk.to(dtype=torch.bfloat16) - mean) / std
                 return self._embed(model, chunk)
-            chunk = chunk.expand(-1, 3, -1, -1)
             chunk = (chunk - mean) / std
             with _autocast_ctx(device, amp_dtype):
                 return self._embed(model, chunk)
 
         return _run_chunked(batch_cpu, forward, device, self.batch_size, self.name)
+
+    def _resolve_active_channels(self, fov: FOV) -> List[str]:
+        if self.channel_mode == "rgb_triplet":
+            if self.rgb_channels is not None:
+                missing = [c for c in self.rgb_channels if c not in fov.channels]
+                if missing:
+                    raise KeyError(
+                        f"rgb_channels {missing} not found in FOV {fov.prefix!r} "
+                        f"(available: {list(fov.channels)})"
+                    )
+                return list(self.rgb_channels)
+            if len(fov.channels) == 3:
+                return list(fov.channels.keys())
+            bf_default = ("LowZBF", "Brightfield", "HighZBF")
+            if all(c in fov.channels for c in bf_default):
+                return list(bf_default)
+            raise ValueError(
+                f"channel_mode='rgb_triplet' requires 3 channels or explicit rgb_channels; "
+                f"FOV {fov.prefix!r} has {list(fov.channels)}"
+            )
+        if self.channel_subset is not None:
+            return [c for c in self.channel_subset if c in fov.channels]
+        return list(fov.channels.keys())
+
+    def _fill_rgb_crop_range(
+        self,
+        buf: np.ndarray,
+        cells: Sequence[Cell],
+        f32_chans: List[np.ndarray],
+        start: int,
+        end: int,
+    ) -> None:
+        size = self.img_size
+        for c_idx in range(start, end):
+            cell = cells[c_idx]
+            x1, y1, x2, y2 = cell.bbox
+            mask = cell.mask
+            for ch_idx in range(3):
+                crop = f32_chans[ch_idx][y1 : y2 + 1, x1 : x2 + 1] * mask
+                buf[c_idx, ch_idx] = _square_pad_224_gray(crop, size=size)
+
+    def _build_fov_rgb_crop_buffer(self, cells: Sequence[Cell], f32_chans: List[np.ndarray]) -> np.ndarray:
+        """Build contiguous ``(N_cells, 3, S, S)`` joint 3-plane RGB crops."""
+        n_cells = len(cells)
+        buf = np.empty((n_cells, 3, self.img_size, self.img_size), dtype=np.float32)
+        n_workers = _resolve_crop_workers(self.crop_workers)
+        if n_workers <= 1 or n_cells < 16:
+            self._fill_rgb_crop_range(buf, cells, f32_chans, 0, n_cells)
+        else:
+            chunk = max(8, (n_cells + n_workers - 1) // n_workers)
+            pool = _get_crop_pool(n_workers)
+            futs = [
+                pool.submit(self._fill_rgb_crop_range, buf, cells, f32_chans, s, min(s + chunk, n_cells))
+                for s in range(0, n_cells, chunk)
+            ]
+            for fut in futs:
+                fut.result()
+        return buf
 
     def _cell_crops(self, cell: Cell, f32_chans: List[np.ndarray]) -> np.ndarray:
         x1, y1, x2, y2 = cell.bbox
@@ -448,12 +543,17 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
 
     def extract_fov_dataframe(self, fov: FOV) -> pd.DataFrame:
         cells = fov.cells
-        chan_names = list(fov.channels.keys())
+        chan_names = self._resolve_active_channels(fov)
         if len(cells) == 0 or len(chan_names) == 0:
             return _empty_df()
 
         _ensure_float32_channels(fov)
         f32_chans = [fov.get_processed_channel(plabel="float32", channel=c) for c in chan_names]
+        if self.channel_mode == "rgb_triplet":
+            buf = self._build_fov_rgb_crop_buffer(cells, f32_chans)
+            embs = self._run_batched_tensor(torch.from_numpy(buf))
+            return _build_df(self.prefix, cells, embs, [self.rgb_label], embs.shape[1])
+
         buf = self._build_fov_crop_buffer(cells, f32_chans)
 
         embs = self._run_batched_tensor(torch.from_numpy(buf))
@@ -462,11 +562,23 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         return _build_df(self.prefix, cells, embs_2d, chan_names, embed_dim)
 
     def analyze_cell(self, cell: Cell, fov: FOV) -> bool:
-        chan_names = list(fov.channels.keys())
+        chan_names = self._resolve_active_channels(fov)
         if not chan_names:
             return False
         _ensure_float32_channels(fov)
         f32_chans = [fov.get_processed_channel(plabel="float32", channel=c) for c in chan_names]
+        if self.channel_mode == "rgb_triplet":
+            x1, y1, x2, y2 = cell.bbox
+            mask = cell.mask
+            rgb = np.empty((1, 3, self.img_size, self.img_size), dtype=np.float32)
+            for i in range(3):
+                crop = f32_chans[i][y1 : y2 + 1, x1 : x2 + 1] * mask
+                rgb[0, i] = _square_pad_224_gray(crop, size=self.img_size)
+            emb = self._run_batched_tensor(torch.from_numpy(rgb))[0]
+            for i, val in enumerate(emb):
+                cell.add_statistic(f"{self.prefix}__{self.rgb_label}_Feature_{i + 1}", float(val))
+            return True
+
         embs = self._run_batched_tensor(torch.from_numpy(self._cell_crops(cell, f32_chans)))
         for chan_name, emb in zip(chan_names, embs):
             for i, val in enumerate(emb):
@@ -481,8 +593,29 @@ class DINOv2RegViTLFeatureExtractor(TimmViTFeatureExtractor):
     prefix = "DINOV2_REG_VITL"
     model_name = "vit_large_patch14_reg4_dinov2.lvd142m"
 
-    def __init__(self, img_size: int = 224, batch_size: int = 256, pool_mode: str = "cls", crop_generator=None, crop_workers: Optional[int] = None):
-        super().__init__(img_size=img_size, batch_size=batch_size, pool_mode=pool_mode, crop_generator=crop_generator, crop_workers=crop_workers)
+    def __init__(
+        self,
+        img_size: int = 224,
+        batch_size: int = 256,
+        pool_mode: str = "cls",
+        crop_generator=None,
+        crop_workers: Optional[int] = None,
+        channel_mode: str = "bag_of_channels",
+        rgb_channels: Optional[Sequence[str]] = None,
+        rgb_label: str = "RGB",
+        channel_subset: Optional[Sequence[str]] = None,
+    ):
+        super().__init__(
+            img_size=img_size,
+            batch_size=batch_size,
+            pool_mode=pool_mode,
+            crop_generator=crop_generator,
+            crop_workers=crop_workers,
+            channel_mode=channel_mode,
+            rgb_channels=rgb_channels,
+            rgb_label=rgb_label,
+            channel_subset=channel_subset,
+        )
 
 
 class DINOv3ViTLFeatureExtractor(TimmViTFeatureExtractor):
@@ -492,8 +625,29 @@ class DINOv3ViTLFeatureExtractor(TimmViTFeatureExtractor):
     prefix = "DINOV3_VITL"
     model_name = "vit_large_patch16_dinov3.lvd1689m"
 
-    def __init__(self, img_size: int = 224, batch_size: int = 256, pool_mode: str = "cls", crop_generator=None, crop_workers: Optional[int] = None):
-        super().__init__(img_size=img_size, batch_size=batch_size, pool_mode=pool_mode, crop_generator=crop_generator, crop_workers=crop_workers)
+    def __init__(
+        self,
+        img_size: int = 224,
+        batch_size: int = 256,
+        pool_mode: str = "cls",
+        crop_generator=None,
+        crop_workers: Optional[int] = None,
+        channel_mode: str = "bag_of_channels",
+        rgb_channels: Optional[Sequence[str]] = None,
+        rgb_label: str = "RGB",
+        channel_subset: Optional[Sequence[str]] = None,
+    ):
+        super().__init__(
+            img_size=img_size,
+            batch_size=batch_size,
+            pool_mode=pool_mode,
+            crop_generator=crop_generator,
+            crop_workers=crop_workers,
+            channel_mode=channel_mode,
+            rgb_channels=rgb_channels,
+            rgb_label=rgb_label,
+            channel_subset=channel_subset,
+        )
 
 
 class DINOv3ViTHFeatureExtractor(TimmViTFeatureExtractor):
@@ -503,8 +657,29 @@ class DINOv3ViTHFeatureExtractor(TimmViTFeatureExtractor):
     prefix = "DINOV3_VITH"
     model_name = "vit_huge_plus_patch16_dinov3.lvd1689m"
 
-    def __init__(self, img_size: int = 224, batch_size: int = 64, pool_mode: str = "cls", crop_generator=None, crop_workers: Optional[int] = None):
-        super().__init__(img_size=img_size, batch_size=batch_size, pool_mode=pool_mode, crop_generator=crop_generator, crop_workers=crop_workers)
+    def __init__(
+        self,
+        img_size: int = 224,
+        batch_size: int = 64,
+        pool_mode: str = "cls",
+        crop_generator=None,
+        crop_workers: Optional[int] = None,
+        channel_mode: str = "bag_of_channels",
+        rgb_channels: Optional[Sequence[str]] = None,
+        rgb_label: str = "RGB",
+        channel_subset: Optional[Sequence[str]] = None,
+    ):
+        super().__init__(
+            img_size=img_size,
+            batch_size=batch_size,
+            pool_mode=pool_mode,
+            crop_generator=crop_generator,
+            crop_workers=crop_workers,
+            channel_mode=channel_mode,
+            rgb_channels=rgb_channels,
+            rgb_label=rgb_label,
+            channel_subset=channel_subset,
+        )
 
 
 # --------------------------------------------------------------------------------------
@@ -513,7 +688,7 @@ class DINOv3ViTHFeatureExtractor(TimmViTFeatureExtractor):
 OPENPHENOM_REPO = "recursionpharma/OpenPhenom"
 OPENPHENOM_EMBED_DIM = 384
 OPENPHENOM_IMG_SIZE = 256
-_INTENSITY_SCALING = ("fov_p99_9", "cell_minmax")
+_INTENSITY_SCALING = ("fov_p99_9", "cell_minmax", "direct_01")
 
 
 class _OpenPhenomEncoderWrapper(torch.nn.Module):
@@ -608,6 +783,74 @@ def _load_openphenom_model(repo_id: str = OPENPHENOM_REPO) -> torch.nn.Module:
     return model
 
 
+def _patch_timm_parallel_bias_bug(model: torch.nn.Module) -> int:
+    """Fix ``timm<=1.0.23`` ``ParallelScalingBlock`` bias ordering (timm Issue #2653).
+
+    In ``timm<=1.0.23``, ``ParallelScalingBlock.forward`` concatenated
+    ``torch.cat((self.qkv_bias, self.mlp_bias))`` while ``self.in_split`` is
+    ``[mlp_hidden_dim, dim, dim, dim]``, routing ``mlp_bias`` into ``q, k, v``.
+    Fixed upstream in ``timm>=1.0.24`` (which also removed the ``qkv_bias`` buffer).
+    Structurally detects affected blocks via ``qkv_bias is not None`` so this is a
+    clean no-op on ``timm>=1.0.24``.
+    """
+    import torch.nn.functional as F
+
+    patched = 0
+    for blk in model.modules():
+        if type(blk).__name__ != "ParallelScalingBlock":
+            continue
+        if getattr(blk, "qkv_bias", None) is None or getattr(blk, "mlp_bias", None) is None:
+            continue
+
+        def _fixed_forward(self, x: torch.Tensor, attn_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+            B, N, C = x.shape
+            y = self.in_norm(x)
+            y = self.in_proj(y)
+            x_mlp, q, k, v = torch.split(y, self.in_split, dim=-1)
+            if self.mlp_bias is not None:
+                x_mlp = x_mlp + self.mlp_bias
+            q = self.q_norm(q.view(B, N, self.num_heads, self.head_dim)).transpose(1, 2)
+            k = self.k_norm(k.view(B, N, self.num_heads, self.head_dim)).transpose(1, 2)
+            v = v.view(B, N, self.num_heads, self.head_dim).transpose(1, 2)
+            if self.fused_attn:
+                x_attn = F.scaled_dot_product_attention(
+                    q,
+                    k,
+                    v,
+                    attn_mask=attn_mask,
+                    dropout_p=self.attn_drop.p if self.training else 0.0,
+                )
+            else:
+                q = q * self.scale
+                attn = q @ k.transpose(-2, -1)
+                if attn_mask is not None:
+                    attn = attn + attn_mask
+                attn = attn.softmax(dim=-1)
+                attn = self.attn_drop(attn)
+                x_attn = attn @ v
+            x_attn = x_attn.transpose(1, 2).reshape(B, N, C)
+            x_attn = self.attn_out_proj(x_attn)
+            x_mlp = self.mlp_act(x_mlp)
+            x_mlp = self.mlp_drop(x_mlp)
+            x_mlp = self.mlp_out_proj(x_mlp)
+            return x + self.drop_path(self.ls(x_attn + x_mlp))
+
+        blk.forward = types.MethodType(_fixed_forward, blk)
+        patched += 1
+    return patched
+
+
+def _has_timm_parallel_bias_bug(model: torch.nn.Module) -> bool:
+    for blk in model.modules():
+        if (
+            type(blk).__name__ == "ParallelScalingBlock"
+            and getattr(blk, "qkv_bias", None) is not None
+            and getattr(blk, "mlp_bias", None) is not None
+        ):
+            return True
+    return False
+
+
 class OpenPhenomFeatureExtractor(CellAnalysisMixin):
     """Batched multi-channel embeddings from Recursion's OpenPhenom channel-agnostic MAE.
 
@@ -643,6 +886,9 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         intensity_scaling: str = "fov_p99_9",
         crop_generator=None,
         crop_workers: Optional[int] = None,
+        channel_subset: Optional[Sequence[str]] = None,
+        fix_timm_parallel_bias: bool = False,
+        pure_bf16: Optional[bool] = None,
     ):
         if input_dtype not in ("uint8", "float32"):
             raise ValueError("input_dtype must be 'uint8' or 'float32'")
@@ -654,9 +900,23 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         self.intensity_scaling = intensity_scaling
         self.crop_generator = crop_generator
         self.crop_workers = crop_workers
+        self.channel_subset = tuple(channel_subset) if channel_subset is not None else None
+        self.fix_timm_parallel_bias = bool(fix_timm_parallel_bias)
+        self.pure_bf16 = pure_bf16
         self.img_size = OPENPHENOM_IMG_SIZE
 
     _CACHE_KEY = f"openphenom::{OPENPHENOM_REPO}"
+
+    @property
+    def _cache_key(self) -> str:
+        key = self._CACHE_KEY
+        if self.fix_timm_parallel_bias:
+            key += "::timm_bias_fix"
+        if self.pure_bf16 is False:
+            key += "::fp32w"
+        elif self.pure_bf16 is True:
+            key += "::bf16w"
+        return key
 
     @staticmethod
     def _optimize_loaded_model(model: torch.nn.Module, device: torch.device) -> torch.nn.Module:
@@ -670,16 +930,51 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
                 get_paralogger().warning("torch.compile failed for OpenPhenom (%s); falling back to eager", exc)
         return model
 
+    def _load_configured_model(self) -> torch.nn.Module:
+        model = _load_openphenom_model()
+        if self.fix_timm_parallel_bias:
+            n_patched = _patch_timm_parallel_bias_bug(model)
+            if n_patched:
+                get_paralogger().info(
+                    "Patched %d timm ParallelScalingBlock(s) for Issue #2653 bias-order parity with timm>=1.0.24",
+                    n_patched,
+                )
+        elif _has_timm_parallel_bias_bug(model):
+            get_paralogger().warning(
+                "Detected timm<=1.0.23 ParallelScalingBlock reversed (qkv_bias, mlp_bias) ordering "
+                "(timm Issue #2653). Keeping legacy environment behaviour; pass "
+                "fix_timm_parallel_bias=True or upgrade to timm>=1.0.24 for timm>=1.0.24 parity."
+            )
+        return model
+
     def get_model(self) -> Tuple[torch.nn.Module, torch.device]:
-        return _ModelCache.get(self._CACHE_KEY, _load_openphenom_model, post_load=self._optimize_loaded_model)
+        if self.pure_bf16 is None:
+            return _ModelCache.get(
+                self._cache_key,
+                self._load_configured_model,
+                post_load=self._optimize_loaded_model,
+            )
+        prev_env = os.environ.get("PARACELL_PURE_BF16")
+        os.environ["PARACELL_PURE_BF16"] = "1" if self.pure_bf16 else "0"
+        try:
+            return _ModelCache.get(
+                self._cache_key,
+                self._load_configured_model,
+                post_load=self._optimize_loaded_model,
+            )
+        finally:
+            if prev_env is None:
+                os.environ.pop("PARACELL_PURE_BF16", None)
+            else:
+                os.environ["PARACELL_PURE_BF16"] = prev_env
 
     def set_model_for_testing(self, model: torch.nn.Module, device: Optional[torch.device] = None) -> None:
         """Inject a mock whose ``predict(x)`` maps ``(B, C, 256, 256) -> (B, 384)`` (or
         ``(B, C, 384)`` / ``(B, C*384)`` when channelwise)."""
-        _ModelCache.set(self._CACHE_KEY, model, device)
+        _ModelCache.set(self._cache_key, model, device)
 
     def deallocate_model(self) -> None:
-        _ModelCache.drop(self._CACHE_KEY)
+        _ModelCache.drop(self._cache_key)
 
     def _predict(self, model: torch.nn.Module, x: torch.Tensor) -> torch.Tensor:
         flag = self.return_channelwise_embeddings
@@ -720,12 +1015,19 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         return list(pool.map(lambda img: float(np.percentile(img, 99.9)), f32_chans))
 
     def _to_input(self, crop_sq: np.ndarray, hi: float) -> np.ndarray:
-        if self.intensity_scaling == "cell_minmax" or hi <= 0:
+        if self.intensity_scaling == "direct_01":
+            scaled = crop_sq * 255.0
+        elif self.intensity_scaling == "cell_minmax" or hi <= 0:
             lo, hi_c = float(crop_sq.min()), float(crop_sq.max())
             scaled = (crop_sq - lo) * (255.0 / (hi_c - lo)) if hi_c > lo else np.zeros_like(crop_sq)
         else:
             scaled = crop_sq * (255.0 / hi)
         return np.clip(scaled, 0.0, 255.0)
+
+    def _resolve_active_channels(self, fov: FOV) -> List[str]:
+        if self.channel_subset is not None:
+            return [c for c in self.channel_subset if c in fov.channels]
+        return list(fov.channels.keys())
 
     def _cell_stack(self, cell: Cell, f32_chans: List[np.ndarray], scales: List[float]) -> np.ndarray:
         x1, y1, x2, y2 = cell.bbox
@@ -790,7 +1092,7 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
 
     def extract_fov_dataframe(self, fov: FOV) -> pd.DataFrame:
         cells = fov.cells
-        chan_names = list(fov.channels.keys())
+        chan_names = self._resolve_active_channels(fov)
         if len(cells) == 0 or len(chan_names) == 0:
             return _empty_df()
 
@@ -813,7 +1115,7 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         return _build_df(self.prefix, cells, embs, None, embs.shape[1])
 
     def analyze_cell(self, cell: Cell, fov: FOV) -> bool:
-        chan_names = list(fov.channels.keys())
+        chan_names = self._resolve_active_channels(fov)
         if not chan_names:
             return False
         _ensure_float32_channels(fov)

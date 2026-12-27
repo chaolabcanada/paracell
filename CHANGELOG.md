@@ -2,6 +2,16 @@
 
 All notable changes to Paracell are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Label-free brightfield preprocessing & TIE-DPC** (`paracell.improcess.brightfield`): robust percentile scaling (`robust_scale_01`), 3-plane `BF-RGB` composition (`compose_bf_rgb`), physics-informed Transport-of-Intensity differential phase contrast (`compute_tie_dpc`, `compose_bf_dpc_stack`), and brightfield focus/yield quality control (`assess_brightfield_qc`).
+- **Virtual Cell Painting package & CLI** (`paracell.virtual_staining`, `paracell virtual-stain train|predict`): self-contained ResNet-UNet with full-resolution edge skip (`VirtualCPUNet`), combined L1 + 3-scale MS-SSIM + Sobel loss (`VirtualCPLoss`), out-of-fold / ensemble inference (`VirtualCPTranslator` supporting `quadrant`, seam-free Hann-windowed `tiled_blend`, and `full` modes plus Hugging Face / local `.pt`/`.safetensors` loading), EMA trainer (`train_virtual_cp`), and optional `VirtualStainingConfig` pipeline hook (disabled by default).
+- **Joint 3-plane RGB-triplet & channel-subset vision modes** (`paracell.feature_extraction.backbones`, `fov_backbones`): `channel_mode="rgb_triplet"`, `rgb_channels`, `rgb_label`, `channel_subset`, `FOVDINOv3ViTHFeatureExtractor`, `FOVDINOv2RegViTLFeatureExtractor`, and channelwise `FOVOpenPhenomFeatureExtractor` with `intensity_scaling="direct_01"`.
+- **8-channel Cell Painting plate loading & nuclear-safe compartments** (`paracell.cell_painting`, `paracell.feature_extraction.vision`): arbitrary multi-channel plate discovery (`3` to `8+` wavelengths while preserving legacy 5-channel behavior when an extra `w6` file is present), `Virt_DNA` nuclear recognition, and opt-in `CompartmentAnalysis(skip_missing_nuclear=True)`.
+- **Analytical OAS shrinkage, microscope-grouped whitening & cell-density audit** (`paracell.batch_correction`, `paracell.fusion`): Chen et al. (2010) OAS shrinkage (`reg="oas"`), convex correlation shrinkage (`shrinkage_mode="convex"`), per-group whitening (`groups=`), `preserve_columns` on `per_plate_mad_correct`, `zca_cor_whiten_pre_normalized`, `compute_cell_density_r2`, and `fuse_orth_plus_soft_zca`.
+- **Opt-in `timm<=1.0.23` OpenPhenom parity fix & low-overhead FOV deallocation** (`paracell.feature_extraction.backbones`, `paracell.paradata`): `OpenPhenomFeatureExtractor(fix_timm_parallel_bias=..., pure_bf16=...)` addressing `timm` Issue #2653 (`ParallelScalingBlock` bias ordering) while preserving exact legacy defaults, and `FOV.deallocate(run_gc=True)` allowing tight FOV loops to skip per-FOV `gc.collect()` pauses.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

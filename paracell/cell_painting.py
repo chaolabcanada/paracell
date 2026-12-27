@@ -1,5 +1,18 @@
-"""
-Classes and functions to support analysis of cell painting plates.
+"""Classes and functions to support analysis of Cell Painting plates.
+
+Supports standard 5-channel Cell Painting plates (Bray et al., 2016) as well as extended
+multi-channel acquisitions such as 8-channel JUMP-CP plates combining 5 fluorescence
+stains with 3 brightfield Z-planes (Chandrasekaran et al., 2025).
+
+References
+----------
+
+* Bray, M.-A., Singh, S., Han, H., et al. (2016). Cell Painting, a high-content
+  image-based assay for morphological profiling using multiplexed fluorescent dyes.
+  *Nature Protocols*, 11(9), 1757-1774. https://doi.org/10.1038/nprot.2016.105
+* Chandrasekaran, S. N., Ackerman, J., Alix, E., et al. (2025). JUMP Cell Painting
+  dataset: morphological impact of 136,000 chemical and genetic perturbations.
+  *Nature Methods*. https://doi.org/10.1038/s41592-025-02753-9
 """
 
 import json
@@ -139,8 +152,34 @@ def create_cell_painting_plate(
 
         well_name = tokens[1]
         fov_name = tokens[2]
-        # The UUID is glued to the channel name.
-        channel_name = tokens[3][:2]
+        # The UUID is glued to the channel name (e.g. w1..., w8..., w10...).
+        chan_token = tokens[3]
+        if not chan_token.startswith("w"):
+            logger.warning("Possibly unexpected channel name %s.", chan_token[:2])
+            continue
+        digits = []
+        for ch in chan_token[1:]:
+            if ch.isdigit():
+                digits.append(ch)
+            else:
+                break
+        if not digits:
+            logger.warning("Possibly unexpected channel name %s.", chan_token[:2])
+            continue
+
+        channel_name = "w" + "".join(digits)
+        channel_idx = int("".join(digits)) - 1
+
+        # Preserve legacy behavior for 5-channel plates that contain an extra w6 file,
+        # while supporting arbitrary channel counts (e.g. 8-channel CP+BF or 3-channel BF).
+        if channel_idx < 0:
+            logger.warning("Possibly unexpected channel name %s.", channel_name)
+            continue
+        if channel_idx >= len(channel_order):
+            if len(channel_order) == 5 and channel_idx == 5:
+                continue
+            logger.warning("Possibly unexpected channel name %s.", channel_name)
+            continue
 
         if well_name not in wells:
             wells[well_name] = OrderedDict()
@@ -148,17 +187,6 @@ def create_cell_painting_plate(
             wells[well_name][fov_name] = [None] * len(channel_order)
 
         channels_list = wells[well_name][fov_name]
-        # the name is w1, w2, ...
-        channel_idx = int(channel_name[1:])-1
-
-        # It seems like some datasets have a 6th channel, high density.
-        if channel_idx == 5:
-            continue
-
-        if not channel_name.startswith("w") or channel_idx > 5:
-            logger.warning("Possibly unexpected channel name %s.", channel_name)
-            continue
-
         channels_list[channel_idx] = image
 
     # Sort wells lexographically.

@@ -11,7 +11,7 @@ def load_commands_from_dir(package_name: str, app: typer.Typer):
     and `cmd_name` attribute (for single commands).
     """
     commands_package = f"{package_name}.commands"
-    modules = importlib.resources.files(package_name).iterdir()
+    modules = [str(p) for p in importlib.resources.files(package_name).iterdir()]
 
     for module_info in pkgutil.iter_modules(modules):
         module = importlib.import_module(f"{commands_package}.{module_info.name}")

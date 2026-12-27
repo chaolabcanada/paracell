@@ -40,10 +40,11 @@ Key capabilities:
 
 - **Instance segmentation:** Cellpose 3 (`cyto3` and custom 3-channel models) and Cellpose-SAM v4 (`cpsam`, native or isolated subprocess bridge) with batched multi-FOV execution.
 - **Classical descriptors (956 features/cell):** Vectorized intensity, compartment, sparse GLCM Haralick texture, degree-8 Zernike shape, Manders/Pearson colocalization, and cell geometry.
-- **Foundation vision backbones:** Batched mixed-precision GPU inference for OpenPhenom (384-D aggregated or 1,920-D channelwise), DINOv2, DINOv2-Reg4, DINOv3-ViT-L, DINOv3-ViT-H+, and custom `timm` Vision Transformers.
+- **Foundation vision backbones:** Batched mixed-precision GPU inference for OpenPhenom (384-D aggregated or 1,920-D channelwise, single-cell and FOV), DINOv2, DINOv2-Reg4, DINOv3-ViT-L, DINOv3-ViT-H+ (Bag-of-Channels or joint 3-plane `rgb_triplet` for brightfield/DPC), and custom `timm` Vision Transformers.
+- **Label-free brightfield & Virtual Cell Painting:** Multi-Z brightfield pseudo-RGB and Transport-of-Intensity Digital Phase Contrast (`paracell.improcess.brightfield`), optical-contrast QC, and a self-contained ResNet34-UNet Virtual Cell Painting translator (`paracell.virtual_staining`, opt-in via `virtual_staining_config`) supporting quadrant and seam-free Hann-blended tiling.
 - **Flexible granularity:** Single-cell (`single_cell`), segmentation-free whole-field/tiled (`fov`), and multiscale (`both`) embedding modes sharing a single GPU backbone cache.
 - **Constant-memory streaming and crash-resume:** Atomic per-FOV Parquet checkpoints, `save_analysis_mode: resume`, buffered Parquet aggregation, Polars acceleration, and deterministic multi-GPU FOV sharding.
-- **Downstream normalization and fusion:** Inductive control-fitted ZCA-cor whitening (`paracell.batch_correction`) and zero-label multi-modal fusion (`paracell.fusion`).
+- **Downstream normalization and fusion:** Inductive control-fitted ZCA-cor / analytical Chen–OAS shrinkage (`reg="oas"`), microscope-grouped whitening (`paracell.batch_correction`), and zero-label multi-modal fusion (`paracell.fusion`).
 
 ---
 
@@ -151,6 +152,7 @@ Outputs are written to `output_dir`:
 | `paracell analyze config.yaml` | Run segmentation, feature extraction, and Parquet QC aggregation |
 | `paracell analyze config.yaml --shard-idx 0 --num-shards 4` | Run one deterministic FOV shard on a multi-GPU node or cluster |
 | `paracell train seg_config.yaml` | Fine-tune a 3-channel Cellpose segmentation model |
+| `paracell virtual-stain train / predict` | Train or apply a label-free brightfield $\to$ Virtual Cell Painting model |
 | `paracell regenerate <output_dir> <image_dir> <plate_type>` | Rebuild `plate.json` or rename a plate directory |
 
 See `docs/cli.rst` and `docs/config.rst` for full CLI and schema documentation.
@@ -302,3 +304,13 @@ Manuscript source, figures, and benchmark scripts for *PTEN*/*APC*/*CDH1* clinic
   note    = {Sunnybrook Research Institute and University of Toronto}
 }
 ```
+
+### Methodological References
+
+Paracell builds upon and integrates methods from the broader bioimage-analysis and machine-learning communities; please cite the corresponding upstream works when using these modules:
+
+- **Cell Painting & JUMP-CP:** Bray et al. (*Nat. Protoc.* 2016, [`10.1038/nprot.2016.105`](https://doi.org/10.1038/nprot.2016.105)); Chandrasekaran et al. (*Nat. Methods* 2025, [`10.1038/s41592-025-02753-9`](https://doi.org/10.1038/s41592-025-02753-9)).
+- **Virtual Cell Painting & Label-Free Fluorescence Prediction:** Cross-Zamirski et al. (*Sci. Rep.* 2022, [`10.1038/s41598-022-12914-x`](https://doi.org/10.1038/s41598-022-12914-x)); Cross-Zamirski et al. (*ICCVW* 2023, [`10.1109/ICCVW60793.2023.00411`](https://doi.org/10.1109/ICCVW60793.2023.00411)); Christiansen et al. (*Cell* 2018, [`10.1016/j.cell.2018.03.040`](https://doi.org/10.1016/j.cell.2018.03.040)); Ounkomol et al. (*Nat. Methods* 2018, [`10.1038/s41592-018-0111-2`](https://doi.org/10.1038/s41592-018-0111-2)); Wang, Simoncelli, & Bovik (*Asilomar* 2003, MS-SSIM, [`10.1109/ACSSC.2003.1292216`](https://doi.org/10.1109/ACSSC.2003.1292216)).
+- **Brightfield Profiling & TIE-DPC Optics:** Teague (*J. Opt. Soc. Am.* 1983, [`10.1364/JOSA.73.001434`](https://doi.org/10.1364/JOSA.73.001434)); Tian & Waller (*Opt. Express* 2015, [`10.1364/OE.23.011394`](https://doi.org/10.1364/OE.23.011394)); Harrison et al. (*PLOS Comput. Biol.* 2023, [`10.1371/journal.pcbi.1011323`](https://doi.org/10.1371/journal.pcbi.1011323)).
+- **Segmentation & Vision Backbones:** Pachitariu et al. (Cellpose-SAM, *bioRxiv* 2025, [`10.1101/2025.04.28.651001`](https://doi.org/10.1101/2025.04.28.651001)); Kraus et al. (OpenPhenom, *CVPR* 2024, [`10.1109/cvpr52733.2024.01117`](https://doi.org/10.1109/cvpr52733.2024.01117)); Oquab et al. (DINOv2, *TMLR* 2024, [`10.48550/arXiv.2304.07193`](https://doi.org/10.48550/arXiv.2304.07193)); Darcet et al. (DINOv2-Reg, *ICLR* 2024, [`10.48550/arXiv.2309.16588`](https://doi.org/10.48550/arXiv.2309.16588)); Siméoni et al. (DINOv3, *arXiv* 2025, [`10.48550/arXiv.2508.10104`](https://doi.org/10.48550/arXiv.2508.10104)).
+- **Batch Correction & Whitening:** Kessy, Lewin, & Strimmer (ZCA-cor, *Am. Stat.* 2018, [`10.1080/00031305.2016.1277159`](https://doi.org/10.1080/00031305.2016.1277159)); Chen et al. (OAS shrinkage, *IEEE TSP* 2010, [`10.1109/TSP.2010.2053029`](https://doi.org/10.1109/TSP.2010.2053029)); Arevalo et al. (*Nat. Commun.* 2024, [`10.1038/s41467-024-50613-5`](https://doi.org/10.1038/s41467-024-50613-5)); Korsunsky et al. (Harmony, *Nat. Methods* 2019, [`10.1038/s41592-019-0619-0`](https://doi.org/10.1038/s41592-019-0619-0)).
