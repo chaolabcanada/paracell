@@ -1,12 +1,13 @@
-import typer
 import importlib.resources
 import pkgutil
+
+import typer
 
 
 def load_commands_from_dir(package_name: str, app: typer.Typer):
     """
     Dynamically load Typer commands from a package (e.g., `my_package.commands`).
-    
+
     Each module can either have an `app` attribute (for subcommands), or an `export_cmd`
     and `cmd_name` attribute (for single commands).
     """

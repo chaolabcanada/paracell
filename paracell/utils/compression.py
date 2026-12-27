@@ -1,7 +1,9 @@
 import os
+
 import numpy as np
+
 from paracell.paralog import get_paralogger
-from paracell.segmentation.segmentors import DefaultCellposeSegmentor, CellposeSegmentationOutput
+from paracell.segmentation.segmentors import CellposeSegmentationOutput, DefaultCellposeSegmentor
 from paracell.segmentation.utils import get_cell_probabilities
 
 
@@ -42,7 +44,7 @@ def compress_seg_npy(seg_path: str, save_path: str):
 def compress_directory(seg_dir: str):
     """Compresses all seg.npy files in a directory into
     compressed seg.npz files.
-    
+
     Exisiting seg.npz will not be overwritten.
     seg.npy will not be deleted after compression.
     Conversion is done with `compress_seg_npy`.
@@ -51,10 +53,7 @@ def compress_directory(seg_dir: str):
         seg_dir (str): Path to the directory containing the seg.npy files.
     """
     files = os.listdir(seg_dir)
-    seg_files = [
-        os.path.join(seg_dir, f) for f in files
-        if f.endswith("_seg.npy")
-    ]
+    seg_files = [os.path.join(seg_dir, f) for f in files if f.endswith("_seg.npy")]
     seg_files = sorted(seg_files)
     for seg_path in seg_files:
         save_path = os.path.join(seg_dir, seg_path.replace("_seg.npy", "_seg.npz"))

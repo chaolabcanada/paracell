@@ -10,12 +10,12 @@ def export_cmd(config_path: str, illumcor: bool = False, seg: bool = False, outp
         seg (bool): Whether to delete segmentation files.
         outputs (bool): Whether to delete output files.
     """
-    import os
     import glob
+    import os
     import time
-    from paracell.paralog import get_paralogger
-    from paracell.config import load_analysis_config
 
+    from paracell.config import load_analysis_config
+    from paracell.paralog import get_paralogger
 
     # Load config file
     config = load_analysis_config(config_path)
@@ -31,8 +31,12 @@ def export_cmd(config_path: str, illumcor: bool = False, seg: bool = False, outp
         illumcor_model_path = os.path.join(illumcor_path, "illumcor_funcs.npy")
 
     illumcor_files = glob.glob(os.path.join(illumcor_path, "*"))
-    seg_files = glob.glob(os.path.join(output_dir, "*.npy")) + glob.glob(os.path.join(output_dir, "*.npz"))
-    output_files = glob.glob(os.path.join(output_dir, "*.csv")) + glob.glob(os.path.join(output_dir, "*.json"))
+    seg_files = glob.glob(os.path.join(output_dir, "*.npy")) + glob.glob(
+        os.path.join(output_dir, "*.npz")
+    )
+    output_files = glob.glob(os.path.join(output_dir, "*.csv")) + glob.glob(
+        os.path.join(output_dir, "*.json")
+    )
 
     logger = get_paralogger()
     # Print statistics

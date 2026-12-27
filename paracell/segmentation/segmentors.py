@@ -2,27 +2,28 @@ import atexit
 import json
 import os
 import subprocess
-import sys
 import tempfile
+from abc import ABC, abstractmethod
+from typing import Any, Dict, Generic, List, Optional, TypeVar, Union
+
 import numpy as np
 import torch
-from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Union, Optional, Generic, TypeVar
 
 try:
     from cellpose import models, utils
 except ImportError:
     models = None  # type: ignore[assignment]
     utils = None  # type: ignore[assignment]
+import paracell.improcess.manipulation as manip
 from paracell.paradata import FOV
 from paracell.paralog import get_paralogger
-import paracell.improcess.manipulation as manip
-from paracell.segmentation.utils import get_cell_probabilities, cellpose_flows_to_save_flows
+from paracell.segmentation.utils import cellpose_flows_to_save_flows, get_cell_probabilities
 from paracell.utils.io import atomic_save_seg, load_seg
 
 
 class SegmentationOutput:
     """Base class for anything related to the segmentation of FOVs."""
+
     def __init__(self, masks: np.ndarray, outlines: np.ndarray):
         self.masks = masks
         self.outlines = outlines
@@ -36,8 +37,14 @@ class SegmentationOutput:
 
 class CellposeSegmentationOutput(SegmentationOutput):
     """Segmentation output for Cellpose."""
-    def __init__(self, masks: np.ndarray, outlines: np.ndarray,
-                 flows: np.ndarray, mask_probabilities: Optional[np.ndarray] = None):
+
+    def __init__(
+        self,
+        masks: np.ndarray,
+        outlines: np.ndarray,
+        flows: np.ndarray,
+        mask_probabilities: Optional[np.ndarray] = None,
+    ):
         super().__init__(masks, outlines)
         self.flows = flows
         self.mask_probabilities = mask_probabilities
@@ -54,8 +61,12 @@ class Segmentor(ABC, Generic[SegmentationOutputGeneric]):
         self.save_compressed = save_compressed
 
     @abstractmethod
-    def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
-                    update_fov: Optional[bool] = True) -> SegmentationOutputGeneric:
+    def segment_fov(
+        self,
+        fov: FOV,
+        include_outlines_list: Optional[bool] = False,
+        update_fov: Optional[bool] = True,
+    ) -> SegmentationOutputGeneric:
         """Segment a FOV.
 
         Args:
@@ -130,8 +141,12 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
     def __init__(self, save_compressed: bool = True):
         super().__init__(save_compressed)
 
-    def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
-                    update_fov: Optional[bool] = True) -> CellposeSegmentationOutput:
+    def segment_fov(
+        self,
+        fov: FOV,
+        include_outlines_list: Optional[bool] = False,
+        update_fov: Optional[bool] = True,
+    ) -> CellposeSegmentationOutput:
         seg_path = self.get_seg_path(fov)
 
         # Try loading loading the other format(npz vs npz).
@@ -140,12 +155,13 @@ class CellposeLoadSegmentor(Segmentor[CellposeSegmentationOutput]):
                 suffix, other_suffix = ["npz", "npy"]
             else:
                 suffix, other_suffix = [seg_path[-3:], "npz"]
-            
+
             seg_path = seg_path[:-3] + other_suffix
             if os.path.exists(seg_path):
                 get_paralogger().warning(
                     "Loaded %s instead of %s. Double check segmentor compression settings!",
-                    other_suffix, suffix
+                    other_suffix,
+                    suffix,
                 )
             else:
                 raise ValueError(f"Seg file {seg_path} not found when using load segmentor.")
@@ -202,10 +218,10 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
 
         Args:
             fov (FOV): FOV to generate the stacked image of.
-        
+
         Raises:
             ValueError: when the FOV has no channels.
-        
+
         Returns:
             np.ndarray: stacked image
         """
@@ -214,16 +230,12 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
 
         # Get the H, W of the FOV channels for filling in
         # missing channels.
-        sample_channel = [
-            chan for chan in fov.channels.values() if
-            chan is not None
-        ][0]
+        sample_channel = [chan for chan in fov.channels.values() if chan is not None][0]
         height, width = sample_channel.shape[-2:]
         ordered_chans = []
 
         for channel in self._seg_chans:
-            if (channel not in fov.channels.keys() or
-                fov.get_channel(channel) is None):
+            if channel not in fov.channels.keys() or fov.get_channel(channel) is None:
                 chan = np.zeros((height, width), dtype=np.uint16)
             else:
                 chan = fov.get_channel(channel)
@@ -242,13 +254,22 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
         """Save segmentation output to file."""
         pass
 
-    def segment_fov(self, fov: FOV, include_outlines_list: Optional[bool] = False,
-                    update_fov: Optional[bool] = True) -> SegmentationOutputGeneric:
-        return self.bulk_segment_fovs(fovs=[fov], update_fovs=update_fov,
-                                       include_outlines_list=include_outlines_list)[0]
+    def segment_fov(
+        self,
+        fov: FOV,
+        include_outlines_list: Optional[bool] = False,
+        update_fov: Optional[bool] = True,
+    ) -> SegmentationOutputGeneric:
+        return self.bulk_segment_fovs(
+            fovs=[fov], update_fovs=update_fov, include_outlines_list=include_outlines_list
+        )[0]
 
-    def bulk_segment_fovs(self, fovs: List[FOV], update_fovs: Optional[bool] = True,
-                          include_outlines_list: Optional[bool] = False) -> List[SegmentationOutputGeneric]:
+    def bulk_segment_fovs(
+        self,
+        fovs: List[FOV],
+        update_fovs: Optional[bool] = True,
+        include_outlines_list: Optional[bool] = False,
+    ) -> List[SegmentationOutputGeneric]:
         """Segment FOVs in bulk, typically in list of batch sizes.
 
         This method loads required FOV channels, if not already loaded.
@@ -283,8 +304,9 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
 
         return seg_outputs
 
-    def bulk_segment_and_save_fovs(self, fovs: List[FOV], update_fovs: bool = True,
-                                   include_outlines_list: bool = False) -> List[SegmentationOutputGeneric]:
+    def bulk_segment_and_save_fovs(
+        self, fovs: List[FOV], update_fovs: bool = True, include_outlines_list: bool = False
+    ) -> List[SegmentationOutputGeneric]:
         """Bulk segments FOVs and saves the segmentation outputs to files."""
         seg_outputs = self.bulk_segment_fovs(fovs, update_fovs, include_outlines_list)
         for seg_output, fov in zip(seg_outputs, fovs):
@@ -294,9 +316,16 @@ class FOVSegmentor(Segmentor[SegmentationOutputGeneric], ABC):
 
 
 class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
-    def __init__(self, params: dict = {}, seg_chan1: str = "Cyan", seg_chan2: str = "DAPI",
-                 image_diam: int = 30, output_path: str = "", save_flows: bool = False,
-                 save_compressed: bool = True):
+    def __init__(
+        self,
+        params: dict = {},
+        seg_chan1: str = "Cyan",
+        seg_chan2: str = "DAPI",
+        image_diam: int = 30,
+        output_path: str = "",
+        save_flows: bool = False,
+        save_compressed: bool = True,
+    ):
         super().__init__(save_compressed)
         self.params = params
         self._seg_chans = [seg_chan1, seg_chan2]
@@ -314,10 +343,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
 
     def _get_device_and_gpu(self):
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        return {
-            "gpu": device == "cuda",
-            "device": torch.device(device)
-        }
+        return {"gpu": device == "cuda", "device": torch.device(device)}
 
     def create_model(self):
         return models.CellposeModel(model_type="cyto3", **self._get_device_and_gpu())
@@ -335,9 +361,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
             # Cellpose gui sometimes saves flows like this.
             # But they may also save it as [[], [], [], [], [[]]]
             # Based on the docs the last two arrays are used internally.
-            flows = [
-                [], [], []
-            ]
+            flows = [[], [], []]
 
         dat = {
             "outlines": seg_output.outlines,
@@ -349,7 +373,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
             "ismanual": np.zeros(seg_output.masks.max(), bool),
             "filename": save_path,
             "flows": flows,
-            "diameter": None
+            "diameter": None,
         }
 
         if self.save_compressed and save_path.endswith(".npy"):
@@ -367,7 +391,7 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
             batch_size=8,
             channel_axis=self._channel_axis,
             normalize=True,
-            **self.params
+            **self.params,
         )
 
         seg_outputs = []
@@ -381,19 +405,30 @@ class DefaultCellposeSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
 
 
 class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
-    def __init__(self, model_path: str,
-                 seg_chan1: str = "DAPI", seg_chan2: str = "Cyan", seg_chan3: str = "FITC",
-                 image_diam: int = 100, output_path: str = "", save_flows: bool = False,
-                 save_compressed: bool = True, channel_axis: int = -1):
+    def __init__(
+        self,
+        model_path: str,
+        seg_chan1: str = "DAPI",
+        seg_chan2: str = "Cyan",
+        seg_chan3: str = "FITC",
+        image_diam: int = 100,
+        output_path: str = "",
+        save_flows: bool = False,
+        save_compressed: bool = True,
+        channel_axis: int = -1,
+    ):
         self._model_path = model_path
         super().__init__(
             params={
-                'flow_threshold': 0.7,
-                'cellprob_threshold': -3,
+                "flow_threshold": 0.7,
+                "cellprob_threshold": -3,
             },
-            seg_chan1=seg_chan1, seg_chan2=seg_chan2,
-            image_diam=image_diam, output_path=output_path, save_flows=save_flows,
-            save_compressed=save_compressed
+            seg_chan1=seg_chan1,
+            seg_chan2=seg_chan2,
+            image_diam=image_diam,
+            output_path=output_path,
+            save_flows=save_flows,
+            save_compressed=save_compressed,
         )
 
         # Add the 3rd channel
@@ -403,13 +438,11 @@ class ThreeChannelCellposeSegmentor(DefaultCellposeSegmentor):
         self._channels = None
         self._channel_axis = channel_axis
 
-
     def create_model(self):
         # diam_mean isn't specified since it'll be overwritten
         # by the value from the loaded model.
         return models.CellposeModel(
-            pretrained_model=self._model_path, nchan=3,
-            **self._get_device_and_gpu()
+            pretrained_model=self._model_path, nchan=3, **self._get_device_and_gpu()
         )
 
 
@@ -417,6 +450,7 @@ def _installed_cellpose_major() -> Optional[int]:
     """Major version of the cellpose installed in this environment (None if unknown)."""
     try:
         from importlib.metadata import version
+
         return int(version("cellpose").split(".")[0])
     except Exception:
         return None
@@ -426,10 +460,27 @@ class _CPSAMBridge:
     """Client for the persistent ``_cpsam_worker.py`` subprocess (JSON lines over stdin/stdout,
     image/mask payloads exchanged via ``.npz`` files in a temp dir that respects ``TMPDIR``)."""
 
-    def __init__(self, python: str, worker_script: str, gpu: bool, batch_size: int,
-                 eval_params: Dict[str, Any], pretrained: str = "cpsam"):
-        cmd = [python, worker_script, "--pretrained", pretrained, "--gpu", str(int(gpu)),
-               "--batch-size", str(batch_size), "--eval-params", json.dumps(eval_params)]
+    def __init__(
+        self,
+        python: str,
+        worker_script: str,
+        gpu: bool,
+        batch_size: int,
+        eval_params: Dict[str, Any],
+        pretrained: str = "cpsam",
+    ):
+        cmd = [
+            python,
+            worker_script,
+            "--pretrained",
+            pretrained,
+            "--gpu",
+            str(int(gpu)),
+            "--batch-size",
+            str(batch_size),
+            "--eval-params",
+            json.dumps(eval_params),
+        ]
         env = dict(os.environ, PYTHONUNBUFFERED="1")
         # stderr is inherited so model-load logs / tracebacks are visible and can never fill a pipe.
         self._proc = subprocess.Popen(
@@ -440,21 +491,27 @@ class _CPSAMBridge:
         ready = self._read_msg()
         if not ready.get("ready"):
             self.close()
-            raise RuntimeError(f"Cellpose-SAM worker failed to start: {ready.get('error')}\n"
-                               f"{ready.get('traceback', '')}")
+            raise RuntimeError(
+                f"Cellpose-SAM worker failed to start: {ready.get('error')}\n"
+                f"{ready.get('traceback', '')}"
+            )
         self.cellpose_version = ready.get("cellpose_version")
 
     def _read_msg(self) -> dict:
         line = self._proc.stdout.readline()
         if not line:
             code = self._proc.wait()
-            raise RuntimeError(f"Cellpose-SAM worker exited unexpectedly (code {code}); see stderr.")
+            raise RuntimeError(
+                f"Cellpose-SAM worker exited unexpectedly (code {code}); see stderr."
+            )
         return json.loads(line)
 
     def segment(self, images: List[np.ndarray]):
         """Returns ``(masks, cellprobs)`` lists, one entry per input image."""
         if self._proc.poll() is not None:
-            raise RuntimeError(f"Cellpose-SAM worker is not running (code {self._proc.returncode}).")
+            raise RuntimeError(
+                f"Cellpose-SAM worker is not running (code {self._proc.returncode})."
+            )
         in_path = os.path.join(self._tmp_root, "in.npz")
         out_path = os.path.join(self._tmp_root, "out.npz")
         try:
@@ -464,8 +521,9 @@ class _CPSAMBridge:
             self._proc.stdin.flush()
             resp = self._read_msg()
             if not resp.get("ok"):
-                raise RuntimeError(f"Cellpose-SAM worker error: {resp.get('error')}\n"
-                                   f"{resp.get('traceback', '')}")
+                raise RuntimeError(
+                    f"Cellpose-SAM worker error: {resp.get('error')}\n{resp.get('traceback', '')}"
+                )
             with np.load(out_path) as npz:
                 masks = [npz[f"mask_{i}"] for i in range(len(images))]
                 cellprobs = [npz[f"cellprob_{i}"] for i in range(len(images))]
@@ -493,6 +551,7 @@ class _CPSAMBridge:
         root = getattr(self, "_tmp_root", None)
         if root and os.path.isdir(root):
             import shutil
+
             shutil.rmtree(root, ignore_errors=True)
         try:
             atexit.unregister(self.close)
@@ -521,17 +580,26 @@ class CellposeSAMSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
         worker_script: Override the worker script path (testing).
     """
 
-    def __init__(self, channels: Optional[List[str]] = None, params: Optional[dict] = None,
-                 output_path: str = "", save_flows: bool = False, save_compressed: bool = True,
-                 batch_size: int = 8, external_python: Optional[str] = None,
-                 worker_script: Optional[str] = None, pretrained_model: str = "cpsam"):
+    def __init__(
+        self,
+        channels: Optional[List[str]] = None,
+        params: Optional[dict] = None,
+        output_path: str = "",
+        save_flows: bool = False,
+        save_compressed: bool = True,
+        batch_size: int = 8,
+        external_python: Optional[str] = None,
+        worker_script: Optional[str] = None,
+        pretrained_model: str = "cpsam",
+    ):
         # Attributes needed by create_model() must exist before FOVSegmentor.__init__ runs it.
         self.params = dict(params or {})
         self.batch_size = int(batch_size)
         self.external_python = external_python or None
         self.pretrained_model = pretrained_model
         self.worker_script = worker_script or os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "_cpsam_worker.py")
+            os.path.dirname(os.path.abspath(__file__)), "_cpsam_worker.py"
+        )
         self.save_flows = save_flows
         if self.save_flows and self.external_python:
             raise ValueError("save_flows is not supported by the Cellpose-SAM subprocess bridge.")
@@ -563,8 +631,14 @@ class CellposeSAMSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
         self._tile_batch_size = tile_bs
 
         if self.external_python:
-            return _CPSAMBridge(self.external_python, self.worker_script, use_gpu,
-                                tile_bs, self.params, self.pretrained_model)
+            return _CPSAMBridge(
+                self.external_python,
+                self.worker_script,
+                use_gpu,
+                tile_bs,
+                self.params,
+                self.pretrained_model,
+            )
         major = _installed_cellpose_major()
         if major is not None and major < 4:
             raise RuntimeError(
@@ -572,13 +646,22 @@ class CellposeSAMSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
                 "Install cellpose>=4 in a separate environment and set `external_python` to its interpreter."
             )
         model = models.CellposeModel(pretrained_model=self.pretrained_model, gpu=use_gpu)
-        if use_gpu and os.environ.get("PARACELL_TORCH_COMPILE", "1") != "0" and hasattr(torch, "compile"):
+        if (
+            use_gpu
+            and os.environ.get("PARACELL_TORCH_COMPILE", "1") != "0"
+            and hasattr(torch, "compile")
+        ):
             try:
                 if torch.cuda.get_device_capability(0)[0] >= 8 and hasattr(model, "net"):
                     model.net = torch.compile(model.net, mode="default")
-                    get_paralogger().info("Compiled Cellpose-SAM net with torch.compile(mode='default') (tile_bs=%d)", tile_bs)
+                    get_paralogger().info(
+                        "Compiled Cellpose-SAM net with torch.compile(mode='default') (tile_bs=%d)",
+                        tile_bs,
+                    )
             except Exception as exc:
-                get_paralogger().warning("torch.compile failed for Cellpose-SAM (%s); falling back to eager", exc)
+                get_paralogger().warning(
+                    "torch.compile failed for Cellpose-SAM (%s); falling back to eager", exc
+                )
         return model
 
     def deallocate(self):
@@ -595,9 +678,7 @@ class CellposeSAMSegmentor(FOVSegmentor[CellposeSegmentationOutput]):
             flows = [[None, None, cp] for cp in cellprobs]
         else:
             eval_bs = getattr(self, "_tile_batch_size", self.batch_size)
-            masks, flows, _styles = self._model.eval(
-                images, batch_size=eval_bs, **self.params
-            )
+            masks, flows, _styles = self._model.eval(images, batch_size=eval_bs, **self.params)
             if isinstance(masks, np.ndarray) and len(images) == 1 and masks.ndim == 2:
                 masks, flows = [masks], [flows]
 

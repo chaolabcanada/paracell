@@ -2,12 +2,15 @@
 # Date: July 4, 2024
 
 from typing import Optional, Tuple
+
 import numpy as np
 import torch
 from cellpose import dynamics
+
 from paracell.paradata import FOV
 from paracell.paralog import get_paralogger
 from paracell.utils.io import load_seg
+
 
 def calculate_num_cells(mask_or_outline: np.ndarray) -> int:
     """Calculate the number of cells in a mask.
@@ -56,19 +59,11 @@ def is_consecutive(arr):
 
 
 def compare_vs_original(dat, filtered_outlines, filtered_masks, neg_indices):
-    print(
-        f"Number of cells in original outlines: {calculate_num_cells(dat['outlines'])}"
-    )
-    print(
-        f"Number of cells in original masks: {calculate_num_cells(dat['masks'])}"
-    )
+    print(f"Number of cells in original outlines: {calculate_num_cells(dat['outlines'])}")
+    print(f"Number of cells in original masks: {calculate_num_cells(dat['masks'])}")
 
-    print(
-        f"Number of cells in filtered outlines: {calculate_num_cells(filtered_outlines)}"
-    )
-    print(
-        f"Number of cells in filtered masks: {calculate_num_cells(filtered_masks)}"
-    )
+    print(f"Number of cells in filtered outlines: {calculate_num_cells(filtered_outlines)}")
+    print(f"Number of cells in filtered masks: {calculate_num_cells(filtered_masks)}")
 
     # Check if filtered outlines and masks are consecutive
     print(f"Outline IDs are consecutive: {is_consecutive(filtered_outlines)}")
@@ -79,8 +74,7 @@ def compare_vs_original(dat, filtered_outlines, filtered_masks, neg_indices):
 
 
 def get_filtered_masks_and_outlines(
-    masks: np.ndarray, outlines: np.ndarray,
-    outline_mask_num: list
+    masks: np.ndarray, outlines: np.ndarray, outline_mask_num: list
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Removes(zeros out) selected outlines and masks.
     Masks are reordered to be consecutive.
@@ -107,9 +101,7 @@ def get_filtered_masks_and_outlines(
     return filtered_outlines, filtered_masks
 
 
-def compute_flows_inplace(
-    dat: np.ndarray, device: Optional[str] = None
-) -> dict:
+def compute_flows_inplace(dat: np.ndarray, device: Optional[str] = None) -> dict:
     """Compute flows for a single set of masks and save them in place.
 
     Args:
@@ -120,11 +112,7 @@ def compute_flows_inplace(
         dict: Updated dictionary with computed flows.
     """
     if not device:
-        device = (
-            torch.device("cuda")
-            if torch.cuda.is_available()
-            else torch.device("cpu")
-        )
+        device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     else:
         device = torch.device(device)
 
@@ -141,8 +129,11 @@ def compute_flows_inplace(
 
 
 def export_filtered_dat(
-    fov: FOV, outline_mask_num: list, filtered_seg_dest: str = "",
-    save_gui_data: bool = False, save_cl_flows: bool = False
+    fov: FOV,
+    outline_mask_num: list,
+    filtered_seg_dest: str = "",
+    save_gui_data: bool = False,
+    save_cl_flows: bool = False,
 ):
     """Get and export filtered data to file
 
@@ -168,14 +159,20 @@ def export_filtered_dat(
             "cyan_sub": [],
             "fitc_average": [],
             # this is multiplied so 1% is 100 and 100% is 10000
-            "red_percentage": []
+            "red_percentage": [],
         }
         for cell in fov.cells:
             # we're going to assume there are no gaps in the cell numbering system, and it's cells of the cached_masks.
-            cell_threshold_values["cyan_sub"].append(cell.get_statistic("PSEUDOLABEL__Cyan_Sub_Mean_Intensity"))
-            cell_threshold_values["fitc_average"].append(cell.get_statistic("PSEUDOLABEL__FITC_Mean_Intensity"))
-            cell_threshold_values["red_percentage"].append(cell.get_statistic("PSEUDOLABEL__Red_Percentage"))
-        
+            cell_threshold_values["cyan_sub"].append(
+                cell.get_statistic("PSEUDOLABEL__Cyan_Sub_Mean_Intensity")
+            )
+            cell_threshold_values["fitc_average"].append(
+                cell.get_statistic("PSEUDOLABEL__FITC_Mean_Intensity")
+            )
+            cell_threshold_values["red_percentage"].append(
+                cell.get_statistic("PSEUDOLABEL__Red_Percentage")
+            )
+
         # convert all the arrays to numpy arrays.
         cell_threshold_values = {k: np.array(v) for k, v in cell_threshold_values.items()}
         dat["cell_threshold_values"] = cell_threshold_values

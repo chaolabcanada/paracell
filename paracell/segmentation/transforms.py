@@ -1,11 +1,12 @@
+import math
+import random
+
+import numpy as np
 import torch
 import torch.nn as nn
-import random
-import math
-import numpy as np
-import torchvision.transforms.v2 as v2
 import torchvision.transforms as T
 import torchvision.transforms.functional as F
+import torchvision.transforms.v2 as v2
 from torchvision.transforms.functional import InterpolationMode
 
 
@@ -20,13 +21,14 @@ def get_transform(train: bool):
         torchvision.transforms.Compose: The transformations to be applied.
     """
     if train:
-        transforms = v2.Compose([
-            # RandomResize(scale_range=(0.75, 1.25), p=0.8),
-            RandomCrop(crop_size=256, p=1.0),
-            RandomRotate(p=0.5, max_angle=180.0),
-            RandomFlip(p=0.5),
-            
-        ])
+        transforms = v2.Compose(
+            [
+                # RandomResize(scale_range=(0.75, 1.25), p=0.8),
+                RandomCrop(crop_size=256, p=1.0),
+                RandomRotate(p=0.5, max_angle=180.0),
+                RandomFlip(p=0.5),
+            ]
+        )
     else:
         transforms = None
     return transforms
@@ -106,6 +108,7 @@ class RandomFlip(nn.Module):
     Randomly flips (image, flows) horizontally or vertically with probability `p`.
     Updates the flow vector directions correctly.
     """
+
     def __init__(self, p: float = 0.5):
         super().__init__()
         self.p = p
@@ -170,7 +173,12 @@ class RandomCrop(nn.Module):
         pad_w = max(crop_w - w_img, 0)
 
         if pad_h > 0 or pad_w > 0:
-            padding = [pad_w // 2, pad_h // 2, pad_w - pad_w // 2, pad_h - pad_h // 2]  # left, top, right, bottom
+            padding = [
+                pad_w // 2,
+                pad_h // 2,
+                pad_w - pad_w // 2,
+                pad_h - pad_h // 2,
+            ]  # left, top, right, bottom
             image = F.pad(image, padding, fill=self.fill)
             target["flows"] = F.pad(target["flows"], padding, fill=self.fill)
 
@@ -185,9 +193,9 @@ class RandomCrop(nn.Module):
         flows = F.crop(flows, top=i, left=j, height=h, width=w)
 
         target["flows"] = flows
-       
+
         return image, target
-    
+
 
 class RandomResize(nn.Module):
     """
@@ -197,6 +205,7 @@ class RandomResize(nn.Module):
         scale_range (tuple): Tuple of (min_scale, max_scale). For example, (0.75, 1.25)
         p (float): Probability of applying the transform.
     """
+
     def __init__(self, scale_range=(0.75, 1.25), p=1.0):
         super().__init__()
         self.min_scale, self.max_scale = scale_range

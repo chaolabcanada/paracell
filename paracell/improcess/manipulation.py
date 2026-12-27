@@ -2,9 +2,11 @@
 # Author: David Nguyen
 
 from typing import List
-import numpy as np
+
 import cv2
 import matplotlib.pyplot as plt
+import numpy as np
+
 
 def get_cell_indices(cp_masks: np.ndarray) -> List[int]:
     """Get cell indices from Cellpose masks.
@@ -52,7 +54,7 @@ def get_bbox(obj: np.ndarray) -> tuple:
         tuple: of bounding box coordinates (x1, y1, x2, y2).
     """
     x, y, width, height = cv2.boundingRect(obj)
-    return (x, y, x+width-1, y+height-1)
+    return (x, y, x + width - 1, y + height - 1)
 
 
 def crop_image(image: np.ndarray, bbox: tuple):
@@ -110,8 +112,7 @@ def npwhere_to_xy_coords(coords: tuple):
 
 
 def xy_coords_to_npwhere(xy_coords: list):
-    """Convert list of (x, y) coordinates to np.where format.
-    """
+    """Convert list of (x, y) coordinates to np.where format."""
     y_coords = [y for _, y in xy_coords]
     x_coords = [x for x, _ in xy_coords]
 
@@ -136,7 +137,9 @@ def thicken_outline(outline_img: np.ndarray, thickness: int = 0) -> np.ndarray:
     return outline_dilated
 
 
-def show_outline(dat_outlines, outline_coords, dtype: np.dtype = np.uint16, thickness=0) -> np.ndarray:
+def show_outline(
+    dat_outlines, outline_coords, dtype: np.dtype = np.uint16, thickness=0
+) -> np.ndarray:
     """Show outlines (can alter thickness)
 
     Returns image to show"""

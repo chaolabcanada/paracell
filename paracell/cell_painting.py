@@ -37,16 +37,9 @@ from paracell.paralog import get_paralogger
 from paracell.segmentation.segmentors import CellposeLoadSegmentor
 
 # The metadata columns from
-METADATA_COLUMNS = [
-    "ImageNumber",
-    "ObjectNumber",
-    "Number_Object_Number"
-]
+METADATA_COLUMNS = ["ImageNumber", "ObjectNumber", "Number_Object_Number"]
 
-SQL_METADATA_COLUMNS = [
-    *METADATA_COLUMNS,
-    "TableNumber"
-]
+SQL_METADATA_COLUMNS = [*METADATA_COLUMNS, "TableNumber"]
 
 
 class CellPaintingFOV(FOV):
@@ -71,7 +64,7 @@ class CellPaintingFOV(FOV):
         divider: str = "_",
         suffixes: Optional[List[str]] = None,
         ext: str = ".tif",
-        reload: bool = False
+        reload: bool = False,
     ) -> None:
         if self.is_channels_loaded() and not reload:
             return
@@ -85,15 +78,11 @@ class CellPaintingFOV(FOV):
                 continue
 
             image_path = os.path.join(self._project_dir, name)
-            self.channels[key] = cv2.imread(
-                image_path,
-                cv2.IMREAD_UNCHANGED
-            )
+            self.channels[key] = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
 
             if self.channels[key] is None:
                 get_paralogger().warning(
-                    "Failed to load channel %s for FOV at image '%s'.",
-                    key, image_path
+                    "Failed to load channel %s for FOV at image '%s'.", key, image_path
                 )
 
                 del self.channels[key]
@@ -108,9 +97,7 @@ class CellPaintingFOV(FOV):
 
 
 def create_cell_painting_plate(
-    project_dir: str,
-    plate_name: str,
-    channel_order: list[str]
+    project_dir: str, plate_name: str, channel_order: list[str]
 ) -> Plate:
     """Create a CellPainting plate of CellPaintingFOVs.
 
@@ -127,10 +114,7 @@ def create_cell_painting_plate(
     """
     logger = get_paralogger()
 
-    plate = Plate(
-        name=plate_name,
-        path=project_dir
-    )
+    plate = Plate(name=plate_name, path=project_dir)
     image_files = os.listdir(os.path.join(project_dir))
     wells = OrderedDict()
 
@@ -139,9 +123,7 @@ def create_cell_painting_plate(
     # site is FOV
     for image in image_files:
         # Skip thumbnail images.
-        if ("thumb" in image or
-            image.startswith("._") or
-            not image.endswith(".tif")):
+        if "thumb" in image or image.startswith("._") or not image.endswith(".tif"):
             continue
 
         tokens = image.split("_")
@@ -207,8 +189,7 @@ def create_cell_painting_plate(
             for chan_name, file_name in zip(channel_order, fov_images):
                 if file_name is None:
                     logger.warning(
-                        "FOV %s in well %s has missing channel %s.",
-                        fov_name, well_name, chan_name
+                        "FOV %s in well %s has missing channel %s.", fov_name, well_name, chan_name
                     )
 
                 channel_to_image_map[chan_name] = file_name
@@ -217,9 +198,7 @@ def create_cell_painting_plate(
             # that goes: <plate>-<well>-<site>
             prefix = f"{plate_name}_{well_name}_{fov_name}"
             fov = CellPaintingFOV(
-                prefix=prefix,
-                project_dir=project_dir,
-                channel_to_image_name=channel_to_image_map
+                prefix=prefix, project_dir=project_dir, channel_to_image_name=channel_to_image_map
             )
             fov.set_parent_path(project_dir)
             fov.set_parent(well)
@@ -253,30 +232,27 @@ def map_to_existing_plate(plate: Plate, plate_json_path: str):
     if plate_dict["METADATA__NumWells"] != len(plate.wells):
         logger.warning(
             "plate.json well count %d doesn't match plate wells %d.",
-            plate_dict["METADATA__NumWells"], len(plate.wells)
+            plate_dict["METADATA__NumWells"],
+            len(plate.wells),
         )
 
     for well_dict in plate_dict["Wells"]:
         # Find the well in the plate.
-        well = next(
-            pw for pw in plate.wells if
-            pw.name == well_dict["METADATA__Name"]
-        )
+        well = next(pw for pw in plate.wells if pw.name == well_dict["METADATA__Name"])
 
         if well.loc != well_dict["METADATA__Location"]:
             logger.warning(
                 "Well %s's loc %d is different in config %d.",
-                well.name, well.loc, well_dict["METADATA__Location"]
+                well.name,
+                well.loc,
+                well_dict["METADATA__Location"],
             )
 
         # Load the UUID.
         well._uuid = UUID(well_dict["METADATA__UUID"])
 
         for fov_dict in well_dict["FOVs"]:
-            fov = next(
-                f for f in well.fovs if
-                f.prefix == fov_dict["METADATA__Prefix"]
-            )
+            fov = next(f for f in well.fovs if f.prefix == fov_dict["METADATA__Prefix"])
 
             fov._uuid = UUID(fov_dict["METADATA__UUID"])
             fov.set_csv_path(fov_dict["METADATA__CSVOutputPath"])
@@ -287,9 +263,10 @@ def map_to_existing_plate(plate: Plate, plate_json_path: str):
 
 def _get_channel_from_col(col: str) -> str:
     try:
-        return col.split('__')[1].split('_')[0]
+        return col.split("__")[1].split("_")[0]
     except IndexError:
         return ""
+
 
 def split_cells_df_by_features(cells_df: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
     """Splits the Cells table into smaller tables so they fit into SQL databases.
@@ -313,13 +290,12 @@ def split_cells_df_by_features(cells_df: pd.DataFrame) -> list[tuple[str, pd.Dat
     dino_cols = [col for col in cells_df.columns if col.startswith(DINO_PREFIX)]
 
     dino_channels = {
-        _get_channel_from_col(col) for col in dino_cols
-        if _get_channel_from_col(col) != ""
+        _get_channel_from_col(col) for col in dino_cols if _get_channel_from_col(col) != ""
     }
 
     rgb_dino_df = cells_df[rgb_dino_cols + METADATA_COLUMNS].copy()
     dino_dfs = [
-        cells_df[[col for col in dino_cols if f'__{channel}_' in col] + METADATA_COLUMNS].copy()
+        cells_df[[col for col in dino_cols if f"__{channel}_" in col] + METADATA_COLUMNS].copy()
         for channel in dino_channels
     ]
 
@@ -363,27 +339,24 @@ def _write_basic_platemap_metadata(
 
     barcode_df_path = os.path.join(metadata_dir, "barcode_platemap.csv")
 
-    _barcode_df = _append_or_create_df(barcode_df_path, {
-        "Assay_Plate_Barcode": [resolved_barcode],
-        "Plate_Map_Name": [resolved_platemap_name]
-    })
+    _barcode_df = _append_or_create_df(
+        barcode_df_path,
+        {"Assay_Plate_Barcode": [resolved_barcode], "Plate_Map_Name": [resolved_platemap_name]},
+    )
 
     plate_map_df_path = os.path.join(platemap_dir, f"{resolved_platemap_name}.txt")
-    well_column = platemap_well_column if platemap_well_column.startswith("Metadata_") else f"Metadata_{platemap_well_column}"
+    well_column = (
+        platemap_well_column
+        if platemap_well_column.startswith("Metadata_")
+        else f"Metadata_{platemap_well_column}"
+    )
     _plate_map_df = _append_or_create_df(
-        plate_map_df_path,
-        {
-            well_column: [well.name for well in plate.wells]
-        },
-        sep="\t"
+        plate_map_df_path, {well_column: [well.name for well in plate.wells]}, sep="\t"
     )
 
 
 def analyzed_fov_to_profiler_output(
-    fov: FOV,
-    image_number: int,
-    save_dir: str,
-    con: Optional[Connection]
+    fov: FOV, image_number: int, save_dir: str, con: Optional[Connection]
 ):
     """Converts Paracell extracted features into cell profiler extracted features.
 
@@ -409,21 +382,18 @@ def analyzed_fov_to_profiler_output(
 
     fov_df["ImageNumber"] = np.full(column_shape, fill_value=image_number)
     fov_df["ObjectNumber"] = outline_idx_column
-    fov_df["Number_Object_Number"] = outline_idx_column  # TODO: double check the correctness of this
+    fov_df["Number_Object_Number"] = (
+        outline_idx_column  # TODO: double check the correctness of this
+    )
 
-    fov_df.drop(columns=[
-        col for col in fov_df.columns if col.startswith("METADATA__")
-    ], inplace=True)
+    fov_df.drop(
+        columns=[col for col in fov_df.columns if col.startswith("METADATA__")], inplace=True
+    )
 
     # Only the cell painting metadata
 
-
-    cyto_df_columns: list[str] = [
-        col for col in fov_df.columns if "Cytoplasm-localized" in col
-    ]
-    nuclear_df_columns: list[str] = [
-        col for col in fov_df.columns if "Nuclear-localized" in col
-    ]
+    cyto_df_columns: list[str] = [col for col in fov_df.columns if "Cytoplasm-localized" in col]
+    nuclear_df_columns: list[str] = [col for col in fov_df.columns if "Nuclear-localized" in col]
 
     cyto_df = cast(pd.DataFrame, fov_df[cyto_df_columns + METADATA_COLUMNS].copy())
     nuclear_df = cast(pd.DataFrame, fov_df[nuclear_df_columns + METADATA_COLUMNS].copy())
@@ -445,13 +415,15 @@ def analyzed_fov_to_profiler_output(
     cyto_df["Parent_Cells"] = outline_idx_column
     cyto_df["Parent_Nuclei"] = outline_idx_column
 
-    image_df = pd.DataFrame({
-        # NOTE: this might need to be modified to the actual plate name.
-        "Metadata_Plate": [fov.get_parent().get_parent().name],  # type: ignore
-        "Metadata_Well": [fov.get_parent().name],  # type: ignore
-        "ImageNumber": [image_number],
-        "TableNumber": [image_number]
-    })
+    image_df = pd.DataFrame(
+        {
+            # NOTE: this might need to be modified to the actual plate name.
+            "Metadata_Plate": [fov.get_parent().get_parent().name],  # type: ignore
+            "Metadata_Well": [fov.get_parent().name],  # type: ignore
+            "ImageNumber": [image_number],
+            "TableNumber": [image_number],
+        }
+    )
 
     # Save CSV files (keep original structure for CSV output)
     cyto_df.to_csv(os.path.join(save_dir, "Cytoplasm.csv"))
@@ -466,10 +438,14 @@ def analyzed_fov_to_profiler_output(
             "if_exists": "append",
             "index": False,
             "chunksize": 16,
-            "method": "multi"
+            "method": "multi",
         }
 
-        tables = [*split_cells_df_by_features(cells_df), ("Cytoplasm", cyto_df), ("Nuclei", nuclear_df)]
+        tables = [
+            *split_cells_df_by_features(cells_df),
+            ("Cytoplasm", cyto_df),
+            ("Nuclei", nuclear_df),
+        ]
         for table_name, df in tables:
             # Default the name to cells for the cells + deep features tables.
             prefix = table_name if table_name in ["Cytoplasm", "Nuclei"] else "Cells"
@@ -561,7 +537,7 @@ def plate_to_profiler_output(
         "CREATE INDEX table_image_idx ON Image(TableNumber, ImageNumber)",
         "CREATE INDEX table_image_object_cells_idx ON Cells(TableNumber, ImageNumber, ObjectNumber)",
         "CREATE INDEX table_image_object_cytoplasm_idx ON Cytoplasm(TableNumber, ImageNumber, ObjectNumber)",
-        "CREATE INDEX table_image_object_nuclei_idx ON Nuclei(TableNumber, ImageNumber, ObjectNumber)"
+        "CREATE INDEX table_image_object_nuclei_idx ON Nuclei(TableNumber, ImageNumber, ObjectNumber)",
     ]
 
     for ins in CREATE_INDEX_INSTRUCTIONS:
@@ -580,7 +556,9 @@ class PlatePath:
     paracell_output_dir: str
 
 
-def get_plate_paths(images_path: str, workspace_path: str, paracell_analysis_dir: str) -> List[PlatePath]:
+def get_plate_paths(
+    images_path: str, workspace_path: str, paracell_analysis_dir: str
+) -> List[PlatePath]:
     """Get all the plates inside the image directory.
 
     Args:
@@ -608,13 +586,17 @@ def get_plate_paths(images_path: str, workspace_path: str, paracell_analysis_dir
             if len(plate_dirs) > 1:
                 paracell_subdirs.append(plate)
 
-            plates.append(PlatePath(
-                batch=batch_dir,
-                plate=plate,
-                image_dir=plate_dir_path,
-                analysis_dir=os.path.join(workspace_path, "analysis", batch_dir, plate, "analysis"),
-                metadata_dir=os.path.join(workspace_path, "metadata", batch_dir),
-                paracell_output_dir=os.path.join(paracell_analysis_dir, *paracell_subdirs)
-            ))
+            plates.append(
+                PlatePath(
+                    batch=batch_dir,
+                    plate=plate,
+                    image_dir=plate_dir_path,
+                    analysis_dir=os.path.join(
+                        workspace_path, "analysis", batch_dir, plate, "analysis"
+                    ),
+                    metadata_dir=os.path.join(workspace_path, "metadata", batch_dir),
+                    paracell_output_dir=os.path.join(paracell_analysis_dir, *paracell_subdirs),
+                )
+            )
 
     return plates

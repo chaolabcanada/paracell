@@ -1,29 +1,19 @@
-import os
 import cv2
 import numpy as np
 import torch
-from torch.utils.data import Dataset
-import torchvision.transforms.v2 as v2
 from cellpose.dynamics import labels_to_flows
 from cellpose.transforms import normalize_img
-from paracell.segmentation.transforms import get_transform
+from torch.utils.data import Dataset
 
 
 class CellposeDataset(Dataset):
-    def __init__(
-        self, 
-        image_paths, 
-        mask_paths,
-        transforms=None,
-        normalize=False,
-        test_mode=False
-    ):
+    def __init__(self, image_paths, mask_paths, transforms=None, normalize=False, test_mode=False):
         """
         Args:
             image_paths (list): Paths to the images (e.g. .tif, .png).
-            mask_paths (list): Paths to the corresponding .npy files containing 
+            mask_paths (list): Paths to the corresponding .npy files containing
                                'masks' & 'cl_computed_flows'.
-            transforms (callable, optional): v2 transforms that accept a sample dict 
+            transforms (callable, optional): v2 transforms that accept a sample dict
                                              {"image":..., "mask":...}.
             normalize (bool, optional): If True, scales image pixel values to [0,1].
             test_mode (bool, optional): Test mode returns the raw images as numpy
@@ -51,18 +41,18 @@ class CellposeDataset(Dataset):
 
         # 2) Load the .npy data => "masks" and "cl_computed_flows"
         mask_npy_path = self.mask_paths[idx]
-        if not mask_npy_path.endswith('.npy'):
+        if not mask_npy_path.endswith(".npy"):
             raise ValueError(f"Expected .npy file for mask, got {mask_npy_path}")
 
         mask_data = np.load(mask_npy_path, allow_pickle=True).item()
         # Extract the single-channel segmentation mask
-        mask = mask_data.get('masks', None)
+        mask = mask_data.get("masks", None)
         # Extract the flows from index [1:4]
-        flows = mask_data.get('cl_computed_flows', None)
+        flows = mask_data.get("cl_computed_flows", None)
 
         if mask is None:
             raise ValueError(f"Could not find 'masks' in {mask_npy_path}")
-        
+
         # Recompute flows from masks.
         if flows is None:
             flows = labels_to_flows([mask], device=torch.device("cpu"))[0]

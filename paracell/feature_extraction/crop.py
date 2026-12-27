@@ -1,15 +1,19 @@
 from abc import ABC, abstractmethod
 from collections import OrderedDict
+
 import numpy as np
-from paracell.paradata import Plate, FOV, Cell
+
 from paracell.improcess import ops
+from paracell.paradata import FOV, Cell
+
 
 class CropGenerator(ABC):
-    """Generates cropped cell image for all 5 channels.
-    """
+    """Generates cropped cell image for all 5 channels."""
+
     @abstractmethod
     def generate_crop(self, cell: Cell, fov: FOV) -> np.ndarray:
         pass
+
 
 class CentreCropGenerator(CropGenerator):
     # generate crop based on centre of cell + some padding
@@ -50,6 +54,7 @@ class CentreCropGenerator(CropGenerator):
 
         return cropped_cell_chan_imgs
 
+
 class CanvasCropGenerator(CropGenerator):
     def generate_crop(self, cell: Cell, fov: FOV, crop_hw: int) -> OrderedDict:
         """Generate crop of cell based on cell (masked), pasted into a square empty canvas.
@@ -68,15 +73,20 @@ class CanvasCropGenerator(CropGenerator):
         cell_chan_dict = OrderedDict()
 
         for chan_name, chan_image in fov.channels.items():
-            cell_chan_image = ops.cropped_img(chan_image, cell.bbox) # crop FOV to cell boundaries
-            masked_cell_chan_image = cell_mask * cell_chan_image # get part of cell within segmentation mask
+            cell_chan_image = ops.cropped_img(chan_image, cell.bbox)  # crop FOV to cell boundaries
+            masked_cell_chan_image = (
+                cell_mask * cell_chan_image
+            )  # get part of cell within segmentation mask
 
-            cell_chan_dict[chan_name] = ops.centre_paste(masked_cell_chan_image, canvas, mode='static')
+            cell_chan_dict[chan_name] = ops.centre_paste(
+                masked_cell_chan_image, canvas, mode="static"
+            )
 
         return cell_chan_dict
 
     # paste cell (masked) into empty square canvas
     pass
+
 
 class LegacyCropGenerator(CropGenerator):
     # crop based on bounding box + padding (for smallest side)
@@ -93,7 +103,7 @@ class LegacyCropGenerator(CropGenerator):
         """
         sq_bbox = ops.expand_sqcrop(cell.bboxes, 1)
         cropped_binary_cell_fill = ops.cropped_img(sq_bbox, cell.mask)
-        
+
         cell_chan_dict = OrderedDict()
 
         for chan_name, chan_image in fov.channels.items():

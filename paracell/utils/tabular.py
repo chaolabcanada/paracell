@@ -13,7 +13,7 @@ and well-level aggregations match pandas to numerical precision.
 from __future__ import annotations
 
 import os
-from typing import Any, List, Literal, Optional, Sequence, Tuple
+from typing import Any, List, Literal, Optional
 
 import numpy as np
 import pandas as pd
@@ -114,7 +114,9 @@ def aggregate_fov_cells_polars(data: Any) -> pd.DataFrame:
             num_cols.append(name)
             bool_cols.append(name)
         elif not name.startswith("METADATA__") and (dtype == pl.String or dtype == pl.Utf8):
-            converted = df.select(pl.col(name).cast(pl.Float64, strict=False).fill_nan(None)).to_series()
+            converted = df.select(
+                pl.col(name).cast(pl.Float64, strict=False).fill_nan(None)
+            ).to_series()
             if converted.null_count() < df.height:
                 num_cols.append(name)
                 str_num_cols.append(name)

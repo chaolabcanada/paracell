@@ -198,7 +198,9 @@ def test_run_fov_embeddings_batch_atomic_write_and_resume(tmp_path):
     counter = _CountingExtractor(d3_fov)
     try:
         fov1 = _make_unsegmented_fov("A01_s1", 10)
-        df1 = run_fov_embeddings_batch([counter], _DummyLoader([fov1]), str(tmp_path), overwrite=False)
+        df1 = run_fov_embeddings_batch(
+            [counter], _DummyLoader([fov1]), str(tmp_path), overwrite=False
+        )
         assert counter.calls == 1
         assert list(df1["METADATA__FOV_Prefix"]) == ["A01_s1"]
 

@@ -1,14 +1,17 @@
 import logging
-import numpy as np
-import cv2
 from typing import Callable
+
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
-def print_image_statistics(image: np.ndarray, label: str = "Image", print_func: Callable[[str], None] = logger.debug) -> None:
+
+def print_image_statistics(
+    image: np.ndarray, label: str = "Image", print_func: Callable[[str], None] = logger.debug
+) -> None:
     """
     Print debug statistics for the given image (numpy array).
-    
+
     Parameters:
         image (numpy.ndarray): The image array.
         label (str): The label for the image.

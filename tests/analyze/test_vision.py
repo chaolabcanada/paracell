@@ -1,20 +1,25 @@
 """Test suites for testing the vision feature extraction classes."""
 
-import pytest
 import numpy as np
+import pytest
+from helper import (
+    assert_cell_has_stats,
+    assert_no_prefixed_stats_on_cell,
+    create_cell,
+    create_fov_with_round_cell,
+    empty_img,
+)
 from skimage import draw
 
-from helper import (
-    assert_cell_has_stats, assert_no_prefixed_stats_on_cell, create_cell,
-    create_fov_with_round_cell, empty_img
-)
-
-from paracell.paradata import FOV
-from paracell.improcess.ops import cropped_img
 from paracell.feature_extraction.vision import (
-    ColocalizationAnalysis, BasicShapeAnalysis, ObjectAnalysis,
-    CompartmentAnalysis, IntensityAnalysis
+    BasicShapeAnalysis,
+    ColocalizationAnalysis,
+    CompartmentAnalysis,
+    IntensityAnalysis,
+    ObjectAnalysis,
 )
+from paracell.improcess.ops import cropped_img
+from paracell.paradata import FOV
 
 CHANNELS = ["DAPI", "FITC", "Cy3", "Cy5", "Cyan"]
 
@@ -31,6 +36,7 @@ def create_fov_with_rect_cell_mask():
     fov.set_outlines(empty_img())
 
     return fov
+
 
 @pytest.fixture(name="fov_with_round_cell_mask")
 def create_fov_with_round_cell_mask():
@@ -51,17 +57,20 @@ class TestColocalizationAnalysis:
 
         ColocalizationAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient': 0.0,
-            'COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient': 0.0,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient': 0.0,
-            'COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient': 0.0,
-            # Images of solid colours means pearson can't be calculated.
-            # Blank images means manders can't be calculated.
-            # So both default to 0.
-            'COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient': 0,
-            'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': 0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient": 0.0,
+                "COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient": 0.0,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient": 0.0,
+                "COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient": 0.0,
+                # Images of solid colours means pearson can't be calculated.
+                # Blank images means manders can't be calculated.
+                # So both default to 0.
+                "COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient": 0,
+                "COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient": 0,
+            },
+        )
 
     def test_same_fully_filled_channels(self, fov_with_rect_cell_mask):
         """Test colocalization when both FOV channels are fully coloured."""
@@ -73,15 +82,18 @@ class TestColocalizationAnalysis:
 
         ColocalizationAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient': 1.0,
-            'COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient': 1.0,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient': 1.0,
-            'COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient': 1.0,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient': 1.0,
-            # Pearson on images where all px are the same is nan, so it defaults to 0.
-            'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': 0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient": 1.0,
+                "COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient": 1.0,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient": 1.0,
+                "COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient": 1.0,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient": 1.0,
+                # Pearson on images where all px are the same is nan, so it defaults to 0.
+                "COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient": 0,
+            },
+        )
 
     def test_same_randomly_filled_channels(self, fov_with_rect_cell_mask):
         """Test colocalization when both FOV channels are the same noise."""
@@ -94,16 +106,18 @@ class TestColocalizationAnalysis:
 
         ColocalizationAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell,{
-            'COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient': 1.0,
-            'COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient': 1.0,
-            # Despite being identical, these are not 1 bc thresholding.
-
-            'COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient': 0.7744616831217678,
-            'COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient': 0.7744616831217678,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient': 1.0,
-            'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': 1.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient": 1.0,
+                "COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient": 1.0,
+                # Despite being identical, these are not 1 bc thresholding.
+                "COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient": 0.7744616831217678,
+                "COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient": 0.7744616831217678,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient": 1.0,
+                "COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient": 1.0,
+            },
+        )
 
     def test_completely_different_channels(self, fov_with_rect_cell_mask):
         """Test colocalization for two FOV channels of completely different values."""
@@ -126,14 +140,17 @@ class TestColocalizationAnalysis:
 
         ColocalizationAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient': 0.0,
-            'COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient': 0.0,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient': 0.0,
-            'COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient': 0.0,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient': 0.0,
-            'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': -1.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient": 0.0,
+                "COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient": 0.0,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient": 0.0,
+                "COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient": 0.0,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient": 0.0,
+                "COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient": -1.0,
+            },
+        )
 
     def test_partially_overlapping_channels(self, fov_with_rect_cell_mask):
         """Test colocalization for generic FOVs consisting of noise."""
@@ -146,14 +163,17 @@ class TestColocalizationAnalysis:
 
         ColocalizationAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient': 0.42857142857142855,
-            'COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient': 0.4540540540540541,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient': 0.45269016697588127,
-            'COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient': 0.4741328808355049,
-            'COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient': 1.1404195725721995,
-            'COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient': -0.037298675244331496
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COLOCALIZATION__Cyan_DAPI_Intersection_Coefficient": 0.42857142857142855,
+                "COLOCALIZATION__DAPI_Cyan_Intersection_Coefficient": 0.4540540540540541,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Colocalization_Coefficient": 0.45269016697588127,
+                "COLOCALIZATION__DAPI_Cyan_Manders_Colocalization_Coefficient": 0.4741328808355049,
+                "COLOCALIZATION__Cyan_DAPI_Manders_Overlap_Coefficient": 1.1404195725721995,
+                "COLOCALIZATION__Cyan_DAPI_Pearson_Correlation_Coefficient": -0.037298675244331496,
+            },
+        )
 
     def test_all_channels_added(self, fov_with_rect_cell_mask):
         """Test that all the required channel combinations are added for colocalization."""
@@ -170,16 +190,22 @@ class TestColocalizationAnalysis:
         ColocalizationAnalysis().analyze_cell(cell, fov)
 
         combinations = [
-            "Cy3_FITC", "Cy5_FITC", "Cyan_FITC", "DAPI_FITC",
-            "Cy5_DAPI", "Cy5_DAPI", "Cyan_DAPI",
-            "Cy3_Cyan", "Cy5_Cyan",
-            "Cy3_Cy5"
+            "Cy3_FITC",
+            "Cy5_FITC",
+            "Cyan_FITC",
+            "DAPI_FITC",
+            "Cy5_DAPI",
+            "Cy5_DAPI",
+            "Cyan_DAPI",
+            "Cy3_Cyan",
+            "Cy5_Cyan",
+            "Cy3_Cy5",
         ]
 
         # We know the pcc will default to 0 for blank images.
-        assert_cell_has_stats(cell, {
-            f"COLOCALIZATION__{c}_Pearson_Correlation_Coefficient": 0 for c in combinations
-        })
+        assert_cell_has_stats(
+            cell, {f"COLOCALIZATION__{c}_Pearson_Correlation_Coefficient": 0 for c in combinations}
+        )
 
 
 class TestBasicShapeAnalysis:
@@ -194,27 +220,30 @@ class TestBasicShapeAnalysis:
 
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'BASIC_SHAPE__Centroid_X': 9,
-            'BASIC_SHAPE__Centroid_Y': 9,
-            'BASIC_SHAPE__X1': 0,
-            'BASIC_SHAPE__Y1': 0,
-            'BASIC_SHAPE__X2': 19,
-            'BASIC_SHAPE__Y2': 19,
-            'BASIC_SHAPE__Total_Cell_Fill': 400,
-            'BASIC_SHAPE__Total_BBox_Area': 361,
-            'BASIC_SHAPE__Fill_Coverage': 1.10803324099723,
-            'BASIC_SHAPE__Area': 361.0,
-            'BASIC_SHAPE__Perimeter': 76.0,
-            'BASIC_SHAPE__Elongation': 1.0,
-            'BASIC_SHAPE__Convex_Perimeter': 76.0,
-            'BASIC_SHAPE__Convex_Area': 361.0,
-            'BASIC_SHAPE__Circularity': 0.7853981633974482,
-            'BASIC_SHAPE__Convexity': 1.0,
-            'BASIC_SHAPE__Solidity': 1.0,
-            'BASIC_SHAPE__Aspect_Ratio': 1.0,
-            'BASIC_SHAPE__Compactness': 0.7853981633974482
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "BASIC_SHAPE__Centroid_X": 9,
+                "BASIC_SHAPE__Centroid_Y": 9,
+                "BASIC_SHAPE__X1": 0,
+                "BASIC_SHAPE__Y1": 0,
+                "BASIC_SHAPE__X2": 19,
+                "BASIC_SHAPE__Y2": 19,
+                "BASIC_SHAPE__Total_Cell_Fill": 400,
+                "BASIC_SHAPE__Total_BBox_Area": 361,
+                "BASIC_SHAPE__Fill_Coverage": 1.10803324099723,
+                "BASIC_SHAPE__Area": 361.0,
+                "BASIC_SHAPE__Perimeter": 76.0,
+                "BASIC_SHAPE__Elongation": 1.0,
+                "BASIC_SHAPE__Convex_Perimeter": 76.0,
+                "BASIC_SHAPE__Convex_Area": 361.0,
+                "BASIC_SHAPE__Circularity": 0.7853981633974482,
+                "BASIC_SHAPE__Convexity": 1.0,
+                "BASIC_SHAPE__Solidity": 1.0,
+                "BASIC_SHAPE__Aspect_Ratio": 1.0,
+                "BASIC_SHAPE__Compactness": 0.7853981633974482,
+            },
+        )
 
     def test_round_cell(self):
         """Test on a circular cell."""
@@ -225,27 +254,30 @@ class TestBasicShapeAnalysis:
         cell = create_cell(fov)
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'BASIC_SHAPE__Centroid_X': 32,
-            'BASIC_SHAPE__Centroid_Y': 51,
-            'BASIC_SHAPE__X1': 24,
-            'BASIC_SHAPE__Y1': 43,
-            'BASIC_SHAPE__X2': 40,
-            'BASIC_SHAPE__Y2': 59,
-            'BASIC_SHAPE__Total_Cell_Fill': 249,
-            'BASIC_SHAPE__Total_BBox_Area': 256,
-            'BASIC_SHAPE__Fill_Coverage': 0.97265625,
-            'BASIC_SHAPE__Area': 224.0,
-            'BASIC_SHAPE__Perimeter': 54.62741661071777,
-            'BASIC_SHAPE__Elongation': 1.0,
-            'BASIC_SHAPE__Convex_Perimeter': 54.62741661071777,
-            'BASIC_SHAPE__Convex_Area': 224.0,
-            'BASIC_SHAPE__Circularity': 0.9432711611657616,
-            'BASIC_SHAPE__Convexity': 1.0,
-            'BASIC_SHAPE__Solidity': 1.0,
-            'BASIC_SHAPE__Aspect_Ratio': 1.0,
-            'BASIC_SHAPE__Compactness': 0.9432711611657616
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "BASIC_SHAPE__Centroid_X": 32,
+                "BASIC_SHAPE__Centroid_Y": 51,
+                "BASIC_SHAPE__X1": 24,
+                "BASIC_SHAPE__Y1": 43,
+                "BASIC_SHAPE__X2": 40,
+                "BASIC_SHAPE__Y2": 59,
+                "BASIC_SHAPE__Total_Cell_Fill": 249,
+                "BASIC_SHAPE__Total_BBox_Area": 256,
+                "BASIC_SHAPE__Fill_Coverage": 0.97265625,
+                "BASIC_SHAPE__Area": 224.0,
+                "BASIC_SHAPE__Perimeter": 54.62741661071777,
+                "BASIC_SHAPE__Elongation": 1.0,
+                "BASIC_SHAPE__Convex_Perimeter": 54.62741661071777,
+                "BASIC_SHAPE__Convex_Area": 224.0,
+                "BASIC_SHAPE__Circularity": 0.9432711611657616,
+                "BASIC_SHAPE__Convexity": 1.0,
+                "BASIC_SHAPE__Solidity": 1.0,
+                "BASIC_SHAPE__Aspect_Ratio": 1.0,
+                "BASIC_SHAPE__Compactness": 0.9432711611657616,
+            },
+        )
 
     def test_round_cell_with_empty_interior(self):
         """Test on a cell a hole in the interior."""
@@ -265,31 +297,34 @@ class TestBasicShapeAnalysis:
 
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'BASIC_SHAPE__Centroid_X': 20,
-            'BASIC_SHAPE__Centroid_Y': 20,
-            'BASIC_SHAPE__X1': 12,
-            'BASIC_SHAPE__Y1': 12,
-            'BASIC_SHAPE__X2': 28,
-            'BASIC_SHAPE__Y2': 28,
-            'BASIC_SHAPE__Total_Cell_Fill': 204,
-            'BASIC_SHAPE__Total_BBox_Area': 256,
-            'BASIC_SHAPE__Fill_Coverage': 0.796875,
-            'BASIC_SHAPE__Area': 224.0,
-            'BASIC_SHAPE__Perimeter': 54.62741661071777,
-            'BASIC_SHAPE__Elongation': 1.0,
-            'BASIC_SHAPE__Convex_Perimeter': 54.62741661071777,
-            'BASIC_SHAPE__Convex_Area': 224.0,
-            'BASIC_SHAPE__Circularity': 0.9432711611657616,
-            'BASIC_SHAPE__Convexity': 1.0,
-            'BASIC_SHAPE__Solidity': 1.0,
-            'BASIC_SHAPE__Aspect_Ratio': 1.0,
-            'BASIC_SHAPE__Compactness': 0.9432711611657616
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "BASIC_SHAPE__Centroid_X": 20,
+                "BASIC_SHAPE__Centroid_Y": 20,
+                "BASIC_SHAPE__X1": 12,
+                "BASIC_SHAPE__Y1": 12,
+                "BASIC_SHAPE__X2": 28,
+                "BASIC_SHAPE__Y2": 28,
+                "BASIC_SHAPE__Total_Cell_Fill": 204,
+                "BASIC_SHAPE__Total_BBox_Area": 256,
+                "BASIC_SHAPE__Fill_Coverage": 0.796875,
+                "BASIC_SHAPE__Area": 224.0,
+                "BASIC_SHAPE__Perimeter": 54.62741661071777,
+                "BASIC_SHAPE__Elongation": 1.0,
+                "BASIC_SHAPE__Convex_Perimeter": 54.62741661071777,
+                "BASIC_SHAPE__Convex_Area": 224.0,
+                "BASIC_SHAPE__Circularity": 0.9432711611657616,
+                "BASIC_SHAPE__Convexity": 1.0,
+                "BASIC_SHAPE__Solidity": 1.0,
+                "BASIC_SHAPE__Aspect_Ratio": 1.0,
+                "BASIC_SHAPE__Compactness": 0.9432711611657616,
+            },
+        )
 
     def test_all_channels_added(self, fov_with_rect_cell_mask):
         """Test to ensure all channels have been added."""
-        channels  = ["DAPI", "FITC", "Cy3", "Cy5", "Cyan"]
+        channels = ["DAPI", "FITC", "Cy3", "Cy5", "Cyan"]
         fov = fov_with_rect_cell_mask
         for chan in channels:
             fov.channels[chan] = empty_img()
@@ -297,9 +332,9 @@ class TestBasicShapeAnalysis:
 
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            f'BASIC_SHAPE__Cell_Coverage_of_{chan}': 0.0 for chan in channels
-        })
+        assert_cell_has_stats(
+            cell, {f"BASIC_SHAPE__Cell_Coverage_of_{chan}": 0.0 for chan in channels}
+        )
 
     def test_full_cell_channel_coverage(self, fov_with_round_cell_mask):
         """Test on a channel where the cell is entirely illuminated."""
@@ -308,9 +343,7 @@ class TestBasicShapeAnalysis:
         cell = create_cell(fov)
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'BASIC_SHAPE__Cell_Coverage_of_DAPI': 65535.0
-        })
+        assert_cell_has_stats(cell, {"BASIC_SHAPE__Cell_Coverage_of_DAPI": 65535.0})
 
     def test_partial_cell_channel_coverage(self):
         """Test on a channel where the cell is partially illuminated."""
@@ -324,9 +357,7 @@ class TestBasicShapeAnalysis:
         cell = create_cell(fov)
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'BASIC_SHAPE__Cell_Coverage_of_DAPI': 30220.80310880829
-        })
+        assert_cell_has_stats(cell, {"BASIC_SHAPE__Cell_Coverage_of_DAPI": 30220.80310880829})
 
     def test_no_cell_channel_coverage(self, fov_with_round_cell_mask):
         """Test on a channel where the cell is not at all illuminated."""
@@ -336,9 +367,7 @@ class TestBasicShapeAnalysis:
         cell = create_cell(fov)
         BasicShapeAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'BASIC_SHAPE__Cell_Coverage_of_DAPI': 0.0
-        })
+        assert_cell_has_stats(cell, {"BASIC_SHAPE__Cell_Coverage_of_DAPI": 0.0})
 
 
 class TestIntensityAnalysis:
@@ -353,14 +382,17 @@ class TestIntensityAnalysis:
         IntensityAnalysis().analyze_cell(cell, fov)
 
         # All stats should be 0 for empty fov channel.
-        assert_cell_has_stats(cell, {
-            'INTENSITY__Total_DAPI_Intensity': 0.0,
-            'INTENSITY__Average_DAPI_Intensity': 0.0,
-            'INTENSITY__25th_Percentile_DAPI_Intensity': 0.0,
-            'INTENSITY__Median_DAPI_Intensity': 0.0,
-            'INTENSITY__75th_Percentile_DAPI_Intensity': 0.0,
-            'INTENSITY__STD_DAPI_Intensity': 0.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "INTENSITY__Total_DAPI_Intensity": 0.0,
+                "INTENSITY__Average_DAPI_Intensity": 0.0,
+                "INTENSITY__25th_Percentile_DAPI_Intensity": 0.0,
+                "INTENSITY__Median_DAPI_Intensity": 0.0,
+                "INTENSITY__75th_Percentile_DAPI_Intensity": 0.0,
+                "INTENSITY__STD_DAPI_Intensity": 0.0,
+            },
+        )
 
     def test_full_intensity(self, fov_with_rect_cell_mask):
         """Test intensity for fully lit channel."""
@@ -370,14 +402,17 @@ class TestIntensityAnalysis:
 
         IntensityAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'INTENSITY__Total_DAPI_Intensity': 26214000.0,
-            'INTENSITY__Average_DAPI_Intensity': 65535.0,
-            'INTENSITY__25th_Percentile_DAPI_Intensity': 65535.0,
-            'INTENSITY__Median_DAPI_Intensity': 65535.0,
-            'INTENSITY__75th_Percentile_DAPI_Intensity': 65535.0,
-            'INTENSITY__STD_DAPI_Intensity': 0.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "INTENSITY__Total_DAPI_Intensity": 26214000.0,
+                "INTENSITY__Average_DAPI_Intensity": 65535.0,
+                "INTENSITY__25th_Percentile_DAPI_Intensity": 65535.0,
+                "INTENSITY__Median_DAPI_Intensity": 65535.0,
+                "INTENSITY__75th_Percentile_DAPI_Intensity": 65535.0,
+                "INTENSITY__STD_DAPI_Intensity": 0.0,
+            },
+        )
 
     def test_multichannel_intensity(self, fov_with_rect_cell_mask):
         """Test that intensity is calculated for all channels."""
@@ -390,9 +425,9 @@ class TestIntensityAnalysis:
 
         IntensityAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            f"INTENSITY__Average_{chan}_Intensity": 0.0 for chan in CHANNELS
-        })
+        assert_cell_has_stats(
+            cell, {f"INTENSITY__Average_{chan}_Intensity": 0.0 for chan in CHANNELS}
+        )
 
     def test_random_intensity(self):
         """Test intensity calculations on a channel of random noise."""
@@ -404,14 +439,17 @@ class TestIntensityAnalysis:
         cell = create_cell(fov)
         IntensityAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'INTENSITY__Total_FITC_Intensity': 26669520,
-            'INTENSITY__Average_FITC_Intensity': 33631.172761664566,
-            'INTENSITY__25th_Percentile_FITC_Intensity': 18795.0,
-            'INTENSITY__Median_FITC_Intensity': 33900.0,
-            'INTENSITY__75th_Percentile_FITC_Intensity': 50095.0,
-            'INTENSITY__STD_FITC_Intensity': 21093.56067184519
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "INTENSITY__Total_FITC_Intensity": 26669520,
+                "INTENSITY__Average_FITC_Intensity": 33631.172761664566,
+                "INTENSITY__25th_Percentile_FITC_Intensity": 18795.0,
+                "INTENSITY__Median_FITC_Intensity": 33900.0,
+                "INTENSITY__75th_Percentile_FITC_Intensity": 50095.0,
+                "INTENSITY__STD_FITC_Intensity": 21093.56067184519,
+            },
+        )
 
 
 class TestObjectAnalysis:
@@ -430,56 +468,59 @@ class TestObjectAnalysis:
 
         ObjectAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'OBJECT__Largest_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__Largest_FITC_Object_Area': 224.0,
-            'OBJECT__Largest_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__Largest_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__Largest_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__FITC_Object_Count': 1,
-            'OBJECT__Max_FITC_Object_Area': 224.0,
-            'OBJECT__Mean_FITC_Object_Area': 224.0,
-            'OBJECT__STD_FITC_Object_Area': 0.0,
-            'OBJECT__Min_FITC_Object_Area': 224.0,
-            'OBJECT__25th_Percentile_FITC_Object_Area': 224.0,
-            'OBJECT__Median_FITC_Object_Area': 224.0,
-            'OBJECT__75th_Percentile_FITC_Object_Area': 224.0,
-            'OBJECT__Max_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__Mean_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__STD_FITC_Object_Perimeter': 0.0,
-            'OBJECT__Min_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__25th_Percentile_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__Median_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__75th_Percentile_FITC_Object_Perimeter': 54.62741661071777,
-            'OBJECT__Max_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__Mean_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__STD_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__Min_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__25th_Percentile_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__Median_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__75th_Percentile_FITC_Object_Convex_Perimeter': 54.62741661071777,
-            'OBJECT__Max_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__Mean_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__STD_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__Min_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__25th_Percentile_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__Median_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__75th_Percentile_FITC_Object_Convex_Area': 224.0,
-            'OBJECT__Max_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__Mean_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__STD_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__Min_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__25th_Percentile_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__Median_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__75th_Percentile_FITC_Object_Min_Enclosing_Radius': 8.944372177124023,
-            'OBJECT__Max_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Mean_FITC_Object_Distance_From_Center_of_Mass': 0.,
-            'OBJECT__STD_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Min_FITC_Object_Distance_From_Center_of_Mass': 0.,
-            'OBJECT__25th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Median_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 0.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "OBJECT__Largest_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__Largest_FITC_Object_Area": 224.0,
+                "OBJECT__Largest_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__Largest_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__Largest_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__FITC_Object_Count": 1,
+                "OBJECT__Max_FITC_Object_Area": 224.0,
+                "OBJECT__Mean_FITC_Object_Area": 224.0,
+                "OBJECT__STD_FITC_Object_Area": 0.0,
+                "OBJECT__Min_FITC_Object_Area": 224.0,
+                "OBJECT__25th_Percentile_FITC_Object_Area": 224.0,
+                "OBJECT__Median_FITC_Object_Area": 224.0,
+                "OBJECT__75th_Percentile_FITC_Object_Area": 224.0,
+                "OBJECT__Max_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__Mean_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__STD_FITC_Object_Perimeter": 0.0,
+                "OBJECT__Min_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__25th_Percentile_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__Median_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__75th_Percentile_FITC_Object_Perimeter": 54.62741661071777,
+                "OBJECT__Max_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__Mean_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__STD_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__Min_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__25th_Percentile_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__Median_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__75th_Percentile_FITC_Object_Convex_Perimeter": 54.62741661071777,
+                "OBJECT__Max_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__Mean_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__STD_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__Min_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__25th_Percentile_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__Median_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__75th_Percentile_FITC_Object_Convex_Area": 224.0,
+                "OBJECT__Max_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__Mean_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__STD_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__Min_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__25th_Percentile_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__Median_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__75th_Percentile_FITC_Object_Min_Enclosing_Radius": 8.944372177124023,
+                "OBJECT__Max_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__Mean_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__STD_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__Min_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__Median_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+            },
+        )
 
     def test_empty_channel(self, fov_with_round_cell_mask):
         """Test on an empty channel, ie one without the cell."""
@@ -490,56 +531,59 @@ class TestObjectAnalysis:
         ObjectAnalysis().analyze_cell(cell, fov)
 
         # Ensure all the properties are defaulted to 0.
-        assert_cell_has_stats(cell, {
-            'OBJECT__Largest_FITC_Object_Perimeter': 0.0,
-            'OBJECT__Largest_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__Largest_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__Largest_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__Largest_FITC_Object_Area': 0.0,
-            'OBJECT__FITC_Object_Count': 0,
-            'OBJECT__Max_FITC_Object_Perimeter': 0.0,
-            'OBJECT__Mean_FITC_Object_Perimeter': 0.0,
-            'OBJECT__STD_FITC_Object_Perimeter': 0.0,
-            'OBJECT__Min_FITC_Object_Perimeter': 0.0,
-            'OBJECT__25th_Percentile_FITC_Object_Perimeter': 0.0,
-            'OBJECT__Median_FITC_Object_Perimeter': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Perimeter': 0.0,
-            'OBJECT__Max_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__Mean_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__STD_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__Min_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__25th_Percentile_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__Median_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Convex_Perimeter': 0.0,
-            'OBJECT__Max_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__Mean_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__STD_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__Min_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__25th_Percentile_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__Median_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Convex_Area': 0.0,
-            'OBJECT__Max_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__Mean_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__STD_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__Min_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__25th_Percentile_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__Median_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Min_Enclosing_Radius': 0.0,
-            'OBJECT__Max_FITC_Object_Area': 0.0,
-            'OBJECT__Mean_FITC_Object_Area': 0.0,
-            'OBJECT__STD_FITC_Object_Area': 0.0,
-            'OBJECT__Min_FITC_Object_Area': 0.0,
-            'OBJECT__25th_Percentile_FITC_Object_Area': 0.0,
-            'OBJECT__Median_FITC_Object_Area': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Area': 0.0,
-            'OBJECT__Max_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Mean_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__STD_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Min_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__25th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__Median_FITC_Object_Distance_From_Center_of_Mass': 0.0,
-            'OBJECT__75th_Percentile_FITC_Object_Distance_From_Center_of_Mass': 0.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "OBJECT__Largest_FITC_Object_Perimeter": 0.0,
+                "OBJECT__Largest_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__Largest_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__Largest_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__Largest_FITC_Object_Area": 0.0,
+                "OBJECT__FITC_Object_Count": 0,
+                "OBJECT__Max_FITC_Object_Perimeter": 0.0,
+                "OBJECT__Mean_FITC_Object_Perimeter": 0.0,
+                "OBJECT__STD_FITC_Object_Perimeter": 0.0,
+                "OBJECT__Min_FITC_Object_Perimeter": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Perimeter": 0.0,
+                "OBJECT__Median_FITC_Object_Perimeter": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Perimeter": 0.0,
+                "OBJECT__Max_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__Mean_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__STD_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__Min_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__Median_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Convex_Perimeter": 0.0,
+                "OBJECT__Max_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__Mean_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__STD_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__Min_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__Median_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Convex_Area": 0.0,
+                "OBJECT__Max_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__Mean_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__STD_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__Min_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__Median_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Min_Enclosing_Radius": 0.0,
+                "OBJECT__Max_FITC_Object_Area": 0.0,
+                "OBJECT__Mean_FITC_Object_Area": 0.0,
+                "OBJECT__STD_FITC_Object_Area": 0.0,
+                "OBJECT__Min_FITC_Object_Area": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Area": 0.0,
+                "OBJECT__Median_FITC_Object_Area": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Area": 0.0,
+                "OBJECT__Max_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__Mean_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__STD_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__Min_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__25th_Percentile_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__Median_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+                "OBJECT__75th_Percentile_FITC_Object_Distance_From_Center_of_Mass": 0.0,
+            },
+        )
 
     def test_two_objects_in_cell(self):
         """Test a cell and channel where two objects inside the cell mask."""
@@ -561,13 +605,16 @@ class TestObjectAnalysis:
         ObjectAnalysis().analyze_cell(cell, fov)
 
         # Ensure that the two cells are noticed.
-        assert_cell_has_stats(cell, {
-            'OBJECT__FITC_Object_Count': 2,
-            # This is a bit off from the pi*r^2 approximation
-            # but opencv should be getting it right.
-            'OBJECT__Largest_FITC_Object_Area': 56.0,
-            'OBJECT__Mean_FITC_Object_Area': 36.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "OBJECT__FITC_Object_Count": 2,
+                # This is a bit off from the pi*r^2 approximation
+                # but opencv should be getting it right.
+                "OBJECT__Largest_FITC_Object_Area": 56.0,
+                "OBJECT__Mean_FITC_Object_Area": 36.0,
+            },
+        )
 
     def test_fully_filled_bbox_with_hole(self, fov_with_rect_cell_mask):
         """Test a rectangular cell which has a hole in it."""
@@ -584,10 +631,9 @@ class TestObjectAnalysis:
 
         ObjectAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'OBJECT__Largest_FITC_Object_Perimeter': 76.0,
-            'OBJECT__FITC_Object_Count': 1
-        })
+        assert_cell_has_stats(
+            cell, {"OBJECT__Largest_FITC_Object_Perimeter": 76.0, "OBJECT__FITC_Object_Count": 1}
+        )
 
     def test_all_channels_added(self, fov_with_rect_cell_mask):
         """Test to make sure the data for all channels are added."""
@@ -600,9 +646,9 @@ class TestObjectAnalysis:
 
         ObjectAnalysis().analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            f"OBJECT__Largest_{chan}_Object_Perimeter": 0.0 for chan in CHANNELS
-        })
+        assert_cell_has_stats(
+            cell, {f"OBJECT__Largest_{chan}_Object_Perimeter": 0.0 for chan in CHANNELS}
+        )
 
 
 class TestCompartmentAnalysis:
@@ -635,36 +681,39 @@ class TestCompartmentAnalysis:
         cell = create_cell(fov)
         analysis.analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COMPARTMENT__Total_Nuclear-localized_DAPI_Intensity': 1638375,
-            'COMPARTMENT__Minimum_Nuclear-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Average_Nuclear-localized_DAPI_Intensity': 13540.289256198346,
-            'COMPARTMENT__Maximum_Nuclear-localized_DAPI_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Nuclear-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Median_Nuclear-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Nuclear-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__STD_Nuclear-localized_DAPI_Intensity': 26533.439717900095,
-            'COMPARTMENT__Total_Cytoplasm-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Minimum_Cytoplasm-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Average_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Maximum_Cytoplasm-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__25th_Percentile_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Median_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__STD_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Total_Periphery-localized_DAPI_Intensity': 5504940,
-            'COMPARTMENT__Minimum_Periphery-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Average_Periphery-localized_DAPI_Intensity': 45495.371900826445,
-            'COMPARTMENT__Maximum_Periphery-localized_DAPI_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Periphery-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Median_Periphery-localized_DAPI_Intensity': 65535.0,
-            'COMPARTMENT__75th_Percentile_Periphery-localized_DAPI_Intensity': 65535.0,
-            'COMPARTMENT__STD_Periphery-localized_DAPI_Intensity': 30194.541445866544,
-            'COMPARTMENT__Nuclear-localized_Proportion_of_DAPI': 0.22935779816513763,
-            'COMPARTMENT__Periphery-localized_Proportion_of_DAPI': 0.7706422018348624,
-            'COMPARTMENT__Cytoplasm-localized_Proportion_of_DAPI': 0.0,
-            'COMPARTMENT__Total_Compartmental_Localization_Proportion_of_DAPI': 1.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COMPARTMENT__Total_Nuclear-localized_DAPI_Intensity": 1638375,
+                "COMPARTMENT__Minimum_Nuclear-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Average_Nuclear-localized_DAPI_Intensity": 13540.289256198346,
+                "COMPARTMENT__Maximum_Nuclear-localized_DAPI_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Nuclear-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Median_Nuclear-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Nuclear-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__STD_Nuclear-localized_DAPI_Intensity": 26533.439717900095,
+                "COMPARTMENT__Total_Cytoplasm-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Minimum_Cytoplasm-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Average_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Maximum_Cytoplasm-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__25th_Percentile_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Median_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__STD_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Total_Periphery-localized_DAPI_Intensity": 5504940,
+                "COMPARTMENT__Minimum_Periphery-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Average_Periphery-localized_DAPI_Intensity": 45495.371900826445,
+                "COMPARTMENT__Maximum_Periphery-localized_DAPI_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Periphery-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Median_Periphery-localized_DAPI_Intensity": 65535.0,
+                "COMPARTMENT__75th_Percentile_Periphery-localized_DAPI_Intensity": 65535.0,
+                "COMPARTMENT__STD_Periphery-localized_DAPI_Intensity": 30194.541445866544,
+                "COMPARTMENT__Nuclear-localized_Proportion_of_DAPI": 0.22935779816513763,
+                "COMPARTMENT__Periphery-localized_Proportion_of_DAPI": 0.7706422018348624,
+                "COMPARTMENT__Cytoplasm-localized_Proportion_of_DAPI": 0.0,
+                "COMPARTMENT__Total_Compartmental_Localization_Proportion_of_DAPI": 1.0,
+            },
+        )
 
     def test_tiny_nucleus(self, fov_with_round_cell_mask):
         """Test on a cell where the nucleus is a single pixel,
@@ -711,64 +760,67 @@ class TestCompartmentAnalysis:
 
         analysis.analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COMPARTMENT__Total_Nuclear-localized_DAPI_Intensity': 4980660,
-            'COMPARTMENT__Minimum_Nuclear-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Average_Nuclear-localized_DAPI_Intensity': 13796.842105263158,
-            'COMPARTMENT__Maximum_Nuclear-localized_DAPI_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Nuclear-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Median_Nuclear-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Nuclear-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__STD_Nuclear-localized_DAPI_Intensity': 26717.469851968744,
-            'COMPARTMENT__Total_Cytoplasm-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Minimum_Cytoplasm-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Average_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Maximum_Cytoplasm-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__25th_Percentile_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Median_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__STD_Cytoplasm-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Total_Periphery-localized_DAPI_Intensity': 2031585,
-            'COMPARTMENT__Minimum_Periphery-localized_DAPI_Intensity': 0,
-            'COMPARTMENT__Average_Periphery-localized_DAPI_Intensity': 5627.659279778393,
-            'COMPARTMENT__Maximum_Periphery-localized_DAPI_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Periphery-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__Median_Periphery-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Periphery-localized_DAPI_Intensity': 0.0,
-            'COMPARTMENT__STD_Periphery-localized_DAPI_Intensity': 18361.320811178077,
-            'COMPARTMENT__Nuclear-localized_Proportion_of_DAPI': 0.7102803738317757,
-            'COMPARTMENT__Periphery-localized_Proportion_of_DAPI': 0.2897196261682243,
-            'COMPARTMENT__Cytoplasm-localized_Proportion_of_DAPI': 0.0,
-            'COMPARTMENT__Total_Compartmental_Localization_Proportion_of_DAPI': 1.0,
-            'COMPARTMENT__Total_Nuclear-localized_FITC_Intensity': 4980660,
-            'COMPARTMENT__Minimum_Nuclear-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Average_Nuclear-localized_FITC_Intensity': 13796.842105263158,
-            'COMPARTMENT__Maximum_Nuclear-localized_FITC_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Median_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__STD_Nuclear-localized_FITC_Intensity': 26717.469851968744,
-            'COMPARTMENT__Total_Cytoplasm-localized_FITC_Intensity': 4521915,
-            'COMPARTMENT__Minimum_Cytoplasm-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Average_Cytoplasm-localized_FITC_Intensity': 12526.080332409972,
-            'COMPARTMENT__Maximum_Cytoplasm-localized_FITC_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Median_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__STD_Cytoplasm-localized_FITC_Intensity': 25768.08076071052,
-            'COMPARTMENT__Total_Periphery-localized_FITC_Intensity': 10485600,
-            'COMPARTMENT__Minimum_Periphery-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Average_Periphery-localized_FITC_Intensity': 29045.983379501384,
-            'COMPARTMENT__Maximum_Periphery-localized_FITC_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Periphery-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Median_Periphery-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Periphery-localized_FITC_Intensity': 65535.0,
-            'COMPARTMENT__STD_Periphery-localized_FITC_Intensity': 32555.481417011066,
-            'COMPARTMENT__Nuclear-localized_Proportion_of_FITC': 0.24918032786885247,
-            'COMPARTMENT__Periphery-localized_Proportion_of_FITC': 0.5245901639344263,
-            'COMPARTMENT__Cytoplasm-localized_Proportion_of_FITC': 0.2262295081967213,
-            'COMPARTMENT__Total_Compartmental_Localization_Proportion_of_FITC': 1.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COMPARTMENT__Total_Nuclear-localized_DAPI_Intensity": 4980660,
+                "COMPARTMENT__Minimum_Nuclear-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Average_Nuclear-localized_DAPI_Intensity": 13796.842105263158,
+                "COMPARTMENT__Maximum_Nuclear-localized_DAPI_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Nuclear-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Median_Nuclear-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Nuclear-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__STD_Nuclear-localized_DAPI_Intensity": 26717.469851968744,
+                "COMPARTMENT__Total_Cytoplasm-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Minimum_Cytoplasm-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Average_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Maximum_Cytoplasm-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__25th_Percentile_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Median_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__STD_Cytoplasm-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Total_Periphery-localized_DAPI_Intensity": 2031585,
+                "COMPARTMENT__Minimum_Periphery-localized_DAPI_Intensity": 0,
+                "COMPARTMENT__Average_Periphery-localized_DAPI_Intensity": 5627.659279778393,
+                "COMPARTMENT__Maximum_Periphery-localized_DAPI_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Periphery-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__Median_Periphery-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Periphery-localized_DAPI_Intensity": 0.0,
+                "COMPARTMENT__STD_Periphery-localized_DAPI_Intensity": 18361.320811178077,
+                "COMPARTMENT__Nuclear-localized_Proportion_of_DAPI": 0.7102803738317757,
+                "COMPARTMENT__Periphery-localized_Proportion_of_DAPI": 0.2897196261682243,
+                "COMPARTMENT__Cytoplasm-localized_Proportion_of_DAPI": 0.0,
+                "COMPARTMENT__Total_Compartmental_Localization_Proportion_of_DAPI": 1.0,
+                "COMPARTMENT__Total_Nuclear-localized_FITC_Intensity": 4980660,
+                "COMPARTMENT__Minimum_Nuclear-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Average_Nuclear-localized_FITC_Intensity": 13796.842105263158,
+                "COMPARTMENT__Maximum_Nuclear-localized_FITC_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Median_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__STD_Nuclear-localized_FITC_Intensity": 26717.469851968744,
+                "COMPARTMENT__Total_Cytoplasm-localized_FITC_Intensity": 4521915,
+                "COMPARTMENT__Minimum_Cytoplasm-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Average_Cytoplasm-localized_FITC_Intensity": 12526.080332409972,
+                "COMPARTMENT__Maximum_Cytoplasm-localized_FITC_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Median_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__STD_Cytoplasm-localized_FITC_Intensity": 25768.08076071052,
+                "COMPARTMENT__Total_Periphery-localized_FITC_Intensity": 10485600,
+                "COMPARTMENT__Minimum_Periphery-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Average_Periphery-localized_FITC_Intensity": 29045.983379501384,
+                "COMPARTMENT__Maximum_Periphery-localized_FITC_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Periphery-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Median_Periphery-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Periphery-localized_FITC_Intensity": 65535.0,
+                "COMPARTMENT__STD_Periphery-localized_FITC_Intensity": 32555.481417011066,
+                "COMPARTMENT__Nuclear-localized_Proportion_of_FITC": 0.24918032786885247,
+                "COMPARTMENT__Periphery-localized_Proportion_of_FITC": 0.5245901639344263,
+                "COMPARTMENT__Cytoplasm-localized_Proportion_of_FITC": 0.2262295081967213,
+                "COMPARTMENT__Total_Compartmental_Localization_Proportion_of_FITC": 1.0,
+            },
+        )
 
     def test_cell_with_empty_non_nuclear_channel(self):
         """Test on a cell with a nucleus and but another channel is empty."""
@@ -776,7 +828,6 @@ class TestCompartmentAnalysis:
 
         masks = empty_img()
         masks[draw.disk((100, 50), radius=20)] = 1
-
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
@@ -792,35 +843,38 @@ class TestCompartmentAnalysis:
 
         analysis.analyze_cell(cell, fov)
 
-        assert_cell_has_stats(cell, {
-            'COMPARTMENT__Nuclear-localized_Proportion_of_DAPI': 1.0,
-            'COMPARTMENT__Periphery-localized_Proportion_of_DAPI': 0.0,
-            'COMPARTMENT__Cytoplasm-localized_Proportion_of_DAPI': 0.0,
-            'COMPARTMENT__Total_Nuclear-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Minimum_Nuclear-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Average_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Maximum_Nuclear-localized_FITC_Intensity': 0,
-            'COMPARTMENT__25th_Percentile_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Median_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__STD_Nuclear-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Total_Cytoplasm-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Minimum_Cytoplasm-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Average_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Maximum_Cytoplasm-localized_FITC_Intensity': 0,
-            'COMPARTMENT__25th_Percentile_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Median_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__STD_Cytoplasm-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Total_Periphery-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Minimum_Periphery-localized_FITC_Intensity': 0,
-            'COMPARTMENT__Average_Periphery-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Maximum_Periphery-localized_FITC_Intensity': 0,
-            'COMPARTMENT__25th_Percentile_Periphery-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__Median_Periphery-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__75th_Percentile_Periphery-localized_FITC_Intensity': 0.0,
-            'COMPARTMENT__STD_Periphery-localized_FITC_Intensity': 0.0\
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COMPARTMENT__Nuclear-localized_Proportion_of_DAPI": 1.0,
+                "COMPARTMENT__Periphery-localized_Proportion_of_DAPI": 0.0,
+                "COMPARTMENT__Cytoplasm-localized_Proportion_of_DAPI": 0.0,
+                "COMPARTMENT__Total_Nuclear-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Minimum_Nuclear-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Average_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Maximum_Nuclear-localized_FITC_Intensity": 0,
+                "COMPARTMENT__25th_Percentile_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Median_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__STD_Nuclear-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Total_Cytoplasm-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Minimum_Cytoplasm-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Average_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Maximum_Cytoplasm-localized_FITC_Intensity": 0,
+                "COMPARTMENT__25th_Percentile_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Median_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__STD_Cytoplasm-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Total_Periphery-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Minimum_Periphery-localized_FITC_Intensity": 0,
+                "COMPARTMENT__Average_Periphery-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Maximum_Periphery-localized_FITC_Intensity": 0,
+                "COMPARTMENT__25th_Percentile_Periphery-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__Median_Periphery-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__75th_Percentile_Periphery-localized_FITC_Intensity": 0.0,
+                "COMPARTMENT__STD_Periphery-localized_FITC_Intensity": 0.0,
+            },
+        )
 
     def test_double_nucleus(self):
         """Test on cell with two non-overlapping objects in the nuclear channel."""
@@ -831,7 +885,6 @@ class TestCompartmentAnalysis:
 
         masks = empty_img()
         masks[cell_fill] = 1
-
 
         fov = FOV(prefix="A1--W00001--P00001--Z00002--T00000")
         fov.set_masks(masks)
@@ -847,11 +900,14 @@ class TestCompartmentAnalysis:
         analysis.analyze_cell(cell, fov)
 
         # Check the area to see all pieces are accounted for.
-        assert_cell_has_stats(cell, {
-            'COMPARTMENT__Total_Nuclear-localized_DAPI_Intensity': 6356895,
-            'COMPARTMENT__Total_Cytoplasm-localized_DAPI_Intensity': 2752470,
-            'COMPARTMENT__Total_Periphery-localized_DAPI_Intensity': 4128705
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COMPARTMENT__Total_Nuclear-localized_DAPI_Intensity": 6356895,
+                "COMPARTMENT__Total_Cytoplasm-localized_DAPI_Intensity": 2752470,
+                "COMPARTMENT__Total_Periphery-localized_DAPI_Intensity": 4128705,
+            },
+        )
 
     def test_calculate_intensity_features_normal_cell(self, fov_with_rect_cell_mask):
         """Test the intensity calculations on a normal round cell."""
@@ -864,13 +920,16 @@ class TestCompartmentAnalysis:
 
         CompartmentAnalysis.calculate_intensity_features(cell, intensity_image, "Feature")
 
-        assert_cell_has_stats(cell, {
-            'COMPARTMENT__Total_Feature_Intensity': 26214000,
-            'COMPARTMENT__Minimum_Feature_Intensity': 65535,
-            'COMPARTMENT__Average_Feature_Intensity': 65535.0,
-            'COMPARTMENT__Maximum_Feature_Intensity': 65535,
-            'COMPARTMENT__25th_Percentile_Feature_Intensity': 65535.0,
-            'COMPARTMENT__Median_Feature_Intensity': 65535.0,
-            'COMPARTMENT__75th_Percentile_Feature_Intensity': 65535.0,
-            'COMPARTMENT__STD_Feature_Intensity': 0.0
-        })
+        assert_cell_has_stats(
+            cell,
+            {
+                "COMPARTMENT__Total_Feature_Intensity": 26214000,
+                "COMPARTMENT__Minimum_Feature_Intensity": 65535,
+                "COMPARTMENT__Average_Feature_Intensity": 65535.0,
+                "COMPARTMENT__Maximum_Feature_Intensity": 65535,
+                "COMPARTMENT__25th_Percentile_Feature_Intensity": 65535.0,
+                "COMPARTMENT__Median_Feature_Intensity": 65535.0,
+                "COMPARTMENT__75th_Percentile_Feature_Intensity": 65535.0,
+                "COMPARTMENT__STD_Feature_Intensity": 0.0,
+            },
+        )

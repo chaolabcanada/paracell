@@ -1,8 +1,11 @@
 """Functions for helping with testing paracell methods. Assertions and object creation."""
+
 import math
 from typing import List, Optional
+
 import numpy as np
 from skimage import draw
+
 from paracell.paradata import FOV, Cell
 
 
@@ -15,9 +18,9 @@ def assert_cell_has_stats(cell: Cell, props: dict, abs_tol=1e-12):
 
         is_float = isinstance(actual, float) or isinstance(expected, float)
 
-        if ((is_float and not math.isclose(actual, expected, abs_tol=abs_tol)) or
-            (not is_float and actual != expected)):
-
+        if (is_float and not math.isclose(actual, expected, abs_tol=abs_tol)) or (
+            not is_float and actual != expected
+        ):
             failed_props[prop] = (actual, expected)
 
     if len(failed_props) == 0:
@@ -31,8 +34,9 @@ def assert_cell_has_stats(cell: Cell, props: dict, abs_tol=1e-12):
     assert False, err_msg
 
 
-def assert_no_prefixed_stats_on_cell(cell: Cell, prefix: str,
-                                     exceptions: Optional[List[str]] = None):
+def assert_no_prefixed_stats_on_cell(
+    cell: Cell, prefix: str, exceptions: Optional[List[str]] = None
+):
     """Ensures that there are no stats on a cell with a specific prefix,
     while ignoring the exceptions.
     Helps check that certain analysis has not been done on a cell.

@@ -1,21 +1,19 @@
 from typing import cast
 
 import typer
+
 from paracell.cli.constants import DEFAULT_TYPER_ARGUMENTS, FORCE_ARGUMENT
 from paracell.cli.utils import confirmation_message
 
 app = typer.Typer(
-    name="regenerate", **DEFAULT_TYPER_ARGUMENTS,  # type: ignore
-    help="Utility for regenerating analysis pipeline metadata."
+    name="regenerate",
+    **DEFAULT_TYPER_ARGUMENTS,  # type: ignore
+    help="Utility for regenerating analysis pipeline metadata.",
 )
 
 
 @app.command("plate_json")
-def run_regenerate_plate_json(
-    parent_dir: str,
-    plate_type: str,
-    force: bool = FORCE_ARGUMENT
-):
+def run_regenerate_plate_json(parent_dir: str, plate_type: str, force: bool = FORCE_ARGUMENT):
     """Regenerates plate.json file based on the analysis pipeline
     directory it's in.
 
@@ -39,7 +37,7 @@ def run_regenerate_plate_json(
         "Ensure that analysis has completed, and the parent_path "
         "is in the analysis folder format. Otherwise, FOVs/Wells "
         "may not be included in the new plate.json. Are you sure you "
-        "want to continue?"
+        "want to continue?",
     )
 
     import json
@@ -69,9 +67,7 @@ def run_regenerate_imdata(parent_dir: str, force: bool = FORCE_ARGUMENT):
     """
 
     confirmation_message(
-        force,
-        "This will overwrite existing _imdata.json files. "
-        "Are you sure you want to continue?"
+        force, "This will overwrite existing _imdata.json files. Are you sure you want to continue?"
     )
 
     import json
@@ -111,7 +107,7 @@ def run_rename_plate(
     confirmation_message(
         force,
         "This will rename plate metadata and per-FOV outputs in the analysis folder. "
-        "Are you sure you want to continue?"
+        "Are you sure you want to continue?",
     )
 
     import json

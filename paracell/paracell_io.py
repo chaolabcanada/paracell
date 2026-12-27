@@ -1,15 +1,18 @@
 """Controls serialization and deserialization of objects in the Paracell package."""
 
-from abc import ABC, abstractmethod
-import os
-import json
-import uuid
 import glob
+import json
+import os
+import uuid
+from abc import ABC, abstractmethod
+
 import pandas as pd
-from paracell.paradata import Plate, Well, FOV, Cell
+
 import paracell.segmentation.segmentors as segmentors
 from paracell.manager import PlateFactory
+from paracell.paradata import FOV, Cell, Plate, Well
 from paracell.paralog import get_paralogger
+
 
 class Deserializer(ABC):
     @classmethod
@@ -59,9 +62,7 @@ class CellDeserializer(Deserializer):
         cell.set_parent_fov(parent)
 
         # Add back cell level metadata
-        CELL_METADATA = [
-            "METADATA__Segmentation_Probability"
-        ]
+        CELL_METADATA = ["METADATA__Segmentation_Probability"]
 
         for stat in CELL_METADATA:
             if stat in cell_dict:
@@ -137,7 +138,7 @@ class FOVDeserializer(Deserializer):
 
         Args:
             fov (FOV): FOV to construct cells on.
-        
+
         Returns:
             bool: If the cells were loaded successfully.
         """
@@ -152,10 +153,7 @@ class FOVDeserializer(Deserializer):
                 df_loaded = pd.read_csv(csv_path, engine="pyarrow")
             cell_records = df_loaded.reset_index().to_dict(orient="records")
         except Exception as _:
-            logger.warning(
-                "Failed to read cell records at %s",
-                csv_path
-            )
+            logger.warning("Failed to read cell records at %s", csv_path)
             return False
 
         fov._cells = []
@@ -260,9 +258,7 @@ class PlateDeserializer(Deserializer):
         )
 
         for i, well_name in enumerate(well_names):
-            well = Well(
-                name=well_name, loc=i+1, well_uuid="unknown", parent_plate=plate
-            )
+            well = Well(name=well_name, loc=i + 1, well_uuid="unknown", parent_plate=plate)
 
             fov_paths = sorted(glob.glob(os.path.join(path, f"{well_name}*_imdata.json")))
 
@@ -270,7 +266,9 @@ class PlateDeserializer(Deserializer):
                 with open(fov_path, "r") as f:
                     fov_dict = json.load(f)
 
-                    print(f"Loading FOV {fov_dict['METADATA__Prefix']}... CSV output path - {fov_dict['METADATA__CSVOutputPath']}")
+                    print(
+                        f"Loading FOV {fov_dict['METADATA__Prefix']}... CSV output path - {fov_dict['METADATA__CSVOutputPath']}"
+                    )
                     fov = FOVDeserializer.from_dict(fov_dict, segmentor=None)
                     fov.set_parent(well)
                     well.add_fov(fov)

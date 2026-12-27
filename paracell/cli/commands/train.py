@@ -8,8 +8,9 @@ def export_cmd(config_path: str):
         config_path (str): Path for training config file.
     """
     import logging
+
     from paracell.segmentation.config import get_training_config
-    from paracell.segmentation.train import train_pipeline, TRAIN_LOGGER_NAME
+    from paracell.segmentation.train import TRAIN_LOGGER_NAME, train_pipeline
 
     # Set up logging.
     train_logger = logging.getLogger(TRAIN_LOGGER_NAME)

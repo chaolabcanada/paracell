@@ -1,7 +1,8 @@
-from typing import Dict, List, Tuple
-from paracell.pseudolabel import fprocess
 import glob
 import os
+from typing import Dict, List, Tuple
+
+from paracell.pseudolabel import fprocess
 
 # Use: Merge multiple Paracell outputs into a single directory
 # Used for training Cellpose segmentation model.
@@ -16,6 +17,7 @@ plate_paths = [
     {},
 ]
 
+
 def get_image_label_pairs(
     image_dir: str, label_dir: str, filtered: bool = False
 ) -> Tuple[List[str], List[str]]:
@@ -29,7 +31,9 @@ def get_image_label_pairs(
     """
     # Get all images and labels
     image_files = glob.glob(os.path.join(image_dir, "*.tif"))
-    labels_files = glob.glob(os.path.join(label_dir, "*_seg.npy")) + glob.glob(os.path.join(label_dir, "*_seg.npy"))
+    labels_files = glob.glob(os.path.join(label_dir, "*_seg.npy")) + glob.glob(
+        os.path.join(label_dir, "*_seg.npy")
+    )
 
     # Get ones with matching prefixes (FOV-specific)
     prefixes_with_files = [
@@ -49,7 +53,9 @@ def get_image_label_pairs(
     return filtered_files, filtered_labels
 
 
-def merge_plates(plate_dirs: List[Dict[str, str]], output_img_dir: str, output_seg_dir: str) -> None:
+def merge_plates(
+    plate_dirs: List[Dict[str, str]], output_img_dir: str, output_seg_dir: str
+) -> None:
     """
     Merge all plates in parent_dirs into a single output_dir.
 
@@ -78,6 +84,7 @@ def merge_plates(plate_dirs: List[Dict[str, str]], output_img_dir: str, output_s
             os.rename(seg_file, os.path.join(output_seg_dir, new_basename))
 
     print(f"Merged plates to {output_img_dir} and {output_seg_dir}.")
+
 
 def merge_plate_from_configs(config_paths: List[str]):
     pass

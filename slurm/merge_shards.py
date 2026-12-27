@@ -61,7 +61,9 @@ def discover_shards(shard_dirs: Sequence[str]) -> Dict[int, dict]:
                 idx, n = int(m.group(1)), int(m.group(2))
                 path = os.path.join(dirpath, name)
                 if idx in found:
-                    raise ShardMergeError(f"shard {idx} found twice: {found[idx]['path']} and {path}")
+                    raise ShardMergeError(
+                        f"shard {idx} found twice: {found[idx]['path']} and {path}"
+                    )
                 found[idx] = {"path": path, "num_shards": n}
     return found
 
@@ -113,7 +115,9 @@ def merge_shards(
                 writer = pq.ParquetWriter(tmp_all, schema, compression="snappy")
             elif set(table.column_names) != set(schema.names):
                 diff = sorted(set(table.column_names) ^ set(schema.names))
-                raise ShardMergeError(f"shard {idx}: column set differs from shard 0 ({diff[:8]}...)")
+                raise ShardMergeError(
+                    f"shard {idx}: column set differs from shard 0 ({diff[:8]}...)"
+                )
             else:
                 try:
                     table = table.select(schema.names).cast(schema)
@@ -123,7 +127,9 @@ def merge_shards(
             fovs = set(table.column(FOV_COL).to_pylist())
             for fov in fovs:
                 if fov in seen_fovs:
-                    raise ShardMergeError(f"FOV {fov!r} appears in shards {seen_fovs[fov]} and {idx}")
+                    raise ShardMergeError(
+                        f"FOV {fov!r} appears in shards {seen_fovs[fov]} and {idx}"
+                    )
                 seen_fovs[fov] = idx
 
             if UUID_COL in table.column_names:
@@ -154,10 +160,16 @@ def merge_shards(
     merged_rows = pq.ParquetFile(tmp_all).metadata.num_rows
     if merged_rows != total_rows:
         os.remove(tmp_all)
-        raise ShardMergeError(f"row count mismatch: wrote {merged_rows}, shards sum to {total_rows}")
+        raise ShardMergeError(
+            f"row count mismatch: wrote {merged_rows}, shards sum to {total_rows}"
+        )
     os.replace(tmp_all, all_path)
 
-    plate = pd.concat(plate_parts, ignore_index=True).sort_values(FOV_COL, kind="stable").reset_index(drop=True)
+    plate = (
+        pd.concat(plate_parts, ignore_index=True)
+        .sort_values(FOV_COL, kind="stable")
+        .reset_index(drop=True)
+    )
     if plate[FOV_COL].duplicated().any():
         raise ShardMergeError("duplicate FOV rows in merged plate_cells")
     plate.to_parquet(plate_path, index=False)
@@ -177,19 +189,33 @@ def merge_shards(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--shard-dir", action="append", required=True,
-                    help="Directory searched recursively for shard parquets (repeatable).")
-    ap.add_argument("--out-dir", required=True, help="Where all_cells.parquet / plate_cells.parquet are written.")
-    ap.add_argument("--num-shards", type=int, default=None, help="Expected shard count (optional extra check).")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--shard-dir",
+        action="append",
+        required=True,
+        help="Directory searched recursively for shard parquets (repeatable).",
+    )
+    ap.add_argument(
+        "--out-dir",
+        required=True,
+        help="Where all_cells.parquet / plate_cells.parquet are written.",
+    )
+    ap.add_argument(
+        "--num-shards", type=int, default=None, help="Expected shard count (optional extra check)."
+    )
     args = ap.parse_args(argv)
     try:
         manifest = merge_shards(args.shard_dir, args.out_dir, args.num_shards)
     except ShardMergeError as e:
         print(f"MERGE FAILED: {e}", file=sys.stderr)
         return 1
-    print(f"Merged {manifest['num_shards']} shards: {manifest['total_cells']:,} cells, "
-          f"{manifest['total_fovs']:,} FOVs -> {manifest['all_cells']}")
+    print(
+        f"Merged {manifest['num_shards']} shards: {manifest['total_cells']:,} cells, "
+        f"{manifest['total_fovs']:,} FOVs -> {manifest['all_cells']}"
+    )
     return 0
 
 

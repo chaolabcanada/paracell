@@ -40,7 +40,6 @@ References
 from __future__ import annotations
 
 import atexit
-from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import hashlib
 import importlib
@@ -49,6 +48,7 @@ import inspect
 import os
 import sys
 import types
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Dict, Iterator, List, Optional, Sequence, Tuple, Type
 
 import numpy as np
@@ -65,7 +65,7 @@ from paracell.feature_extraction.dfe import (
     _square_pad_224_gray,
     fcntl,
 )
-from paracell.paradata import Cell, FOV
+from paracell.paradata import FOV, Cell
 from paracell.paralog import get_paralogger
 
 POOL_MODES = ("cls", "cls_patch_mean")
@@ -337,7 +337,9 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         if channel_mode not in CHANNEL_MODES:
             raise ValueError(f"channel_mode must be one of {CHANNEL_MODES}, got {channel_mode!r}")
         if rgb_channels is not None and len(rgb_channels) != 3:
-            raise ValueError(f"rgb_channels must have exactly 3 channel names; got {len(rgb_channels)}")
+            raise ValueError(
+                f"rgb_channels must have exactly 3 channel names; got {len(rgb_channels)}"
+            )
         if model_name is not None:
             self.model_name = model_name
         if not self.model_name:
@@ -377,15 +379,23 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
         if _should_torch_compile(device):
             try:
                 model = torch.compile(model, mode="default", dynamic=True)
-                get_paralogger().info("Compiled TimmViT backbone with torch.compile(mode='default', dynamic=True)")
+                get_paralogger().info(
+                    "Compiled TimmViT backbone with torch.compile(mode='default', dynamic=True)"
+                )
             except Exception as exc:
-                get_paralogger().warning("torch.compile failed for TimmViT (%s); falling back to eager", exc)
+                get_paralogger().warning(
+                    "torch.compile failed for TimmViT (%s); falling back to eager", exc
+                )
         return model
 
     def get_model(self) -> Tuple[torch.nn.Module, torch.device]:
-        return _ModelCache.get(self._cache_key, self._load_model, post_load=self._optimize_loaded_model)
+        return _ModelCache.get(
+            self._cache_key, self._load_model, post_load=self._optimize_loaded_model
+        )
 
-    def set_model_for_testing(self, model: torch.nn.Module, device: Optional[torch.device] = None) -> None:
+    def set_model_for_testing(
+        self, model: torch.nn.Module, device: Optional[torch.device] = None
+    ) -> None:
         """Inject a lightweight model (no network I/O). Mock must map ``(B,3,S,S) -> (B,D)``;
         for ``cls_patch_mean`` it must also expose ``forward_features`` returning
         ``(B, P + N, D)`` tokens and a ``num_prefix_tokens`` attribute (default 1)."""
@@ -478,7 +488,9 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
                 crop = f32_chans[ch_idx][y1 : y2 + 1, x1 : x2 + 1] * mask
                 buf[c_idx, ch_idx] = _square_pad_224_gray(crop, size=size)
 
-    def _build_fov_rgb_crop_buffer(self, cells: Sequence[Cell], f32_chans: List[np.ndarray]) -> np.ndarray:
+    def _build_fov_rgb_crop_buffer(
+        self, cells: Sequence[Cell], f32_chans: List[np.ndarray]
+    ) -> np.ndarray:
         """Build contiguous ``(N_cells, 3, S, S)`` joint 3-plane RGB crops."""
         n_cells = len(cells)
         buf = np.empty((n_cells, 3, self.img_size, self.img_size), dtype=np.float32)
@@ -489,7 +501,9 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
             chunk = max(8, (n_cells + n_workers - 1) // n_workers)
             pool = _get_crop_pool(n_workers)
             futs = [
-                pool.submit(self._fill_rgb_crop_range, buf, cells, f32_chans, s, min(s + chunk, n_cells))
+                pool.submit(
+                    self._fill_rgb_crop_range, buf, cells, f32_chans, s, min(s + chunk, n_cells)
+                )
                 for s in range(0, n_cells, chunk)
             ]
             for fut in futs:
@@ -522,7 +536,9 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
                 crop = img[y1 : y2 + 1, x1 : x2 + 1] * mask
                 buf[c_idx, ch_idx, 0] = _square_pad_224_gray(crop, size=size)
 
-    def _build_fov_crop_buffer(self, cells: Sequence[Cell], f32_chans: List[np.ndarray]) -> np.ndarray:
+    def _build_fov_crop_buffer(
+        self, cells: Sequence[Cell], f32_chans: List[np.ndarray]
+    ) -> np.ndarray:
         """Build contiguous ``(N_cells * N_chans, 1, S, S)`` crops using GIL-releasing threads."""
         n_cells = len(cells)
         n_chans = len(f32_chans)
@@ -534,7 +550,9 @@ class TimmViTFeatureExtractor(CellAnalysisMixin):
             chunk = max(8, (n_cells + n_workers - 1) // n_workers)
             pool = _get_crop_pool(n_workers)
             futs = [
-                pool.submit(self._fill_crop_range, buf, cells, f32_chans, s, min(s + chunk, n_cells))
+                pool.submit(
+                    self._fill_crop_range, buf, cells, f32_chans, s, min(s + chunk, n_cells)
+                )
                 for s in range(0, n_cells, chunk)
             ]
             for fut in futs:
@@ -762,17 +780,25 @@ def _load_openphenom_model(repo_id: str = OPENPHENOM_REPO) -> torch.nn.Module:
                 # Try safetensors first; fall back to BytesIO so torch.load ignores the suffix.
                 try:
                     from safetensors.torch import load_file as _st_load_file
+
                     ckpt = _st_load_file(ckpt_path, device="cpu")
                 except Exception:
                     import io
+
                     with open(ckpt_path, "rb") as _fh:
                         raw_bytes = _fh.read()
                     ckpt = torch.load(io.BytesIO(raw_bytes), map_location="cpu", weights_only=False)
                     del raw_bytes
-                raw_sd = ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt
-                enc_sd = {k[len("encoder."):]: v for k, v in raw_sd.items() if k.startswith("encoder.")}
+                raw_sd = (
+                    ckpt["state_dict"] if isinstance(ckpt, dict) and "state_dict" in ckpt else ckpt
+                )
+                enc_sd = {
+                    k[len("encoder.") :]: v for k, v in raw_sd.items() if k.startswith("encoder.")
+                }
                 if not enc_sd:
-                    raise RuntimeError(f"No 'encoder.*' keys found in OpenPhenom checkpoint {ckpt_path}")
+                    raise RuntimeError(
+                        f"No 'encoder.*' keys found in OpenPhenom checkpoint {ckpt_path}"
+                    )
                 model.encoder.load_state_dict(enc_sd, strict=True)
         except Exception:
             for k in [k for k in sys.modules if k not in before]:
@@ -802,7 +828,9 @@ def _patch_timm_parallel_bias_bug(model: torch.nn.Module) -> int:
         if getattr(blk, "qkv_bias", None) is None or getattr(blk, "mlp_bias", None) is None:
             continue
 
-        def _fixed_forward(self, x: torch.Tensor, attn_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+        def _fixed_forward(
+            self, x: torch.Tensor, attn_mask: Optional[torch.Tensor] = None
+        ) -> torch.Tensor:
             B, N, C = x.shape
             y = self.in_norm(x)
             y = self.in_proj(y)
@@ -924,10 +952,16 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
             try:
                 vit = getattr(getattr(model, "encoder", None), "vit_backbone", None)
                 if vit is not None and hasattr(vit, "forward_features"):
-                    vit.forward_features = torch.compile(vit.forward_features, mode="default", dynamic=True)
-                    get_paralogger().info("Compiled OpenPhenom vit_backbone.forward_features with torch.compile")
+                    vit.forward_features = torch.compile(
+                        vit.forward_features, mode="default", dynamic=True
+                    )
+                    get_paralogger().info(
+                        "Compiled OpenPhenom vit_backbone.forward_features with torch.compile"
+                    )
             except Exception as exc:
-                get_paralogger().warning("torch.compile failed for OpenPhenom (%s); falling back to eager", exc)
+                get_paralogger().warning(
+                    "torch.compile failed for OpenPhenom (%s); falling back to eager", exc
+                )
         return model
 
     def _load_configured_model(self) -> torch.nn.Module:
@@ -968,7 +1002,9 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
             else:
                 os.environ["PARACELL_PURE_BF16"] = prev_env
 
-    def set_model_for_testing(self, model: torch.nn.Module, device: Optional[torch.device] = None) -> None:
+    def set_model_for_testing(
+        self, model: torch.nn.Module, device: Optional[torch.device] = None
+    ) -> None:
         """Inject a mock whose ``predict(x)`` maps ``(B, C, 256, 256) -> (B, 384)`` (or
         ``(B, C, 384)`` / ``(B, C*384)`` when channelwise)."""
         _ModelCache.set(self._cache_key, model, device)
@@ -1029,7 +1065,9 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
             return [c for c in self.channel_subset if c in fov.channels]
         return list(fov.channels.keys())
 
-    def _cell_stack(self, cell: Cell, f32_chans: List[np.ndarray], scales: List[float]) -> np.ndarray:
+    def _cell_stack(
+        self, cell: Cell, f32_chans: List[np.ndarray], scales: List[float]
+    ) -> np.ndarray:
         x1, y1, x2, y2 = cell.bbox
         mask = cell.mask
         out = np.empty((len(f32_chans), self.img_size, self.img_size), dtype=np.float32)
@@ -1077,7 +1115,13 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
             pool = _get_crop_pool(n_workers)
             futs = [
                 pool.submit(
-                    self._fill_stack_range, stacks, cells, f32_chans, scales, s, min(s + chunk, n_cells)
+                    self._fill_stack_range,
+                    stacks,
+                    cells,
+                    f32_chans,
+                    scales,
+                    s,
+                    min(s + chunk, n_cells),
                 )
                 for s in range(0, n_cells, chunk)
             ]
@@ -1104,7 +1148,9 @@ class OpenPhenomFeatureExtractor(CellAnalysisMixin):
         embs = self._run_batched_tensor(tensor)
         return self._embs_to_df(cells, chan_names, embs)
 
-    def _embs_to_df(self, cells: Sequence[Cell], chan_names: Sequence[str], embs: np.ndarray) -> pd.DataFrame:
+    def _embs_to_df(
+        self, cells: Sequence[Cell], chan_names: Sequence[str], embs: np.ndarray
+    ) -> pd.DataFrame:
         if self.return_channelwise_embeddings:
             if embs.shape[1] % len(chan_names) != 0:
                 raise ValueError(

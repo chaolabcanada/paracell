@@ -105,11 +105,11 @@ class FOVTimmViTFeatureExtractor:
             else getattr(self.backbone, "rgb_channels", None)
         )
         if self.rgb_channels is not None and len(self.rgb_channels) != 3:
-            raise ValueError(f"rgb_channels must have exactly 3 channel names; got {len(self.rgb_channels)}")
+            raise ValueError(
+                f"rgb_channels must have exactly 3 channel names; got {len(self.rgb_channels)}"
+            )
         self.rgb_label = (
-            str(rgb_label)
-            if rgb_label is not None
-            else getattr(self.backbone, "rgb_label", "RGB")
+            str(rgb_label) if rgb_label is not None else getattr(self.backbone, "rgb_label", "RGB")
         )
         self.channel_subset = (
             tuple(channel_subset)
@@ -151,7 +151,9 @@ class FOVTimmViTFeatureExtractor:
         n_views = 0
         for ch in chan_names:
             arr = fov.get_processed_channel(plabel="float32", channel=ch)
-            v = _extract_multiscale_views_2d(arr, size=size, tile_grid=self.tile_grid, include_global=self.include_global)
+            v = _extract_multiscale_views_2d(
+                arr, size=size, tile_grid=self.tile_grid, include_global=self.include_global
+            )
             n_views = v.shape[0]
             per_ch_views.append(v)
 
@@ -230,7 +232,11 @@ class FOVTimmViTFeatureExtractor:
                 )
             else:
                 span = len(chan_names) * n_views
-                embs_ch = embs[cursor : cursor + span].reshape(len(chan_names), n_views, embed_dim).mean(axis=1)
+                embs_ch = (
+                    embs[cursor : cursor + span]
+                    .reshape(len(chan_names), n_views, embed_dim)
+                    .mean(axis=1)
+                )
                 cursor += span
                 rec: Dict[str, float] = {}
                 for ch, vec in zip(chan_names, embs_ch):
@@ -389,8 +395,12 @@ class FOVOpenPhenomFeatureExtractor:
 
         per_ch = []
         for arr, hi in zip(f32_chans, scales):
-            v = _extract_multiscale_views_2d(arr, size=size, tile_grid=self.tile_grid, include_global=self.include_global)
-            scaled = np.stack([self.backbone._to_input(v[i], hi) for i in range(v.shape[0])], axis=0)
+            v = _extract_multiscale_views_2d(
+                arr, size=size, tile_grid=self.tile_grid, include_global=self.include_global
+            )
+            scaled = np.stack(
+                [self.backbone._to_input(v[i], hi) for i in range(v.shape[0])], axis=0
+            )
             per_ch.append(scaled)
         # (V, C, 256, 256)
         stacks = np.stack(per_ch, axis=1)
@@ -444,7 +454,9 @@ class FOVOpenPhenomFeatureExtractor:
                     arr, size=size, tile_grid=self.tile_grid, include_global=self.include_global
                 )
                 n_views = v.shape[0]
-                scaled = np.stack([self.backbone._to_input(v[i], hi) for i in range(n_views)], axis=0)
+                scaled = np.stack(
+                    [self.backbone._to_input(v[i], hi) for i in range(n_views)], axis=0
+                )
                 per_ch.append(scaled)
             chunks.append(np.stack(per_ch, axis=1))
             per_fov_meta.append((chan_names, n_views))
@@ -476,7 +488,9 @@ class FOVOpenPhenomFeatureExtractor:
                         rec[f"{self.prefix}__{ch}_Feature_{i + 1}"] = float(val)
                 results.append(rec)
             else:
-                results.append({f"{self.prefix}__Feature_{i + 1}": float(val) for i, val in enumerate(vec)})
+                results.append(
+                    {f"{self.prefix}__Feature_{i + 1}": float(val) for i, val in enumerate(vec)}
+                )
         return results
 
 

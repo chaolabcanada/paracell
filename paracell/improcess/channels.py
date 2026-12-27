@@ -1,11 +1,12 @@
 """A collection of functions for adding types of processed channels."""
 
-from paracell.paradata import FOV
 from paracell.improcess.ops import thresh_img
+from paracell.paradata import FOV
+
 
 def add_thresh_channels(fov: FOV):
     """Ensures all Otsu's thresholded channels are added to the
-    processed channels. Nothing is done if they already exist. 
+    processed channels. Nothing is done if they already exist.
     All thresholded channels have the label `thresh`.
 
     Args:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from paracell.batch_correction import (
     combat_eb_correct,
@@ -34,7 +33,10 @@ def _make_synthetic_batch_data(n_per_batch: int = 120, d: int = 32, seed: int = 
         b_mult = rng.uniform(0.9, 1.1, size=d) * mult_scale
         xb_list, yb_list, cb_list = [], [], []
         for ci in range(3):
-            xb_list.append((centers[ci][None, :] + rng.normal(scale=0.8, size=(n_c, d))) * b_mult[None, :] + b_shift[None, :])
+            xb_list.append(
+                (centers[ci][None, :] + rng.normal(scale=0.8, size=(n_c, d))) * b_mult[None, :]
+                + b_shift[None, :]
+            )
             yb_list.append(np.full(n_c, 0 if ci == 0 else 1, dtype=int))
             cb_list.append(np.full(n_c, ci == 0, dtype=bool))
         X_parts.append(np.vstack(xb_list))
@@ -59,7 +61,9 @@ def test_all_six_methods_remove_batch_effect_and_preserve_finiteness():
     Z_zca = control_zca_cor_correct(X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, reg=0.1)
     Z_cb = combat_eb_correct(X, batches=batches)
     Z_hm = harmony_correct(X, batches=batches, n_pcs=20, seed=42)
-    Z_zh = zca_cor_then_harmony_correct(X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, n_pcs=20, seed=42)
+    Z_zh = zca_cor_then_harmony_correct(
+        X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, n_pcs=20, seed=42
+    )
 
     for name, Z in [
         ("raw", Z_raw),
@@ -77,7 +81,9 @@ def test_all_six_methods_remove_batch_effect_and_preserve_finiteness():
     mad_probe = compute_batch_probe_auroc(Z_mad[ctrl], batches[ctrl], seed=42)
     zca_probe = compute_batch_probe_auroc(Z_zca[ctrl], batches[ctrl], seed=42)
     # Exact plate centering (kappa=0) when batch controls are abundant removes additive shift completely
-    Z_zca_exact = control_zca_cor_correct(X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, reg=0.1, kappa=0.0)
+    Z_zca_exact = control_zca_cor_correct(
+        X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, reg=0.1, kappa=0.0
+    )
     zca_exact_probe = compute_batch_probe_auroc(Z_zca_exact[ctrl], batches[ctrl], seed=42)
     hm_probe = compute_batch_probe_auroc(Z_hm[ctrl], batches[ctrl], seed=42)
     cb_probe = compute_batch_probe_auroc(Z_cb[ctrl], batches[ctrl], seed=42)
@@ -89,14 +95,20 @@ def test_all_six_methods_remove_batch_effect_and_preserve_finiteness():
     assert hm_probe < raw_probe - 0.25
     assert cb_probe < raw_probe - 0.25
 
-    Z_mad_zca = per_plate_mad_then_zca_cor_correct(X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, reg=0.1)
-    Z_mad_zh = mad_zca_then_harmony_correct(X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, n_pcs=20, seed=42)
+    Z_mad_zca = per_plate_mad_then_zca_cor_correct(
+        X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, reg=0.1
+    )
+    Z_mad_zh = mad_zca_then_harmony_correct(
+        X, batches=batches, ctrl_mask=ctrl, fit_mask=fit_mask, n_pcs=20, seed=42
+    )
     assert Z_mad_zca.shape[0] == len(X) and np.all(np.isfinite(Z_mad_zca))
     assert Z_mad_zh.shape[0] == len(X) and np.all(np.isfinite(Z_mad_zh))
     assert compute_batch_probe_auroc(Z_mad_zca[ctrl], batches[ctrl], seed=42) < 0.75
 
     # Inductive per_plate_mad_then_zca_cor must also have exact 0.0 historical drift
-    Z_mz_before = per_plate_mad_then_zca_cor_correct(X[fit_mask], batches[fit_mask], ctrl[fit_mask], reg=0.1)
+    Z_mz_before = per_plate_mad_then_zca_cor_correct(
+        X[fit_mask], batches[fit_mask], ctrl[fit_mask], reg=0.1
+    )
     d_mz = compute_historical_drift(Z_mz_before, Z_mad_zca[fit_mask])
     assert d_mz["pairwise_sim_mae"] == 0.0 and d_mz["mean_cosine_drift"] == 0.0
 
@@ -126,7 +138,9 @@ def test_inductive_methods_have_strictly_zero_historical_drift_while_transductiv
     assert d_hm["pairwise_sim_mae"] > 1e-4
 
     # Inductive train-only Harmony projection works cleanly without refitting on batch_2
-    Z_tr, Z_te = harmony_train_only_project(X[tr_mask], batches[tr_mask], X[~tr_mask], n_pcs=20, seed=7)
+    Z_tr, Z_te = harmony_train_only_project(
+        X[tr_mask], batches[tr_mask], X[~tr_mask], n_pcs=20, seed=7
+    )
     assert Z_tr.shape == (int(tr_mask.sum()), 20)
     assert Z_te.shape == (int((~tr_mask).sum()), 20)
     assert np.all(np.isfinite(Z_tr)) and np.all(np.isfinite(Z_te))

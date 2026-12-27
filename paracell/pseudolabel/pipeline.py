@@ -3,10 +3,11 @@ File that runs the Paracell feature extraction and then pseudolabelling.
 """
 
 import os
-from paracell.paralog import get_paralogger
+
 from paracell.config import AnalysisPipelineConfig
+from paracell.paralog import get_paralogger
 from paracell.pipeline import run_analysis
-from paracell.pseudolabel import pseudolabel, fprocess
+from paracell.pseudolabel import fprocess, pseudolabel
 from paracell.pseudolabel.config import PseudolabelConfig
 from paracell.pseudolabel.pseudolabel_fe import PseudolabelIntensityAnalysis
 
@@ -28,7 +29,7 @@ def run_paracell_analysis(config: PseudolabelConfig):
             n_workers=config.n_workers,
             analyses=analyses,
             illumination_correction_config=run.illumination_correction_config,
-            segmentation_config=config.segmentation_config
+            segmentation_config=config.segmentation_config,
         )
 
         run_analysis(pipeline_config)

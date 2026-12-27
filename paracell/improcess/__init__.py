@@ -1,2 +1,3 @@
-import paracell.improcess.ops
-import paracell.improcess.manipulation
+from paracell.improcess import manipulation, ops
+
+__all__ = ["manipulation", "ops"]
