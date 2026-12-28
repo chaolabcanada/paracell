@@ -9,12 +9,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import pytest
 
 from paracell.pipeline import run_quality_control
 
 
-def _make_synthetic_plate_dir(root: Path, n_wells: int = 3, sites_per_well: int = 3, n_eng: int = 40, n_deep: int = 64) -> Path:
+def _make_synthetic_plate_dir(
+    root: Path, n_wells: int = 3, sites_per_well: int = 3, n_eng: int = 40, n_deep: int = 64
+) -> Path:
     rng = np.random.default_rng(123)
     root.mkdir(parents=True, exist_ok=True)
     wells = [f"a{i + 1:02d}" for i in range(n_wells)]
@@ -30,15 +31,19 @@ def _make_synthetic_plate_dir(root: Path, n_wells: int = 3, sites_per_well: int 
             else:
                 n_cells = 12 + wi * 3 + s
             if n_cells == 0:
-                df_c = pd.DataFrame({
-                    "METADATA__FOV_Prefix": pd.Series([], dtype="object"),
-                    "METADATA__OutlineIdx": pd.Series([], dtype="int64"),
-                    **{c: pd.Series([], dtype="float64") for c in eng_cols},
-                })
-                df_d = pd.DataFrame({
-                    "METADATA__OutlineIdx": pd.Series([], dtype="int64"),
-                    **{c: pd.Series([], dtype="float32") for c in deep_cols},
-                })
+                df_c = pd.DataFrame(
+                    {
+                        "METADATA__FOV_Prefix": pd.Series([], dtype="object"),
+                        "METADATA__OutlineIdx": pd.Series([], dtype="int64"),
+                        **{c: pd.Series([], dtype="float64") for c in eng_cols},
+                    }
+                )
+                df_d = pd.DataFrame(
+                    {
+                        "METADATA__OutlineIdx": pd.Series([], dtype="int64"),
+                        **{c: pd.Series([], dtype="float32") for c in deep_cols},
+                    }
+                )
             else:
                 eng_mat = rng.normal(loc=float(wi + 1), scale=0.5, size=(n_cells, n_eng))
                 if wi == 1 and s == 2:
@@ -48,18 +53,24 @@ def _make_synthetic_plate_dir(root: Path, n_wells: int = 3, sites_per_well: int 
                     eng_mat[0, 1] = np.nan
                 df_c = pd.concat(
                     [
-                        pd.DataFrame({
-                            "METADATA__FOV_Prefix": [prefix] * n_cells,
-                            "METADATA__OutlineIdx": np.arange(1, n_cells + 1, dtype=np.int64),
-                        }),
+                        pd.DataFrame(
+                            {
+                                "METADATA__FOV_Prefix": [prefix] * n_cells,
+                                "METADATA__OutlineIdx": np.arange(1, n_cells + 1, dtype=np.int64),
+                            }
+                        ),
                         pd.DataFrame(eng_mat, columns=eng_cols),
                     ],
                     axis=1,
                 )
-                deep_mat = rng.normal(loc=-float(wi), scale=0.25, size=(n_cells, n_deep)).astype(np.float32)
+                deep_mat = rng.normal(loc=-float(wi), scale=0.25, size=(n_cells, n_deep)).astype(
+                    np.float32
+                )
                 df_d = pd.concat(
                     [
-                        pd.DataFrame({"METADATA__OutlineIdx": np.arange(1, n_cells + 1, dtype=np.int64)}),
+                        pd.DataFrame(
+                            {"METADATA__OutlineIdx": np.arange(1, n_cells + 1, dtype=np.int64)}
+                        ),
                         pd.DataFrame(deep_mat, columns=deep_cols),
                     ],
                     axis=1,

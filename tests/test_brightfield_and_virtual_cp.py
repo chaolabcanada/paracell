@@ -189,7 +189,9 @@ def test_assess_brightfield_qc_flags_low_contrast_and_low_yield():
 # 2. Virtual Cell Painting architecture, loss, inference modes, and trainer
 # ---------------------------------------------------------------------------
 def test_virtual_cp_unet_forward_and_loss():
-    model = VirtualCPUNet(encoder_name="resnet34", in_chans=5, out_chans=5, pretrained_encoder=False)
+    model = VirtualCPUNet(
+        encoder_name="resnet34", in_chans=5, out_chans=5, pretrained_encoder=False
+    )
     x = torch.rand(2, 5, 64, 64)
     y = torch.rand(2, 5, 64, 64)
     pred = model(x)
@@ -382,7 +384,10 @@ def test_compartment_analysis_backward_compat_and_virtual_dna():
         CompartmentAnalysis().analyze_cell(fov_bf.cells[0], fov_bf)
 
     # Opt-in skip_missing_nuclear=True returns False cleanly without raising
-    assert CompartmentAnalysis(skip_missing_nuclear=True).analyze_cell(fov_bf.cells[0], fov_bf) is False
+    assert (
+        CompartmentAnalysis(skip_missing_nuclear=True).analyze_cell(fov_bf.cells[0], fov_bf)
+        is False
+    )
 
     # Adding Virt_DNA automatically unlocks CompartmentAnalysis!
     vdna = np.zeros((64, 64), dtype=np.uint16)
@@ -460,7 +465,9 @@ def test_config_virtual_staining_roundtrip_and_fov_pipeline_hook(tmp_path: Path)
 
     tr = VirtualCPTranslator(tile_mode="quadrant", cache_key="test_pipe_vcp")
     tr.set_model_for_testing(_TinyVirtualCP(5, 5), device=torch.device("cpu"))
-    op_bb = OpenPhenomFeatureExtractor(return_channelwise_embeddings=True, intensity_scaling="direct_01")
+    op_bb = OpenPhenomFeatureExtractor(
+        return_channelwise_embeddings=True, intensity_scaling="direct_01"
+    )
     op_bb.img_size = 32
     op_bb.set_model_for_testing(_TinyChannelwiseOP(dim=4), device=torch.device("cpu"))
     fov_op = FOVOpenPhenomFeatureExtractor(backbone=op_bb, tile_grid=2, include_global=False)
@@ -505,9 +512,9 @@ def test_oas_grouped_zca_and_density_r2_and_orth_soft_zca():
     Z_before = control_zca_cor_correct(
         X[fit_m], batches[fit_m], ctrl[fit_m], reg="oas", groups=groups[fit_m]
     )
-    Z_after = control_zca_cor_correct(
-        X, batches, ctrl, fit_mask=fit_m, reg="oas", groups=groups
-    )[fit_m]
+    Z_after = control_zca_cor_correct(X, batches, ctrl, fit_mask=fit_m, reg="oas", groups=groups)[
+        fit_m
+    ]
     # Because group "widefield" had fit_m subset, drift is identically 0.0!
     drift = compute_historical_drift(Z_before, Z_after)
     assert drift["pairwise_sim_mae"] == 0.0
@@ -624,7 +631,9 @@ def test_timm_parallel_scaling_block_bias_patch_and_cache_isolation():
         q = blk.q_norm(q.view(2, 4, 2, 4)).transpose(1, 2)
         k = blk.k_norm(k.view(2, 4, 2, 4)).transpose(1, 2)
         v = v.view(2, 4, 2, 4).transpose(1, 2)
-        x_attn = blk.attn_out_proj(F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(2, 4, 8))
+        x_attn = blk.attn_out_proj(
+            F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(2, 4, 8)
+        )
         out_ref = x + x_attn + blk.mlp_out_proj(blk.mlp_act(x_mlp))
 
     assert not torch.allclose(out_buggy, out_ref, atol=1e-3)

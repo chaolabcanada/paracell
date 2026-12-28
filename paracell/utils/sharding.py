@@ -6,7 +6,7 @@ them on login nodes and CI machines.
 
 from __future__ import annotations
 
-from typing import List, Optional, Sequence
+from typing import List, Sequence
 
 import numpy as np
 import pandas as pd
@@ -16,7 +16,11 @@ def validate_shard(shard_idx: int, num_shards: int) -> None:
     """Raises ValueError unless 0 <= shard_idx < num_shards and num_shards >= 1."""
     if not isinstance(num_shards, int) or isinstance(num_shards, bool) or num_shards < 1:
         raise ValueError(f"num_shards must be an integer >= 1, got {num_shards!r}")
-    if not isinstance(shard_idx, int) or isinstance(shard_idx, bool) or not (0 <= shard_idx < num_shards):
+    if (
+        not isinstance(shard_idx, int)
+        or isinstance(shard_idx, bool)
+        or not (0 <= shard_idx < num_shards)
+    ):
         raise ValueError(f"shard_idx must be an integer in [0, {num_shards}), got {shard_idx!r}")
 
 
@@ -59,10 +63,16 @@ def aggregate_fov_cells(all_cells_df, backend: str = "auto") -> pd.DataFrame:
         if hasattr(all_cells_df, "to_pandas"):
             all_cells_df = all_cells_df.to_pandas()
         else:
-            raise TypeError(f"Expected pandas.DataFrame or Arrow/Polars table, got {type(all_cells_df)!r}")
+            raise TypeError(
+                f"Expected pandas.DataFrame or Arrow/Polars table, got {type(all_cells_df)!r}"
+            )
 
     num_df = all_cells_df.select_dtypes(include=[np.number]).copy()
-    obj_cols = [c for c in all_cells_df.columns if c not in num_df.columns and not c.startswith("METADATA__")]
+    obj_cols = [
+        c
+        for c in all_cells_df.columns
+        if c not in num_df.columns and not c.startswith("METADATA__")
+    ]
     for col in obj_cols:
         converted = pd.to_numeric(all_cells_df[col], errors="coerce")
         if converted.notna().any():
@@ -73,7 +83,9 @@ def aggregate_fov_cells(all_cells_df, backend: str = "auto") -> pd.DataFrame:
 
     fov_cells = numeric_only.groupby("METADATA__FOV_Prefix").mean(numeric_only=True)
     column_ordering = [
-        "METADATA__FOV_Prefix", "METADATA__Cell_Count", "METADATA__Cell_Count_Filtered",
+        "METADATA__FOV_Prefix",
+        "METADATA__Cell_Count",
+        "METADATA__Cell_Count_Filtered",
         *fov_cells.columns,
     ]
     fov_cells["METADATA__Cell_Count"] = all_cells_df.groupby("METADATA__FOV_Prefix").size()

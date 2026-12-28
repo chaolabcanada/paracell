@@ -1,6 +1,7 @@
 """
 Utilities for regenerating analysis metadata such as plate.json and _imdata.json.
 """
+
 import csv
 import json
 import os
@@ -24,7 +25,7 @@ def well_from_fov_prefix(fov_prefix: str, plate_type: PlateType) -> str:
     """
 
     if plate_type == "chao_lab":
-        well = fov_prefix[:fov_prefix.index("--")]
+        well = fov_prefix[: fov_prefix.index("--")]
     elif plate_type == "cell_painting":
         well = fov_prefix.rsplit("_", 2)[1]
     else:
@@ -93,20 +94,16 @@ def get_fov_uuid(
     # Try getting it from the old plate.json
     if fov_uuid is None:
         fov_uuid = fov_prefix_to_uuid.get(fov_prefix, None)
-    elif (fov_prefix in fov_prefix_to_uuid
-          and fov_prefix_to_uuid[fov_prefix] != fov_uuid):
+    elif fov_prefix in fov_prefix_to_uuid and fov_prefix_to_uuid[fov_prefix] != fov_uuid:
         logger.warning(
             "FOV %s UUID in cells.csv differs from that of plate.json. "
             "The cells.csv FOV UUID is prioritized.",
-            fov_prefix
+            fov_prefix,
         )
 
     # None found so generate one.
     if fov_uuid is None:
-        logger.warning(
-            "No UUID found for FOV %s.",
-            fov_prefix
-        )
+        logger.warning("No UUID found for FOV %s.", fov_prefix)
         fov_uuid = str(uuid.uuid4())
 
     return fov_uuid
@@ -128,8 +125,7 @@ def _update_cells_csv_prefix(csv_path: str, new_prefix: str) -> None:
                 prefix_idx = header.index("METADATA__FOV_Prefix")
             except ValueError:
                 logger.warning(
-                    "METADATA__FOV_Prefix column missing in %s. Skipping prefix update.",
-                    csv_path
+                    "METADATA__FOV_Prefix column missing in %s. Skipping prefix update.", csv_path
                 )
                 return
 
@@ -235,10 +231,7 @@ def rename_plate(
     plate_dict["METADATA__Name"] = new_plate_name
 
     if plate_type != "cell_painting":
-        logger.info(
-            "rename_plate only updates METADATA__Name for %s plates.",
-            plate_type
-        )
+        logger.info("rename_plate only updates METADATA__Name for %s plates.", plate_type)
         return plate_dict
 
     rename_ops = []
@@ -257,14 +250,11 @@ def rename_plate(
             try:
                 _, prefix_well, site = old_prefix.rsplit("_", 2)
             except ValueError as exc:
-                raise ValueError(
-                    f"Invalid cell_painting prefix format: {old_prefix}"
-                ) from exc
+                raise ValueError(f"Invalid cell_painting prefix format: {old_prefix}") from exc
 
             if well_name and prefix_well != well_name:
                 logger.warning(
-                    "Prefix well mismatch for %s: %s != %s.",
-                    old_prefix, prefix_well, well_name
+                    "Prefix well mismatch for %s: %s != %s.", old_prefix, prefix_well, well_name
                 )
 
             if well_name:
@@ -322,13 +312,15 @@ def rename_plate(
             if new_imdata_path is not None:
                 fov["METADATA__ImageLevelOutputPath"] = new_imdata_path
 
-            fov_updates.append({
-                "old_prefix": old_prefix,
-                "new_prefix": new_prefix,
-                "csv_path": new_csv_path,
-                "seg_path": new_seg_path,
-                "imdata_path": new_imdata_path,
-            })
+            fov_updates.append(
+                {
+                    "old_prefix": old_prefix,
+                    "new_prefix": new_prefix,
+                    "csv_path": new_csv_path,
+                    "seg_path": new_seg_path,
+                    "imdata_path": new_imdata_path,
+                }
+            )
 
     for old_path, new_path in rename_ops:
         if os.path.exists(new_path):
@@ -404,7 +396,6 @@ def regenerate_plate_json(
         logger.warning("Missing plate.json or plate uuid. Regenerating.")
         plate_uuid = str(uuid.uuid4())
 
-
     old_wells = old_plate_dict["Wells"] if "Wells" in old_plate_dict else []
     for well_name in old_wells:
         well_name_to_uuid[well_name["METADATA__Name"]] = well_name["METADATA__UUID"]
@@ -443,15 +434,11 @@ def regenerate_plate_json(
             im_data_path = None
 
         if well_name_to_uuid.get(well_name, None) is None:
-            logger.warning(
-                "UUID not found for well %s. Creating a new one.",
-                well_name
-            )
+            logger.warning("UUID not found for well %s. Creating a new one.", well_name)
             well_uuid = str(uuid.uuid4())
             well_name_to_uuid[well_name] = well_uuid
         else:
             well_uuid = well_name_to_uuid[well_name]
-
 
         wells[well_name][fov_prefix] = {
             "METADATA__UUID": fov_uuid,
@@ -461,9 +448,8 @@ def regenerate_plate_json(
             "METADATA__CSVOutputPath": cells_csv_path,
             "METADATA__SegOutputPath": os.path.join(parent_dir, seg_file),
             "METADATA__Well": well_uuid,
-            "METADATA__Plate": plate_uuid
+            "METADATA__Plate": plate_uuid,
         }
-
 
     # Generate the final plate dict.
     plate_dict = {
@@ -480,7 +466,7 @@ def regenerate_plate_json(
             "METADATA__UUID": well_name_to_uuid[well_name],
             "METADATA__Name": well_name,
             "METADATA__Location": i,
-            "FOVs": list(fovs.values())
+            "FOVs": list(fovs.values()),
         }
 
         well_dicts.append(well_dict)

@@ -1,25 +1,30 @@
 # Author: David Nguyen
 # Date: July 4, 2024
 
-import os
+import glob
 import logging
-from joblib import delayed, Parallel
+import os
 from typing import List
 
-import torch
-import glob
-from tqdm import tqdm
 import pandas as pd
+import torch
+from joblib import Parallel, delayed
+from tqdm import tqdm
 
-from paracell.paradata import Cell, Well, Plate, FOV
-from paracell.manager import FOVManager
 import paracell.paracell_io as pclio
-from paracell.segmentation.segmentors import DefaultCellposeSegmentor, CellposeLoadSegmentor
 from paracell.improcess.maskremover import export_filtered_dat
+from paracell.manager import FOVManager
+from paracell.paradata import FOV, Cell, Plate, Well
 from paracell.paralog import get_paralogger
+from paracell.segmentation.segmentors import CellposeLoadSegmentor, DefaultCellposeSegmentor
+
 
 def filter_fov_gfp_pos(
-    fov: FOV, segmentor: DefaultCellposeSegmentor, fitc_average_threshold: float, save_gui_data: bool, save_cl_flows: bool
+    fov: FOV,
+    segmentor: DefaultCellposeSegmentor,
+    fitc_average_threshold: float,
+    save_gui_data: bool,
+    save_cl_flows: bool,
 ) -> None:
     """Filter out cells with FITC mean intensity below a certain threshold.
 
@@ -45,10 +50,8 @@ def filter_fov_gfp_pos(
 
         if avg_intensity < 3e4:
             logger.warning(
-                "Unusually dim Cyan channel in FOV %s. Ensure it's not empty!",
-                fov.prefix
+                "Unusually dim Cyan channel in FOV %s. Ensure it's not empty!", fov.prefix
             )
-
 
     neg_indices = []
 
@@ -63,7 +66,12 @@ def filter_fov_gfp_pos(
         cell.deallocate()
 
     # Save the new dat to a _filtered_seg.npy file in the same directory as the original _seg.npy file
-    export_filtered_dat(fov=fov, outline_mask_num=neg_indices, save_gui_data=save_gui_data, save_cl_flows=save_cl_flows)
+    export_filtered_dat(
+        fov=fov,
+        outline_mask_num=neg_indices,
+        save_gui_data=save_gui_data,
+        save_cl_flows=save_cl_flows,
+    )
     torch.cuda.empty_cache()
     fov.deallocate()
 
@@ -93,7 +101,9 @@ def pseudolabel_gfp_plus(
 
         # use joblib to parallelize function execution
         Parallel(n_jobs=n_jobs)(
-            delayed(filter_fov_gfp_pos)(fov, segmentor, fitc_average_threshold, save_gui_data, save_cl_flows)
+            delayed(filter_fov_gfp_pos)(
+                fov, segmentor, fitc_average_threshold, save_gui_data, save_cl_flows
+            )
             for fov in well.fovs
         )
 
@@ -117,7 +127,7 @@ def calculate_threshold(
 
     Returns:
         float: Threshold value for GFP+ cells
-    
+
     Additional Notes:
         - FOVs where Cyan is dimmer than FITC in total are ignored.\
         This likely indicates an abnormality.
@@ -130,7 +140,9 @@ def calculate_threshold(
 
         logger.debug(
             "Found %d CSV files in %s matching the target well %s.",
-            len(csv_files), target_plate_dir, well
+            len(csv_files),
+            target_plate_dir,
+            well,
         )
 
         for file in csv_files:
@@ -138,7 +150,7 @@ def calculate_threshold(
             fov = FOV(fov_prefix)
             fov.set_parent_path(raw_img_dir)
             fov.load_channels()
-            
+
             cyan_sum = fov.get_channel("Cyan").sum()
             fitc_sum = fov.get_channel("FITC").sum()
 

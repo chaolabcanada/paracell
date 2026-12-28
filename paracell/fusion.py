@@ -18,7 +18,7 @@ reference/training wells (`fit_unlab_mask`) — ZERO test labels are ever touche
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -27,10 +27,10 @@ from sklearn.svm import LinearSVC
 
 from paracell.batch_correction import oas_correlation_shrinkage
 
-
 # ---------------------------------------------------------------------------
 # Low-level linear algebra helpers
 # ---------------------------------------------------------------------------
+
 
 def l2_normalize(X: np.ndarray, eps: float = 1e-8) -> np.ndarray:
     X = np.asarray(X, dtype=np.float32)
@@ -72,7 +72,9 @@ class FastZCAWhitener:
         self.l2_norm = bool(l2_norm)
         self.clip = float(clip)
         if shrinkage_mode not in ("additive", "convex"):
-            raise ValueError(f"shrinkage_mode must be 'additive' or 'convex'; got {shrinkage_mode!r}")
+            raise ValueError(
+                f"shrinkage_mode must be 'additive' or 'convex'; got {shrinkage_mode!r}"
+            )
         self.shrinkage_mode = shrinkage_mode
 
     def fit(self, X_ctrl: np.ndarray) -> "FastZCAWhitener":
@@ -92,7 +94,7 @@ class FastZCAWhitener:
         if d > n:
             # Thin SVD on (n, d): R = (Z^T Z)/n = V diag(s^2/n) V^T
             _, S, Vt = np.linalg.svd(Z, full_matrices=False)
-            eigvals = (S ** 2) / max(n, 1)
+            eigvals = (S**2) / max(n, 1)
             lam = oas_correlation_shrinkage(eigvals, n0=n, p=d) if use_oas else float(self.reg)
             self.lam_ = float(lam)
             self.mode_ = "dual"
@@ -179,6 +181,7 @@ class CompactPCA:
 # A. Unsupervised Modality Signal-to-Noise Estimators (ZERO test labels!)
 # ---------------------------------------------------------------------------
 
+
 def compute_unsupervised_weights(
     blocks: Dict[str, np.ndarray],
     ctrl_mask: np.ndarray,
@@ -244,7 +247,7 @@ def compute_unsupervised_weights(
 
         # Effective rank (participation ratio) of perturbation covariance
         s1 = float(ep.sum())
-        s2 = float((ep ** 2).sum()) + 1e-12
+        s2 = float((ep**2).sum()) + 1e-12
         r_eff = (s1 * s1) / s2
         rank_scores[name] = math.sqrt(max(1.0, r_eff))
 
@@ -269,6 +272,7 @@ def compute_unsupervised_weights(
 # B. Early, Cross-Modal Whitened, Orthogonal Residual, and RCCA Fusion
 # ---------------------------------------------------------------------------
 
+
 def fuse_early_weighted(
     blocks: Dict[str, np.ndarray],
     weights: Optional[Dict[str, float]] = None,
@@ -280,7 +284,11 @@ def fuse_early_weighted(
     else:
         tot = sum(max(0.0, float(weights.get(k, 0.0))) for k in keys)
         w = {k: max(0.0, float(weights.get(k, 0.0))) / max(tot, 1e-12) for k in keys}
-    parts = [np.asarray(blocks[k], dtype=np.float32) * np.float32(math.sqrt(w[k])) for k in keys if w[k] > 0]
+    parts = [
+        np.asarray(blocks[k], dtype=np.float32) * np.float32(math.sqrt(w[k]))
+        for k in keys
+        if w[k] > 0
+    ]
     return l2_normalize(np.concatenate(parts, axis=1))
 
 
@@ -497,8 +505,12 @@ def fuse_rcca(
         return Z_con
 
     # Unique residuals orthogonal to consensus
-    A_uniq = compute_orthogonal_residual(Z_con, block_a, fit_mask, fit_ctrl_mask, ridge=1.0, reg=reg_zca)
-    B_uniq = compute_orthogonal_residual(Z_con, block_b, fit_mask, fit_ctrl_mask, ridge=1.0, reg=reg_zca)
+    A_uniq = compute_orthogonal_residual(
+        Z_con, block_a, fit_mask, fit_ctrl_mask, ridge=1.0, reg=reg_zca
+    )
+    B_uniq = compute_orthogonal_residual(
+        Z_con, block_b, fit_mask, fit_ctrl_mask, ridge=1.0, reg=reg_zca
+    )
     return l2_normalize(
         np.concatenate(
             [
@@ -514,6 +526,7 @@ def fuse_rcca(
 # ---------------------------------------------------------------------------
 # C. Similarity / Graph-Level Fusion (Zero-Label for Retrieval & Graph SSL)
 # ---------------------------------------------------------------------------
+
 
 def fuse_similarity_zscore(
     sims: Dict[str, np.ndarray],
@@ -579,6 +592,7 @@ def fuse_similarity_rrf(
 # ---------------------------------------------------------------------------
 # D. Supervised Zero-Leakage LOPO-CV Modality-Aware Fusion (for cpg0028)
 # ---------------------------------------------------------------------------
+
 
 def choose_youden_threshold(y: np.ndarray, p: np.ndarray) -> float:
     """Choose classification threshold maximizing balanced accuracy (Youden J) on training OOF."""
@@ -713,7 +727,10 @@ def fit_lopo_simplex_stack(
     best_oof_blend = np.zeros(len(y_train), dtype=np.float64)
     for ws in grid:
         blend = sum(w * z_oof[k] for w, k in zip(ws, keys))
-        aucs = [float(roc_auc_score(y_train[plates_train == p], blend[plates_train == p])) for p in uniq_p]
+        aucs = [
+            float(roc_auc_score(y_train[plates_train == p], blend[plates_train == p]))
+            for p in uniq_p
+        ]
         m_auc = float(np.mean(aucs))
         if m_auc > best_auc + 1e-9:
             best_auc = m_auc
@@ -778,7 +795,9 @@ def fit_lopo_mkl_block_ridge(
     w1_best = best_cfg[f"w_{k1}"]
     w0_best = best_cfg[f"w_{k0}"]
     Z_best = l2_normalize(
-        np.concatenate([Z0 * np.float32(math.sqrt(w0_best)), Z1 * np.float32(math.sqrt(w1_best))], axis=1)
+        np.concatenate(
+            [Z0 * np.float32(math.sqrt(w0_best)), Z1 * np.float32(math.sqrt(w1_best))], axis=1
+        )
     )
     final_clf = LogisticRegression(
         C=best_cfg["C"], class_weight="balanced", max_iter=2000, solver="lbfgs", random_state=42

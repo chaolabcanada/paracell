@@ -1,27 +1,23 @@
 """Test suite for ops."""
 
 import numpy as np
+
 from paracell.improcess import ops
+
 
 class TestThreshImg:
     """Test suite for the `thresh_img` fn."""
+
     def test_grayscale_img(self):
         """
         Test on a grayscale image with two brightness groups.
         Ie the dark background and a brighter foreground.
         """
 
-        img = np.array([
-            [1, 10, 53],
-            [0, 67, 88],
-            [1, 5, 76]], dtype=np.uint16)
+        img = np.array([[1, 10, 53], [0, 67, 88], [1, 5, 76]], dtype=np.uint16)
 
         # The bright patch of pixels.
-        expected = np.array([
-            [0, 0, 1],
-            [0, 1, 1],
-            [0, 0, 1]
-        ])
+        expected = np.array([[0, 0, 1], [0, 1, 1], [0, 0, 1]])
         actual = ops.thresh_img(img)
 
         assert np.array_equal(actual, expected), "Unexpected thresholded image."
@@ -29,32 +25,16 @@ class TestThreshImg:
     def test_coloured_img(self):
         """Test on an image with colours, ie 3d shape."""
 
-        chan_red = [
-            [10, 78, 3],
-            [255, 5, 89],
-            [16, 5, 2]
-        ]
+        chan_red = [[10, 78, 3], [255, 5, 89], [16, 5, 2]]
 
-        chan_green = [
-            [0, 255, 2],
-            [80, 150, 90],
-            [0, 200, 5]
-        ]
+        chan_green = [[0, 255, 2], [80, 150, 90], [0, 200, 5]]
 
-        chan_blue = [
-            [10, 0, 19],
-            [0, 0, 80],
-            [25, 0, 13]
-        ]
+        chan_blue = [[10, 0, 19], [0, 0, 80], [25, 0, 13]]
 
         np_chans = [np.array(x, dtype=np.uint8) for x in [chan_red, chan_green, chan_blue]]
         img = np.stack(np_chans, axis=-1)
 
-        expected = np.array([
-            [0, 1, 0],
-            [1, 1, 1],
-            [0, 1, 0]
-        ])
+        expected = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]])
         actual = ops.thresh_img(img)
 
         assert np.array_equal(actual, expected), "Unexpected thresholded image."

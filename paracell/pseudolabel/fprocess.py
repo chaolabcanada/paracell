@@ -1,10 +1,11 @@
-from typing import Tuple, List, Union
 import glob
+import math
 import os
 import random
-import math
-import cv2
 from datetime import datetime
+from typing import List, Tuple
+
+import cv2
 from joblib import Parallel, delayed
 
 
@@ -29,9 +30,7 @@ def merge_and_export_image(red: str, green: str, blue: str, output_folder: str):
 
     cv2.imwrite(os.path.join(output_folder, target_name), im)
 
-    print(
-        "Exported", os.path.join(output_folder, os.path.basename(red)), datetime.now()
-    )
+    print("Exported", os.path.join(output_folder, os.path.basename(red)), datetime.now())
 
     del im, red_im, green_im, blue_im
 
@@ -123,9 +122,7 @@ def get_fov_prefix(fpath):
     return basename
 
 
-def get_image_label_pairs(
-    dir: str, filtered: bool = False
-) -> Tuple[List[str], List[str]]:
+def get_image_label_pairs(dir: str, filtered: bool = False) -> Tuple[List[str], List[str]]:
     """Get image-label pairs from a directory.
 
     Args:
@@ -138,17 +135,17 @@ def get_image_label_pairs(
     files = glob.glob(os.path.join(dir, "*.tif"))
 
     if not filtered:
-        labels_files = glob.glob(os.path.join(dir, "*_seg.npy")) + glob.glob(os.path.join(dir, "*_seg.npz"))
+        labels_files = glob.glob(os.path.join(dir, "*_seg.npy")) + glob.glob(
+            os.path.join(dir, "*_seg.npz")
+        )
     else:
-        labels_files = glob.glob(os.path.join(dir, "*_filtered_seg.npy")) + glob.glob(os.path.join(dir, "*_filtered_seg.npz"))
+        labels_files = glob.glob(os.path.join(dir, "*_filtered_seg.npy")) + glob.glob(
+            os.path.join(dir, "*_filtered_seg.npz")
+        )
 
     # Get ones with matching prefixes (FOV-specific)
-    prefixes_with_files = [
-        get_fov_prefix(fpath) for fpath in files if "flow" not in fpath
-    ]
-    prefixes_with_labels = [
-        get_fov_prefix(fpath) for fpath in labels_files if "flow" not in fpath
-    ]
+    prefixes_with_files = [get_fov_prefix(fpath) for fpath in files if "flow" not in fpath]
+    prefixes_with_labels = [get_fov_prefix(fpath) for fpath in labels_files if "flow" not in fpath]
 
     # Get ones with both images and labels
     has_both = sorted(set(prefixes_with_files).intersection(set(prefixes_with_labels)))
@@ -168,7 +165,9 @@ def train_test_holdout_split(
     holdout_split: float,
 ):
     # move all _filtered_seg.npy from main directory to merged_img_dir
-    seg_files = glob.glob(os.path.join(parent_dir, "*_filtered_seg.npy")) + glob.glob(os.path.join(parent_dir, "*_filtered_seg.npz"))
+    seg_files = glob.glob(os.path.join(parent_dir, "*_filtered_seg.npy")) + glob.glob(
+        os.path.join(parent_dir, "*_filtered_seg.npz")
+    )
 
     for seg_file in seg_files:
         os.rename(seg_file, os.path.join(merged_img_dir, os.path.basename(seg_file)))
@@ -223,9 +222,7 @@ def train_test_holdout_split(
         for idx in idx_list:
             image_path = input_images[idx]
 
-            target_image_path = os.path.join(
-                parent_dir, subdir, os.path.basename(image_path)
-            )
+            target_image_path = os.path.join(parent_dir, subdir, os.path.basename(image_path))
 
             seg_mask_path = seg_masks[idx]
 

@@ -61,11 +61,11 @@ def oas_correlation_shrinkage(eigvals: np.ndarray, n0: int, p: int) -> float:
     """
     ev = np.maximum(np.asarray(eigvals, dtype=np.float64), 0.0)
     tr_r = float(np.sum(ev))
-    tr_r2 = float(np.sum(ev ** 2))
+    tr_r2 = float(np.sum(ev**2))
     p_f = float(max(p, 2))
     n_f = float(max(n0, 2))
-    num = (1.0 - 2.0 / p_f) * tr_r2 + (tr_r ** 2)
-    denom = (n_f + 1.0 - 2.0 / p_f) * max(tr_r2 - (tr_r ** 2) / p_f, 1e-8)
+    num = (1.0 - 2.0 / p_f) * tr_r2 + (tr_r**2)
+    denom = (n_f + 1.0 - 2.0 / p_f) * max(tr_r2 - (tr_r**2) / p_f, 1e-8)
     return float(np.clip(num / denom, 0.01, 0.98))
 
 
@@ -108,7 +108,7 @@ def _whiten_block_from_controls(
         Z0 = ((Xs[fit_ctrl] @ eigvecs) * inv_sqrt[None, :]) @ eigvecs.T if unit_ctrl_std else None
     else:
         _, S, Vt = np.linalg.svd(C_ctrl, full_matrices=False)
-        eigvals = (S ** 2) / max(n_ctrl - 1, 1)
+        eigvals = (S**2) / max(n_ctrl - 1, 1)
         if use_oas:
             lam = oas_correlation_shrinkage(eigvals, n0=n_ctrl, p=p_eff)
         else:
@@ -293,7 +293,11 @@ def per_plate_mad_correct(
         n_c = int(mc.sum())
         if n_c >= 1:
             with np.errstate(all="ignore"):
-                p_med = np.nanmedian(arr[mc], axis=0) if preserve_columns else np.median(arr[mc], axis=0)
+                p_med = (
+                    np.nanmedian(arr[mc], axis=0)
+                    if preserve_columns
+                    else np.median(arr[mc], axis=0)
+                )
             if preserve_columns:
                 p_med = np.where(np.isfinite(p_med), p_med, g_med)
             w = n_c / (n_c + kappa)
@@ -590,7 +594,6 @@ def combat_eb_correct(
 
     # Transpose to (G features, N samples) following Johnson et al. notation
     dat = arr.T
-    g_mean = dat.mean(axis=1, keepdims=True)
     # Pooled within-batch residual variance estimate (intercept-only design, zero class labels)
     b_indices = [np.flatnonzero(b_arr == b) for b in uniq_b]
     b_hats = np.zeros((dat.shape[0], len(uniq_b)), dtype=np.float64)
@@ -603,7 +606,7 @@ def combat_eb_correct(
     resid_all = np.empty_like(dat)
     for bi, idx in enumerate(b_indices):
         resid_all[:, idx] = dat[:, idx] - b_hats[:, bi : bi + 1]
-    var_pooled = np.mean(resid_all ** 2, axis=1)
+    var_pooled = np.mean(resid_all**2, axis=1)
     sd_pooled = np.sqrt(np.maximum(var_pooled, 1e-8))
 
     s_data = (dat - grand_mean[:, None]) / sd_pooled[:, None]
@@ -631,7 +634,7 @@ def combat_eb_correct(
         m = float(np.mean(delta_hat[:, bi]))
         s2 = max(float(np.var(delta_hat[:, bi], ddof=1)), 1e-6)
         a_prior = (2.0 * s2 + m * m) / s2
-        b_prior = (m * s2 + m ** 3) / s2
+        b_prior = (m * s2 + m**3) / s2
         g_s, d_s = _it_sol_combat(
             s_data[:, idx],
             gamma_hat[:, bi],
@@ -727,7 +730,11 @@ def harmony_correct(
 
     k = int(min(n_pcs, Xs.shape[0] - 1, Xs.shape[1]))
     k = max(1, k)
-    pca = PCA(n_components=k, svd_solver="randomized" if min(Xs.shape) > 500 else "full", random_state=seed)
+    pca = PCA(
+        n_components=k,
+        svd_solver="randomized" if min(Xs.shape) > 500 else "full",
+        random_state=seed,
+    )
     Z_pca = pca.fit_transform(Xs)
     Z_corr = _run_harmony_on_pcs(
         Z_pca,
@@ -766,7 +773,11 @@ def harmony_train_only_project(
     Xs_te = np.clip((arr[len(X_tr) :] - mu) / sd, -10.0, 10.0)
 
     k = int(max(1, min(n_pcs, Xs_tr.shape[0] - 1, Xs_tr.shape[1])))
-    pca = PCA(n_components=k, svd_solver="randomized" if min(Xs_tr.shape) > 500 else "full", random_state=seed)
+    pca = PCA(
+        n_components=k,
+        svd_solver="randomized" if min(Xs_tr.shape) > 500 else "full",
+        random_state=seed,
+    )
     Z_tr_pca = pca.fit_transform(Xs_tr)
     Z_te_pca = pca.transform(Xs_te)
     Z_tr_corr = _run_harmony_on_pcs(
@@ -871,6 +882,7 @@ def mad_zca_then_harmony_correct(
 # Batch-Mixing & Historical Representation Drift Diagnostics
 # ---------------------------------------------------------------------------
 
+
 def compute_batch_ilisi(
     Z: np.ndarray,
     batches: Sequence[object],
@@ -889,7 +901,12 @@ def compute_batch_ilisi(
     uniq_b, counts = np.unique(b_arr, return_counts=True)
     n_batches = len(uniq_b)
     if n_batches <= 1 or n < 4:
-        return {"ilisi_median": 1.0, "ilisi_norm": float("nan"), "n_batches": int(n_batches), "n_points": int(n)}
+        return {
+            "ilisi_median": 1.0,
+            "ilisi_norm": float("nan"),
+            "n_batches": int(n_batches),
+            "n_points": int(n),
+        }
 
     if n > max_samples:
         rng = np.random.default_rng(seed)
@@ -904,7 +921,12 @@ def compute_batch_ilisi(
     n_sub = len(Z_sub)
     k_eff = int(min(k, n_sub - 1))
     if k_eff < 2:
-        return {"ilisi_median": 1.0, "ilisi_norm": float("nan"), "n_batches": int(n_batches), "n_points": int(n_sub)}
+        return {
+            "ilisi_median": 1.0,
+            "ilisi_norm": float("nan"),
+            "n_batches": int(n_batches),
+            "n_points": int(n_sub),
+        }
 
     # Exact cosine similarity matrix (fast for n_sub <= 4000)
     S = Z_sub @ Z_sub.T

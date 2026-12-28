@@ -4,6 +4,7 @@ and Cellpose-SAM (native + isolated-subprocess bridge) integration.
 No weights are downloaded and no GPU is needed: all backbones are lightweight mocks and the
 Cellpose-SAM paths use fake `cellpose` models / a fake `cellpose` package for the worker.
 """
+
 from __future__ import annotations
 
 import os
@@ -105,7 +106,12 @@ def _feat_matrix(df: pd.DataFrame, prefix: str) -> np.ndarray:
 # Registry / discovery
 # ------------------------------------------------------------------------------------
 def test_registry_contents_and_metadata():
-    assert set(BACKBONE_REGISTRY) == {"DINOv2-Reg4-ViT-L", "DINOv3-ViT-L", "DINOv3-ViT-H", "OpenPhenom"}
+    assert set(BACKBONE_REGISTRY) == {
+        "DINOv2-Reg4-ViT-L",
+        "DINOv3-ViT-L",
+        "DINOv3-ViT-H",
+        "OpenPhenom",
+    }
     assert list_available_backbones() == sorted(BACKBONE_REGISTRY)
     for name, cls in BACKBONE_REGISTRY.items():
         assert cls.name == name
@@ -129,7 +135,9 @@ def test_get_cell_analysis_classes_discovers_backbones():
     assert len(found) == len(wanted)  # no duplicates from re-exported names
 
     # Existing extractors are still discoverable alongside.
-    mixed = get_cell_analysis_classes([vision, dfe, backbones], ["DINOv2", "RGBDINOv2", "OpenPhenom"])
+    mixed = get_cell_analysis_classes(
+        [vision, dfe, backbones], ["DINOv2", "RGBDINOv2", "OpenPhenom"]
+    )
     assert {c.name for c in mixed} == {"DINOv2", "RGBDINOv2", "OpenPhenom"}
 
     # names=None must not blow up on any class lacking a `name`.
@@ -199,8 +207,12 @@ def test_timm_batched_matches_analyze_cell_fallback():
 
     cols = [c for c in df.columns if c.startswith("DINOV2_REG_VITL__")]
     assert len(cols) == 2 * EMBED_DIM
-    np.testing.assert_allclose(_feat_matrix(df, "DINOV2_REG_VITL__"),
-                               _feat_matrix(df_ref, "DINOV2_REG_VITL__"), rtol=1e-5, atol=1e-3)
+    np.testing.assert_allclose(
+        _feat_matrix(df, "DINOV2_REG_VITL__"),
+        _feat_matrix(df_ref, "DINOV2_REG_VITL__"),
+        rtol=1e-5,
+        atol=1e-3,
+    )
 
 
 def test_timm_empty_fov_returns_metadata_only_frame():
@@ -245,7 +257,12 @@ def test_timm_oom_backoff_halves_batch_and_matches_unconstrained():
     assert mock.attempts[0] == 6  # first try uses min(batch_size, n)
     assert max(b for b in mock.attempts[1:]) <= 3  # halved after OOM
     assert mock.batch_sizes and max(mock.batch_sizes) <= 2  # successful chunks respect limit
-    np.testing.assert_allclose(_feat_matrix(df, "DINOV3_VITL__"), _feat_matrix(df_ref, "DINOV3_VITL__"), rtol=1e-5, atol=1e-3)
+    np.testing.assert_allclose(
+        _feat_matrix(df, "DINOV3_VITL__"),
+        _feat_matrix(df_ref, "DINOV3_VITL__"),
+        rtol=1e-5,
+        atol=1e-3,
+    )
 
 
 def test_timm_oom_at_batch_size_one_is_raised():
@@ -333,7 +350,9 @@ def test_openphenom_aggregate_vs_channelwise_columns(n_chan):
 
     # Mock aggregate == mean over per-channel blocks of the channelwise output.
     blocks = _feat_matrix(df_cw, "OPENPHENOM__").reshape(3, n_chan, 384)
-    np.testing.assert_allclose(blocks.mean(axis=1), _feat_matrix(df_agg, "OPENPHENOM__"), rtol=1e-4, atol=1e-4)
+    np.testing.assert_allclose(
+        blocks.mean(axis=1), _feat_matrix(df_agg, "OPENPHENOM__"), rtol=1e-4, atol=1e-4
+    )
 
 
 def test_openphenom_attribute_switch_models_and_float32_input():
@@ -358,7 +377,9 @@ def test_openphenom_intensity_scaling_modes_and_analyze_cell():
     cell_scaled.set_model_for_testing(mock_cell)
     df_cell = cell_scaled.extract_fov_dataframe(fov)
     assert df_fov.shape == df_cell.shape
-    assert not np.allclose(_feat_matrix(df_fov, "OPENPHENOM__"), _feat_matrix(df_cell, "OPENPHENOM__"))
+    assert not np.allclose(
+        _feat_matrix(df_fov, "OPENPHENOM__"), _feat_matrix(df_cell, "OPENPHENOM__")
+    )
 
     # analyze_cell fallback reproduces the batched row for the same cell.
     fov_scaled.set_model_for_testing(_MockMAE())
@@ -405,7 +426,8 @@ def test_openphenom_loader_mounts_snapshot_in_isolated_namespace(tmp_path, monke
     snap = tmp_path / "snap"
     snap.mkdir()
     (snap / "helper.py").write_text("DIM = 384\n")
-    (snap / "huggingface_mae.py").write_text(textwrap.dedent("""
+    (snap / "huggingface_mae.py").write_text(
+        textwrap.dedent("""
         import torch.nn as nn
         from .helper import DIM
 
@@ -416,7 +438,8 @@ def test_openphenom_loader_mounts_snapshot_in_isolated_namespace(tmp_path, monke
                 m.loaded_from = str(path)
                 m.dim = DIM
                 return m
-    """))
+    """)
+    )
     fake_hub = types.SimpleNamespace(snapshot_download=lambda repo_id, **_: str(snap))
     monkeypatch.setitem(sys.modules, "huggingface_hub", fake_hub)
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hf_cache"))
@@ -472,8 +495,9 @@ def native_cpsam(monkeypatch):
 
 
 def test_cpsam_native_mode_v4_api(native_cpsam):
-    seg = CellposeSAMSegmentor(channels=["DAPI", "Cyan", "FITC", "Cy3"], batch_size=4,
-                               params={"flow_threshold": 0.5})
+    seg = CellposeSAMSegmentor(
+        channels=["DAPI", "Cyan", "FITC", "Cy3"], batch_size=4, params={"flow_threshold": 0.5}
+    )
     assert seg._seg_chans == ["DAPI", "Cyan", "FITC"]  # capped at 3
     assert _FakeCPModel.last_init == {"pretrained_model": "cpsam", "gpu": False}
 
@@ -524,7 +548,7 @@ def test_cpsam_deallocate_and_initialize(native_cpsam):
 # ------------------------------------------------------------------------------------
 # Cellpose-SAM: subprocess bridge (real worker script + fake `cellpose` package)
 # ------------------------------------------------------------------------------------
-_FAKE_CELLPOSE_MODELS = textwrap.dedent('''
+_FAKE_CELLPOSE_MODELS = textwrap.dedent("""
     import numpy as np
 
     class CellposeModel:
@@ -544,7 +568,7 @@ _FAKE_CELLPOSE_MODELS = textwrap.dedent('''
                 masks.append(m)
                 flows.append([None, None, cp])
             return masks, flows, None
-''')
+""")
 
 
 @pytest.fixture
@@ -556,15 +580,21 @@ def fake_cellpose_env(tmp_path, monkeypatch):
     tmp_dir = tmp_path / "scratch_tmp"
     tmp_dir.mkdir()
     monkeypatch.setenv("TMPDIR", str(tmp_dir))
-    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(
-        [str(tmp_path / "fakepkgs")] + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
+    monkeypatch.setenv(
+        "PYTHONPATH",
+        os.pathsep.join(
+            [str(tmp_path / "fakepkgs")]
+            + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])
+        ),
+    )
     monkeypatch.setattr(CellposeSAMSegmentor, "_use_gpu", staticmethod(lambda: False))
     return tmp_dir
 
 
 def test_cpsam_bridge_protocol_end_to_end(fake_cellpose_env):
-    seg = CellposeSAMSegmentor(channels=["DAPI", "Cyan"], external_python=sys.executable,
-                               params={"flow_threshold": 0.4})
+    seg = CellposeSAMSegmentor(
+        channels=["DAPI", "Cyan"], external_python=sys.executable, params={"flow_threshold": 0.4}
+    )
     bridge = seg._model
     assert isinstance(bridge, segmentors._CPSAMBridge)
     assert bridge._tmp_root.startswith(str(fake_cellpose_env))  # TMPDIR respected
@@ -603,15 +633,23 @@ def test_cpsam_bridge_surfaces_worker_errors_and_survives(fake_cellpose_env):
 
 def test_cpsam_bridge_startup_failure_is_reported(tmp_path):
     bad = tmp_path / "bad_worker.py"
-    bad.write_text("import json,sys\nprint(json.dumps({'ready': False, 'error': 'no cellpose v4'}))\n")
+    bad.write_text(
+        "import json,sys\nprint(json.dumps({'ready': False, 'error': 'no cellpose v4'}))\n"
+    )
     with pytest.raises(RuntimeError, match="no cellpose v4"):
-        CellposeSAMSegmentor(channels=["DAPI"], external_python=sys.executable, worker_script=str(bad))
+        CellposeSAMSegmentor(
+            channels=["DAPI"], external_python=sys.executable, worker_script=str(bad)
+        )
 
 
 def test_cpsam_bridge_worker_crash_is_reported(tmp_path):
     bad = tmp_path / "dies.py"
-    bad.write_text("import json,sys\nprint(json.dumps({'ready': True}), flush=True)\nsys.stdin.readline()\nsys.exit(3)\n")
-    seg = CellposeSAMSegmentor(channels=["DAPI"], external_python=sys.executable, worker_script=str(bad))
+    bad.write_text(
+        "import json,sys\nprint(json.dumps({'ready': True}), flush=True)\nsys.stdin.readline()\nsys.exit(3)\n"
+    )
+    seg = CellposeSAMSegmentor(
+        channels=["DAPI"], external_python=sys.executable, worker_script=str(bad)
+    )
     try:
         with pytest.raises(RuntimeError, match="exited unexpectedly"):
             seg.segment_images([np.zeros((8, 8), dtype=np.uint16)])
@@ -652,14 +690,24 @@ def test_create_segmentor_backward_compatible_without_seg_backend(dummy_cellpose
     create = _create_segmentor()
     two_ch = create(SegmentationConfig(["Cyan", "DAPI", "FITC"], None, True, 8, 2, 30), "/tmp/out")
     assert type(two_ch) is DefaultCellposeSegmentor
-    three_ch = create(SegmentationConfig(["DAPI", "Cyan", "FITC"], "/x/model.pt", True, 8, 2, 100), "/tmp/out")
+    three_ch = create(
+        SegmentationConfig(["DAPI", "Cyan", "FITC"], "/x/model.pt", True, 8, 2, 100), "/tmp/out"
+    )
     assert type(three_ch) is ThreeChannelCellposeSegmentor
 
     # Legacy YAML node (raw OmegaConf, keys absent) behaves identically.
     from omegaconf import OmegaConf
-    legacy = OmegaConf.create({"channels": ["DAPI", "Cyan", "FITC"], "seg_model_path": "/x/model.pt",
-                               "save_compressed": True, "batch_size": 8, "load_workers": 2,
-                               "image_cell_diam": 100})
+
+    legacy = OmegaConf.create(
+        {
+            "channels": ["DAPI", "Cyan", "FITC"],
+            "seg_model_path": "/x/model.pt",
+            "save_compressed": True,
+            "batch_size": 8,
+            "load_workers": 2,
+            "image_cell_diam": 100,
+        }
+    )
     assert type(create(legacy, "/tmp/out")) is ThreeChannelCellposeSegmentor
 
 
@@ -677,8 +725,9 @@ def test_repo_config_yaml_still_loads_and_dispatches(dummy_cellpose):
 
 def test_create_segmentor_dispatches_cellpose_sam_native(dummy_cellpose):
     create = _create_segmentor()
-    cfg = SegmentationConfig(["DAPI", "Cyan", "FITC", "Cy3"], None, True, 8, 2, 100,
-                             seg_backend="cellpose_sam")
+    cfg = SegmentationConfig(
+        ["DAPI", "Cyan", "FITC", "Cy3"], None, True, 8, 2, 100, seg_backend="cellpose_sam"
+    )
     seg = create(cfg, "/tmp/out")
     assert isinstance(seg, CellposeSAMSegmentor) and seg.external_python is None
     assert seg._seg_chans == ["DAPI", "Cyan", "FITC"]
@@ -687,8 +736,16 @@ def test_create_segmentor_dispatches_cellpose_sam_native(dummy_cellpose):
 
 def test_create_segmentor_dispatches_cellpose_sam_bridge(fake_cellpose_env):
     create = _create_segmentor()
-    cfg = SegmentationConfig(["DAPI", "Cyan"], None, False, 8, 2, 100,
-                             seg_backend="cellpose_sam", external_python=sys.executable)
+    cfg = SegmentationConfig(
+        ["DAPI", "Cyan"],
+        None,
+        False,
+        8,
+        2,
+        100,
+        seg_backend="cellpose_sam",
+        external_python=sys.executable,
+    )
     seg = create(cfg, "/tmp/out")
     try:
         assert isinstance(seg._model, segmentors._CPSAMBridge)

@@ -324,7 +324,9 @@ def load_paired_npz_dataset(
     """Load paired brightfield/DPC ``inputs`` and fluorescence ``targets`` from an ``.npz`` archive."""
     with np.load(str(npz_path)) as data:
         if "inputs" not in data or "targets" not in data:
-            raise KeyError(f"Expected 'inputs' and 'targets' arrays in {npz_path}; found {list(data.keys())}")
+            raise KeyError(
+                f"Expected 'inputs' and 'targets' arrays in {npz_path}; found {list(data.keys())}"
+            )
         return PairedPatchDataset(
             inputs_nchw=np.array(data["inputs"]),
             targets_nchw=np.array(data["targets"]),

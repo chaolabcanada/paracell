@@ -82,7 +82,9 @@ def _load_weights_file(path: Union[str, Path]) -> Dict[str, torch.Tensor]:
 
 def _hann_window_2d(tile_size: int) -> np.ndarray:
     """Strictly positive 2D raised-cosine blending window for seam-free tile stitching."""
-    w1d = 0.5 - 0.5 * np.cos(2.0 * np.pi * (np.arange(tile_size, dtype=np.float32) + 0.5) / tile_size)
+    w1d = 0.5 - 0.5 * np.cos(
+        2.0 * np.pi * (np.arange(tile_size, dtype=np.float32) + 0.5) / tile_size
+    )
     w1d = np.maximum(w1d, 1e-3)
     return (w1d[:, None] * w1d[None, :]).astype(np.float32)
 
@@ -162,9 +164,13 @@ class VirtualCPTranslator:
         cache_key: Optional[str] = None,
     ) -> None:
         if tile_mode not in ("quadrant", "tiled_blend", "full"):
-            raise ValueError(f"tile_mode must be 'quadrant', 'tiled_blend', or 'full'; got {tile_mode!r}")
+            raise ValueError(
+                f"tile_mode must be 'quadrant', 'tiled_blend', or 'full'; got {tile_mode!r}"
+            )
         if tile_overlap >= tile_size:
-            raise ValueError(f"tile_overlap ({tile_overlap}) must be strictly less than tile_size ({tile_size})")
+            raise ValueError(
+                f"tile_overlap ({tile_overlap}) must be strictly less than tile_size ({tile_size})"
+            )
 
         if checkpoint_path is None:
             self.checkpoint_paths: List[str] = []
@@ -265,7 +271,9 @@ class VirtualCPTranslator:
         """Run forward pass on ``(N, C_in, H, W)`` float32 ``[0, 1]`` tiles with OOM backoff."""
         n_total = tiles_f01.shape[0]
         if n_total == 0:
-            return np.empty((0, self.out_chans, tiles_f01.shape[2], tiles_f01.shape[3]), dtype=np.float32)
+            return np.empty(
+                (0, self.out_chans, tiles_f01.shape[2], tiles_f01.shape[3]), dtype=np.float32
+            )
 
         model, device = self.get_model()
         amp_dtype = self.amp_dtype if self.amp_dtype is not None else _select_autocast_dtype(device)
@@ -277,9 +285,9 @@ class VirtualCPTranslator:
             while idx < n_total:
                 end = min(idx + cur_bs, n_total)
                 try:
-                    xb = torch.from_numpy(np.ascontiguousarray(tiles_f01[idx:end], dtype=np.float32)).to(
-                        device=device, non_blocking=(device.type == "cuda")
-                    )
+                    xb = torch.from_numpy(
+                        np.ascontiguousarray(tiles_f01[idx:end], dtype=np.float32)
+                    ).to(device=device, non_blocking=(device.type == "cuda"))
                     with _autocast_ctx(device, amp_dtype):
                         yb = model(xb)
                     outputs.append(yb.float().clamp(0.0, 1.0).cpu().numpy())

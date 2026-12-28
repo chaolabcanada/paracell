@@ -1,12 +1,14 @@
-import torch
 import logging
+
+import torch
+from cellpose.models import CellposeModel
+from pycocotools.coco import COCO
 from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
-from pycocotools.coco import COCO
-from cellpose.models import CellposeModel
-from paracell.segmentation.eval import evaluate_cellpose_model, coco_eval_to_results
-from paracell.segmentation.dataset import CellposeDataset
+
 from paracell.segmentation import utils
+from paracell.segmentation.dataset import CellposeDataset
+from paracell.segmentation.eval import coco_eval_to_results, evaluate_cellpose_model
 
 train_logger = logging.getLogger("cellpose_train")
 
@@ -24,7 +26,7 @@ def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_
         epoch (int): Current epoch starting at 1.
         n_epochs (int): Total number of epochs.
         device (torch.device): The device to run training on.
-    
+
     Returns:
         float: The average loss for this epoch.
     """
@@ -63,7 +65,14 @@ def train_one_epoch(model, optimizer, scheduler, train_loader, writer, epoch, n_
     return avg_loss
 
 
-def eval_checkpoint_model(model: CellposeModel, dataloader: DataLoader[CellposeDataset], coco_ds: COCO, learning_rate: float, writer: SummaryWriter, epoch: int) -> dict:
+def eval_checkpoint_model(
+    model: CellposeModel,
+    dataloader: DataLoader[CellposeDataset],
+    coco_ds: COCO,
+    learning_rate: float,
+    writer: SummaryWriter,
+    epoch: int,
+) -> dict:
     """Runs eval on the model and saves to tensorboard.
 
     Args:
@@ -81,7 +90,11 @@ def eval_checkpoint_model(model: CellposeModel, dataloader: DataLoader[CellposeD
     """
     # Eval and save to tensorboard.
     evaluator, loss = evaluate_cellpose_model(
-        dataloader, model=model, coco_ds=coco_ds, img_diam=int(model.net.diam_mean), include_loss=True
+        dataloader,
+        model=model,
+        coco_ds=coco_ds,
+        img_diam=int(model.net.diam_mean),
+        include_loss=True,
     )
     if isinstance(evaluator, dict):
         eval_results = evaluator
@@ -90,15 +103,13 @@ def eval_checkpoint_model(model: CellposeModel, dataloader: DataLoader[CellposeD
     # Put all types of precision, recall, loss and LR on 4 separate plots.
     writer.add_scalars(
         "precision",
-        {stat: eval_results[stat] for stat in eval_results.keys()
-         if stat.startswith("AP")},
-        epoch
+        {stat: eval_results[stat] for stat in eval_results.keys() if stat.startswith("AP")},
+        epoch,
     )
     writer.add_scalars(
         "recall",
-        {stat: eval_results[stat] for stat in eval_results.keys()
-         if stat.startswith("AR")},
-        epoch
+        {stat: eval_results[stat] for stat in eval_results.keys() if stat.startswith("AR")},
+        epoch,
     )
     writer.add_scalar("learning_rate", learning_rate, epoch)
     writer.add_scalars("loss", {"test": loss}, epoch)

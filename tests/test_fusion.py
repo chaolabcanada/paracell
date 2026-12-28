@@ -103,21 +103,34 @@ def test_compact_pca_and_unsupervised_fusion_operators():
     assert np.all(np.isfinite(Z_jzca))
 
     Z_jpca = fuse_joint_pca_zca(
-        blocks, fit_ctrl_mask=ctrl_mask, fit_unlab_mask=np.ones(len(X_deep), dtype=bool), k_per_block=6
+        blocks,
+        fit_ctrl_mask=ctrl_mask,
+        fit_unlab_mask=np.ones(len(X_deep), dtype=bool),
+        k_per_block=6,
     )
     assert Z_jpca.shape == (len(X_deep), 12)
 
     res = compute_orthogonal_residual(
-        blocks["deep"], blocks["eng"], fit_mask=np.ones(len(X_deep), dtype=bool), fit_ctrl_mask=ctrl_mask
+        blocks["deep"],
+        blocks["eng"],
+        fit_mask=np.ones(len(X_deep), dtype=bool),
+        fit_ctrl_mask=ctrl_mask,
     )
     assert res.shape == blocks["eng"].shape
     Z_orth = fuse_orthogonal_residual(
-        blocks["deep"], [blocks["eng"]], fit_mask=np.ones(len(X_deep), dtype=bool), fit_ctrl_mask=ctrl_mask
+        blocks["deep"],
+        [blocks["eng"]],
+        fit_mask=np.ones(len(X_deep), dtype=bool),
+        fit_ctrl_mask=ctrl_mask,
     )
     assert Z_orth.shape[0] == len(X_deep) and np.all(np.isfinite(Z_orth))
 
     Z_rcca = fuse_rcca(
-        blocks["deep"], blocks["eng"], fit_mask=np.ones(len(X_deep), dtype=bool), fit_ctrl_mask=ctrl_mask, n_comp=4
+        blocks["deep"],
+        blocks["eng"],
+        fit_mask=np.ones(len(X_deep), dtype=bool),
+        fit_ctrl_mask=ctrl_mask,
+        n_comp=4,
     )
     assert Z_rcca.shape[0] == len(X_deep) and np.all(np.isfinite(Z_rcca))
 
@@ -140,8 +153,12 @@ def test_lopo_classifiers_stacking_and_mkl():
     tr_y = y_bin[pert_mask]
     tr_p = plates[pert_mask]
 
-    lr_clf, lr_c, lr_auc, lr_oof, lr_thr = fit_lopo_balanced_logreg(tr_X, tr_y, tr_p, c_grid=(0.1, 1.0))
-    svm_clf, svm_c, svm_auc, svm_oof, svm_thr = fit_lopo_balanced_svm(tr_X, tr_y, tr_p, c_grid=(0.1, 1.0))
+    lr_clf, lr_c, lr_auc, lr_oof, lr_thr = fit_lopo_balanced_logreg(
+        tr_X, tr_y, tr_p, c_grid=(0.1, 1.0)
+    )
+    svm_clf, svm_c, svm_auc, svm_oof, svm_thr = fit_lopo_balanced_svm(
+        tr_X, tr_y, tr_p, c_grid=(0.1, 1.0)
+    )
     assert lr_auc > 0.7 and svm_auc > 0.7
     assert np.isfinite(lr_thr) and np.isfinite(svm_thr)
 

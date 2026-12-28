@@ -1,7 +1,9 @@
-import os
 import glob
+import os
+
 from paracell.paralog import get_paralogger
 from paracell.pseudolabel.config import load_config
+
 
 def clean_folder(config_path: str):
     """Clean up all processed files based on config
@@ -17,10 +19,12 @@ def clean_folder(config_path: str):
         curr_base_path = run.base_path
 
         # Remove all filtered files in main directory
-        filtered_files = sorted(
-            glob.glob(os.path.join(curr_base_path, "*_filtered_seg.npy"))
+        filtered_files = sorted(glob.glob(os.path.join(curr_base_path, "*_filtered_seg.npy")))
+        logger.info(
+            "Cleaning %s... removing all files with _filtered_seg.npy (%d).",
+            curr_base_path,
+            len(filtered_files),
         )
-        logger.info("Cleaning %s... removing all files with _filtered_seg.npy (%d).", curr_base_path, len(filtered_files))
         subdirs = ["train", "test", "holdout"]
 
         for subdir in subdirs:

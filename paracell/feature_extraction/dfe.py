@@ -32,7 +32,7 @@ from paracell.feature_extraction.analysis import CellAnalysisMixin, ImageAnalysi
 from paracell.feature_extraction.crop import CropGenerator
 from paracell.improcess import debug, ops
 from paracell.improcess.ops import RGBColor
-from paracell.paradata import Cell, FOV
+from paracell.paradata import FOV, Cell
 from paracell.paralog import get_paralogger
 
 try:
@@ -68,7 +68,11 @@ def _patch_dinov2_sdpa(model: torch.nn.Module) -> int:
     patched = 0
     for mod in model.modules():
         cls_name = mod.__class__.__name__
-        if cls_name in ("Attention", "MemEffAttention") and hasattr(mod, "qkv") and hasattr(mod, "proj"):
+        if (
+            cls_name in ("Attention", "MemEffAttention")
+            and hasattr(mod, "qkv")
+            and hasattr(mod, "proj")
+        ):
             if not hasattr(mod, "_orig_forward"):
                 mod._orig_forward = mod.forward
                 mod.forward = types.MethodType(_sdpa_forward, mod)
@@ -151,12 +155,18 @@ class DINOv2Singleton:
     @classmethod
     def get_norm_tensors(cls) -> Tuple[torch.Tensor, torch.Tensor]:
         if cls._mean_gpu is None or cls._mean_gpu.device != cls._device:
-            cls._mean_gpu = torch.tensor(_IMAGENET_MEAN, device=cls._device, dtype=torch.float32).view(1, 3, 1, 1)
-            cls._std_gpu = torch.tensor(_IMAGENET_STD, device=cls._device, dtype=torch.float32).view(1, 3, 1, 1)
+            cls._mean_gpu = torch.tensor(
+                _IMAGENET_MEAN, device=cls._device, dtype=torch.float32
+            ).view(1, 3, 1, 1)
+            cls._std_gpu = torch.tensor(
+                _IMAGENET_STD, device=cls._device, dtype=torch.float32
+            ).view(1, 3, 1, 1)
         return cls._mean_gpu, cls._std_gpu
 
     @classmethod
-    def set_model_for_testing(cls, model: torch.nn.Module, device: Optional[torch.device] = None) -> None:
+    def set_model_for_testing(
+        cls, model: torch.nn.Module, device: Optional[torch.device] = None
+    ) -> None:
         """Inject a lightweight deterministic model for unit tests without network I/O."""
         cls._device = device if device is not None else torch.device("cpu")
         cls._autocast_dtype = _select_autocast_dtype(cls._device)
@@ -192,7 +202,9 @@ class DINOv2Singleton:
             n_patched = _patch_dinov2_sdpa(model)
             get_paralogger().info(
                 "Loaded dinov2_vitl14 on %s (autocast=%s, sdpa_blocks=%d)",
-                cls._device, cls._autocast_dtype, n_patched,
+                cls._device,
+                cls._autocast_dtype,
+                n_patched,
             )
             cls._model = model.to(cls._device)
         return cls._model
@@ -262,7 +274,9 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             while idx < n_total:
                 end = min(idx + cur_bs, n_total)
                 try:
-                    chunk = batch_cpu[idx:end].to(device=device, dtype=torch.float32, non_blocking=non_blocking)
+                    chunk = batch_cpu[idx:end].to(
+                        device=device, dtype=torch.float32, non_blocking=non_blocking
+                    )
                     if expand_gray:
                         chunk = chunk.expand(-1, 3, -1, -1)
                     chunk = (chunk - mean_gpu) / std_gpu
@@ -275,7 +289,9 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
                         raise
                     cur_bs = max(1, cur_bs // 2)
                     torch.cuda.empty_cache()
-                    get_paralogger().warning("CUDA OOM in %s; retrying with batch_size=%d", self.name, cur_bs)
+                    get_paralogger().warning(
+                        "CUDA OOM in %s; retrying with batch_size=%d", self.name, cur_bs
+                    )
 
         return np.concatenate(outputs, axis=0).astype(np.float32, copy=False)
 
@@ -345,7 +361,9 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             embs = self.extract_features(imgs)
             for chan_name, img_emb in zip(chan_names, embs):
                 for i, val in enumerate(img_emb):
-                    fov.add_statistic(f"{self.prefix}__{chan_name}_Chan_Feature_{i+1}", float(val))
+                    fov.add_statistic(
+                        f"{self.prefix}__{chan_name}_Chan_Feature_{i + 1}", float(val)
+                    )
 
     def analyze_cell(self, cell: Cell, fov: FOV):
         logger = get_paralogger()
@@ -359,14 +377,18 @@ class DINOV2FeatureExtractor(CellAnalysisMixin, ImageAnalysisMixin):
             centred_cell_image = ops.centre_paste(chan_stacked, chan_stacked, "dynamic")
 
             if logger.isEnabledFor(logging.DEBUG):
-                debug.print_image_statistics(cell_chan_image, f"cell_chan_image - Cell {cell.outline_idx}__{chan_name}", logger)
+                debug.print_image_statistics(
+                    cell_chan_image,
+                    f"cell_chan_image - Cell {cell.outline_idx}__{chan_name}",
+                    logger,
+                )
             channel_images.append(centred_cell_image)
 
         if channel_images:
             img_embeddings = self.extract_features(channel_images)
             for embeddings, chan_name in zip(img_embeddings, fov.channels.keys()):
                 for i, emb in enumerate(embeddings):
-                    cell.add_statistic(f"{self.prefix}__{chan_name}_Feature_{i+1}", float(emb))
+                    cell.add_statistic(f"{self.prefix}__{chan_name}_Feature_{i + 1}", float(emb))
 
 
 class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
@@ -397,18 +419,18 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
         else:
             # Fixed distinct optical-wavelength mapping (eliminates FITC/Cy3 and Mito/ER RED collision)
             self.chao_lab_colour_dict = {
-                "DAPI": RGBColor.BLUE,       # (0, 0, 1)
-                "Cyan": RGBColor.CYAN,       # (0, 1, 1)
-                "FITC": RGBColor.GREEN,      # (0, 1, 0)
-                "Cy3": RGBColor.RED,         # (1, 0, 0)
-                "Cy5": RGBColor.MAGENTA,     # (1, 0, 1)
+                "DAPI": RGBColor.BLUE,  # (0, 0, 1)
+                "Cyan": RGBColor.CYAN,  # (0, 1, 1)
+                "FITC": RGBColor.GREEN,  # (0, 1, 0)
+                "Cy3": RGBColor.RED,  # (1, 0, 0)
+                "Cy5": RGBColor.MAGENTA,  # (1, 0, 1)
             }
             self.cell_painting_colour_dict = {
-                "DNA": RGBColor.BLUE,        # (0, 0, 1)
-                "ER": RGBColor.CYAN,         # (0, 1, 1)
-                "AGP": RGBColor.GREEN,       # (0, 1, 0)
-                "Mito": RGBColor.RED,        # (1, 0, 0)
-                "RNA": RGBColor.MAGENTA,     # (1, 0, 1)
+                "DNA": RGBColor.BLUE,  # (0, 0, 1)
+                "ER": RGBColor.CYAN,  # (0, 1, 1)
+                "AGP": RGBColor.GREEN,  # (0, 1, 0)
+                "Mito": RGBColor.RED,  # (1, 0, 0)
+                "RNA": RGBColor.MAGENTA,  # (1, 0, 1)
             }
         super().__init__(batch_size=batch_size)
 
@@ -441,7 +463,8 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
             if not fov.is_processed_channel(plabel="float32", channel=chan_name):
                 logger.warning(
                     "Missing required channel %s for RGB DINO feature extraction. Skipping FOV %s.",
-                    chan_name, fov.prefix,
+                    chan_name,
+                    fov.prefix,
                 )
                 return pd.DataFrame({"METADATA__OutlineIdx": [int(c.outline_idx) for c in cells]})
             chan_arrays.append(fov.get_processed_channel(plabel="float32", channel=chan_name))
@@ -486,7 +509,8 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
             if not fov.is_processed_channel(plabel="float32", channel=chan_name):
                 logger.warning(
                     "Missing required channel %s for RGB DINO feature extraction. Skipping feature extraction on FOV %s.",
-                    chan_name, fov.prefix,
+                    chan_name,
+                    fov.prefix,
                 )
                 return
             chan_image = fov.get_processed_channel(plabel="float32", channel=chan_name)
@@ -502,4 +526,4 @@ class RGBDINOv2FeatureExtractor(DINOV2FeatureExtractor):
 
         img_embeddings = self.extract_features([composite_im_uint8])[0]
         for i, emb in enumerate(img_embeddings):
-            cell.add_statistic(f"{self.prefix}__Feature_{i+1}", float(emb))
+            cell.add_statistic(f"{self.prefix}__Feature_{i + 1}", float(emb))

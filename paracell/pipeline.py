@@ -1,18 +1,27 @@
-import os
 import copy
 import datetime
 import glob
 import logging
+import os
 import warnings
-from typing import Collection, Optional, List, Sequence, Union, Tuple, Literal
-from uuid import UUID
-from multiprocessing import set_start_method
-from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, FIRST_COMPLETED, wait, as_completed
-from torch.utils.data import Dataset, DataLoader
-from tqdm import tqdm
-import pandas as pd
-import numpy as np
 import zipfile
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    ProcessPoolExecutor,
+    ThreadPoolExecutor,
+    as_completed,
+    wait,
+)
+from multiprocessing import set_start_method
+from typing import Collection, List, Optional, Sequence, Tuple, Union
+from uuid import UUID
+
+import numpy as np
+import pandas as pd
+from torch.utils.data import DataLoader, Dataset
+from tqdm import tqdm
+
+from paracell.cell_painting import create_cell_painting_plate, map_to_existing_plate
 from paracell.config import (
     AnalysisPipelineConfig,
     IlluminationCorrectionConfig,
@@ -20,20 +29,21 @@ from paracell.config import (
     SegmentationConfig,
     VirtualStainingConfig,
 )
-from paracell.segmentation.config import save_config
-from paracell.improcess.illumination import BaSiCPyWrapper
-from paracell.segmentation.segmentors import (
-    DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeLoadSegmentor,
-    CellposeSAMSegmentor, SegmentationOutputGeneric
-)
-from paracell.paralog import get_paralogger, add_default_paralog_handlers
-from paracell.paracell_io import PlateDeserializer
-from paracell.paradata import Plate, Well, FOV
-from paracell.manager import PlateFactory, FOVManager
-from paracell.paracell_io import FOVDeserializer
-from paracell.feature_extraction.analysis import get_cell_analysis_classes, CellAnalysisMixin
 from paracell.feature_extraction import backbones, dfe, fov_backbones, vision
-from paracell.cell_painting import create_cell_painting_plate, map_to_existing_plate
+from paracell.feature_extraction.analysis import CellAnalysisMixin, get_cell_analysis_classes
+from paracell.improcess.illumination import BaSiCPyWrapper
+from paracell.manager import FOVManager, PlateFactory
+from paracell.paracell_io import FOVDeserializer, PlateDeserializer
+from paracell.paradata import FOV, Plate, Well
+from paracell.paralog import add_default_paralog_handlers, get_paralogger
+from paracell.segmentation.config import save_config
+from paracell.segmentation.segmentors import (
+    CellposeLoadSegmentor,
+    CellposeSAMSegmentor,
+    DefaultCellposeSegmentor,
+    SegmentationOutputGeneric,
+    ThreeChannelCellposeSegmentor,
+)
 from paracell.utils.io import (
     atomic_write_parquet,
     read_json_safe,
@@ -48,7 +58,7 @@ def create_plate(
     output_dir: str,
     plate_type: PlateType,
     channels: Optional[List[str]] = None,
-    overwrite_analysis: Optional[bool] = True
+    overwrite_analysis: Optional[bool] = True,
 ):
     """Creates a plate based on config options.
 
@@ -85,18 +95,15 @@ def create_plate(
             except Exception as exc:
                 get_paralogger().warning(
                     "Failed to load existing plate.json (%s); rebuilding plate metadata from %s.",
-                    exc, image_dir,
+                    exc,
+                    image_dir,
                 )
                 plate = PlateFactory.from_dir(
                     plate_name, image_dir, divider="--", pattern="*3D Decon*.tif"
                 )
     elif plate_type == "cell_painting":
         # The cell painting project dir is actually the batch's dir.
-        plate = create_cell_painting_plate(
-            image_dir,
-            plate_name,
-            channels
-        )
+        plate = create_cell_painting_plate(image_dir, plate_name, channels)
 
         # If it's an existing plate, remap the uuids on the wells/fovs.
         if not is_new_plate:
@@ -131,8 +138,7 @@ def create_plate(
 
 
 def create_segmentor(
-    config: SegmentationConfig,
-    output_dir: Optional[str] = None
+    config: SegmentationConfig, output_dir: Optional[str] = None
 ) -> Union[DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor, CellposeSAMSegmentor]:
     # `config` may be a SegmentationConfig or a raw OmegaConf node from older YAMLs,
     # so the newer optional keys are read defensively.
@@ -146,7 +152,9 @@ def create_segmentor(
             external_python=getattr(config, "external_python", None),
         )
     if seg_backend != "cellpose3":
-        raise ValueError(f"Unknown seg_backend {seg_backend!r}; expected 'cellpose3' or 'cellpose_sam'.")
+        raise ValueError(
+            f"Unknown seg_backend {seg_backend!r}; expected 'cellpose3' or 'cellpose_sam'."
+        )
 
     # The 3ch model doesn't support n chans and the 2ch model only supports cyto3.
     # 3ch model if there is a model path provided.
@@ -159,7 +167,7 @@ def create_segmentor(
             *channels,
             image_diam=config.image_cell_diam,
             output_path=output_dir,
-            save_compressed=config.save_compressed
+            save_compressed=config.save_compressed,
         )
     else:
         return DefaultCellposeSegmentor(
@@ -167,7 +175,7 @@ def create_segmentor(
             *channels,
             image_diam=config.image_cell_diam,
             output_path=output_dir,
-            save_compressed=config.save_compressed
+            save_compressed=config.save_compressed,
         )
 
 
@@ -179,6 +187,7 @@ class _MockWell:
     FOV.get_metadata_dict uses this to get the
     parent plate/well metadata.
     """
+
     def __init__(self, plate_uuid: UUID, well_uuid: UUID):
         self.uuid = well_uuid
         self.plate_uuid = plate_uuid
@@ -243,9 +252,7 @@ class FOVTorchDataset(Dataset):
                 if self._shard_indices is not None
                 else list(range(len(self._fovs)))
             )
-            self._active_indices = [
-                i for i in base_idx if self._fovs[i].prefix not in skip_set
-            ]
+            self._active_indices = [i for i in base_idx if self._fovs[i].prefix not in skip_set]
 
     @property
     def shard_fov_prefixes(self) -> List[str]:
@@ -261,10 +268,7 @@ class FOVTorchDataset(Dataset):
             fov: FOV
             # Prevent unnecessary picking.
             try:
-                fov._parent = _MockWell(
-                    fov.get_parent().get_parent().uuid,
-                    fov.get_parent().uuid
-                )
+                fov._parent = _MockWell(fov.get_parent().get_parent().uuid, fov.get_parent().uuid)
             except Exception as e:
                 get_paralogger().warning("Error getting parent for FOV %s: %s", fov.prefix, e)
                 fov._parent = None
@@ -285,16 +289,13 @@ class FOVTorchDataset(Dataset):
             fov.load_channels()
         else:
             fov.load_channels(suffixes=self._channels)
-        return fov, {
-            "well_idx": self.get_well_idx(idx)
-        }
+        return fov, {"well_idx": self.get_well_idx(idx)}
 
     def get_well_idx(self, fov_idx: int) -> int:
         well_idx = 0
-        while (well_idx < len(self.well_start_ids) and
-               fov_idx >= self.well_start_ids[well_idx]):
+        while well_idx < len(self.well_start_ids) and fov_idx >= self.well_start_ids[well_idx]:
             well_idx += 1
-        return well_idx-1
+        return well_idx - 1
 
     def __len__(self) -> int:
         if self._active_indices is not None:
@@ -311,11 +312,7 @@ def collate_fovs(batch) -> List[Tuple[FOV, dict]]:
 
 def _column_prefixes(col_names: Sequence[str]) -> set:
     """Return non-METADATA feature prefixes present in a table's column names."""
-    return {
-        c.split("__", 1)[0]
-        for c in col_names
-        if "__" in c and not c.startswith("METADATA__")
-    }
+    return {c.split("__", 1)[0] for c in col_names if "__" in c and not c.startswith("METADATA__")}
 
 
 def _is_deep_checkpoint_valid(
@@ -416,7 +413,9 @@ def _is_qc_output_complete(
     with no pending per-FOV cell tables left to merge for this shard."""
     name_prefix = f"{output_tag}_" if output_tag else ""
     all_meta = read_parquet_meta_safe(os.path.join(output_dir, f"{name_prefix}all_cells.parquet"))
-    plate_meta = read_parquet_meta_safe(os.path.join(output_dir, f"{name_prefix}plate_cells.parquet"))
+    plate_meta = read_parquet_meta_safe(
+        os.path.join(output_dir, f"{name_prefix}plate_cells.parquet")
+    )
     if all_meta is None or plate_meta is None:
         return False
 
@@ -469,7 +468,11 @@ def analyze_fov(
         if output_dir is not None:
             pq_candidate = os.path.join(output_dir, f"{fov.prefix}_cells.parquet")
             csv_candidate = os.path.join(output_dir, f"{fov.prefix}_cells.csv")
-            if (not overwrite_analyses) and (not os.path.exists(pq_candidate)) and os.path.exists(csv_candidate):
+            if (
+                (not overwrite_analyses)
+                and (not os.path.exists(pq_candidate))
+                and os.path.exists(csv_candidate)
+            ):
                 cell_save_path = csv_candidate
             else:
                 cell_save_path = pq_candidate
@@ -484,12 +487,11 @@ def analyze_fov(
         if not FOVDeserializer.cells_from_csv(fov):
             get_paralogger().warning(
                 "Failed to load FOV cells from file %s. Recreating cells. Old data will be lost.",
-                fov.csv_path
+                fov.csv_path,
             )
         elif len(fov.cells) != fov.masks.max():
             get_paralogger().warning(
-                "Loaded cell count doesn't match FOV mask cell count. Path: %s",
-                fov.csv_path
+                "Loaded cell count doesn't match FOV mask cell count. Path: %s", fov.csv_path
             )
         else:
             from_scratch = False
@@ -502,15 +504,17 @@ def analyze_fov(
     if not overwrite_analyses and len(fov.cells) > 0:
         cell = fov.cells[0]
 
-        unique_prefixes = np.unique([
-            k[:k.index("__")] for k in cell.to_dict().keys()
-            if "__" in k and not k.startswith("METADATA__")
-        ])
+        unique_prefixes = np.unique(
+            [
+                k[: k.index("__")]
+                for k in cell.to_dict().keys()
+                if "__" in k and not k.startswith("METADATA__")
+            ]
+        )
         completed_analysis_prefixes = set(unique_prefixes.tolist())
 
     analyses = [
-        analysis for analysis in analyses if
-        analysis.prefix not in completed_analysis_prefixes
+        analysis for analysis in analyses if analysis.prefix not in completed_analysis_prefixes
     ]
 
     for cell in fov.cells:
@@ -543,7 +547,7 @@ def analyze_fov(
 def _save_seg_during_analysis(
     segmentor: Union[DefaultCellposeSegmentor, ThreeChannelCellposeSegmentor],
     seg_output: SegmentationOutputGeneric,
-    fov: FOV
+    fov: FOV,
 ):
     """Save the segmentation output and returns the FOV prefix for deallocation."""
     segmentor.save_seg_output(seg_output, segmentor.get_seg_path(fov))
@@ -591,6 +595,7 @@ def _init_cpu_analysis_worker() -> None:
     os.environ["NUMEXPR_NUM_THREADS"] = "1"
     try:
         import cv2
+
         cv2.setNumThreads(1)
     except Exception:
         pass
@@ -696,7 +701,9 @@ def run_fov_embeddings_batch(
     """
     file_prefix = f"{output_tag}_" if output_tag else ""
     fov_output_path = os.path.join(output_dir, f"{file_prefix}fov_embeddings.parquet")
-    existing_prefixes = set() if overwrite else _read_completed_fov_embedding_prefixes(fov_output_path)
+    existing_prefixes = (
+        set() if overwrite else _read_completed_fov_embedding_prefixes(fov_output_path)
+    )
     new_rows: List[dict] = []
 
     total_fovs = len(dataloader.dataset)
@@ -705,7 +712,10 @@ def run_fov_embeddings_batch(
         for fov, data in batch:
             try:
                 if fov.prefix not in existing_prefixes:
-                    if virtual_staining_translator is not None and virtual_staining_config is not None:
+                    if (
+                        virtual_staining_translator is not None
+                        and virtual_staining_config is not None
+                    ):
                         _apply_virtual_staining_to_fov(
                             fov, virtual_staining_translator, virtual_staining_config, output_dir
                         )
@@ -713,7 +723,9 @@ def run_fov_embeddings_batch(
                     for ext in fov_extractors:
                         rec.update(ext.extract_fov_embedding(fov))
                     new_rows.append(rec)
-                dataloader.dataset._wells[data["well_idx"]].add_fov_metadata_dict(fov.get_metadata_dict())
+                dataloader.dataset._wells[data["well_idx"]].add_fov_metadata_dict(
+                    fov.get_metadata_dict()
+                )
             finally:
                 fov.deallocate()
                 progress_bar.update(1)
@@ -792,7 +804,9 @@ def segment_and_analyze_batch(
                             fov.prefix, output_dir, cpu_prefixes, gpu_prefixes
                         )
                         if imdata is not None:
-                            dataloader.dataset._wells[data["well_idx"]].add_fov_metadata_dict(imdata)
+                            dataloader.dataset._wells[data["well_idx"]].add_fov_metadata_dict(
+                                imdata
+                            )
                             progress_bar.update(1)
                             fov.deallocate()
                             continue
@@ -823,7 +837,7 @@ def segment_and_analyze_batch(
                         except (zipfile.BadZipFile, ValueError, OSError) as _:
                             get_paralogger().warning(
                                 "Failed to load FOV segmentation. Possible corrupted file? %s",
-                                seg_path
+                                seg_path,
                             )
                     uncached_indices.append(b_idx)
                     uncached_fovs.append(fov)
@@ -841,7 +855,7 @@ def segment_and_analyze_batch(
                     # Refcount = 1 (analysis step) + 1 (if newly segmented mask needs saving)
                     to_deallocate[fov.prefix] = {
                         "count": 1 + (0 if loaded_flags[b_idx] else 1),
-                        "fov": fov
+                        "fov": fov,
                     }
 
                 # 0. Optional multiscale FOV-level embeddings (embedding_mode="both"), sharing the exact
@@ -866,7 +880,9 @@ def segment_and_analyze_batch(
                                 fov.prefix, output_dir, gpu_prefixes, expected_cells=expected_cells
                             ):
                                 continue
-                            deep_df = _run_gpu_analyses_on_fov(fov, gpu_analyses, seg_outs.mask_probabilities)
+                            deep_df = _run_gpu_analyses_on_fov(
+                                fov, gpu_analyses, seg_outs.mask_probabilities
+                            )
                             deep_path = os.path.join(output_dir, f"{fov.prefix}_deep.parquet")
                             deep_io_futures.add(
                                 io_pool.submit(_save_deep_parquet, deep_df, deep_path, fov.prefix)
@@ -878,10 +894,14 @@ def segment_and_analyze_batch(
                             fov._cells = []
                         else:
                             # GPU-only mode: combine cell metadata with deep_df directly and skip CPU pool
-                            deep_df = _run_gpu_analyses_on_fov(fov, gpu_analyses, seg_outs.mask_probabilities)
+                            deep_df = _run_gpu_analyses_on_fov(
+                                fov, gpu_analyses, seg_outs.mask_probabilities
+                            )
                             meta_df = fov.cells_to_df()
                             if len(meta_df) > 0 and len(deep_df.columns) > 1:
-                                out_df = meta_df.merge(deep_df, on="METADATA__OutlineIdx", how="left", validate="1:1")
+                                out_df = meta_df.merge(
+                                    deep_df, on="METADATA__OutlineIdx", how="left", validate="1:1"
+                                )
                             else:
                                 out_df = meta_df
                             pq_path = os.path.join(output_dir, f"{fov.prefix}_cells.parquet")
@@ -889,19 +909,27 @@ def segment_and_analyze_batch(
                             atomic_write_parquet(out_df, pq_path, compression="snappy")
                             fov.to_json(
                                 os.path.join(output_dir, f"{fov.prefix}_imdata.json"),
-                                extra_metadata={"METADATA__CompletedAnalyses": all_completed_prefixes},
+                                extra_metadata={
+                                    "METADATA__CompletedAnalyses": all_completed_prefixes
+                                },
                             )
-                            dataloader.dataset._wells[data["well_idx"]].add_fov_metadata_dict(fov.get_metadata_dict())
+                            dataloader.dataset._wells[data["well_idx"]].add_fov_metadata_dict(
+                                fov.get_metadata_dict()
+                            )
                             progress_bar.update(1)
                             deallocate_when_done(fov.prefix)
 
                 # Drain finished async I/O futures continuously to keep memory bounded.
                 if io_pool_futures:
-                    done_io, io_pool_futures = wait(io_pool_futures, timeout=0, return_when=FIRST_COMPLETED)
+                    done_io, io_pool_futures = wait(
+                        io_pool_futures, timeout=0, return_when=FIRST_COMPLETED
+                    )
                     for future in done_io:
                         deallocate_when_done(future.result())
                 if deep_io_futures:
-                    done_deep, deep_io_futures = wait(deep_io_futures, timeout=0, return_when=FIRST_COMPLETED)
+                    done_deep, deep_io_futures = wait(
+                        deep_io_futures, timeout=0, return_when=FIRST_COMPLETED
+                    )
                     for future in done_deep:
                         future.result()
 
@@ -909,8 +937,7 @@ def segment_and_analyze_batch(
                 if cpu_analyses:
                     while len(analysis_pool_futures) >= analysis_workers:
                         done, analysis_pool_futures = wait(
-                            analysis_pool_futures,
-                            return_when=FIRST_COMPLETED
+                            analysis_pool_futures, return_when=FIRST_COMPLETED
                         )
                         for future in done:
                             analysis_completed(future)
@@ -919,17 +946,20 @@ def segment_and_analyze_batch(
                         well_idx = data["well_idx"]
                         future = analysis_pool.submit(
                             analyze_fov,
-                            fov, cpu_analyses, seg_outs.mask_probabilities, well_idx,
-                            output_dir, True, analysis_override, all_completed_prefixes
+                            fov,
+                            cpu_analyses,
+                            seg_outs.mask_probabilities,
+                            well_idx,
+                            output_dir,
+                            True,
+                            analysis_override,
+                            all_completed_prefixes,
                         )
                         analysis_pool_futures.add(future)
 
                 # 3. Save newly segmented masks asynchronously.
                 for fov, seg_output in newly_segmented:
-                    future = io_pool.submit(
-                        _save_seg_during_analysis,
-                        segmentor, seg_output, fov
-                    )
+                    future = io_pool.submit(_save_seg_during_analysis, segmentor, seg_output, fov)
                     io_pool_futures.add(future)
 
             for future in as_completed(io_pool_futures):
@@ -948,7 +978,7 @@ def run_illumcor(
     image_dir: str,
     output_dir: str,
     channels: Optional[List[str]],
-    n_workers: int = 8
+    n_workers: int = 8,
 ) -> str:
     """Run illumination correction on the images in the given directory.
 
@@ -978,7 +1008,7 @@ def run_illumcor(
         input_path=image_dir,
         output_path=illumcor_path,
         channels=channels,
-        n_workers=n_workers
+        n_workers=n_workers,
     )
 
     if not config.use_illumcor:
@@ -1010,7 +1040,9 @@ def _unify_arrow_type(t1, t2):
     if pa.types.is_null(t2):
         return t1
     if pa.types.is_floating(t1) and pa.types.is_floating(t2):
-        return pa.float64() if (pa.types.is_float64(t1) or pa.types.is_float64(t2)) else pa.float32()
+        return (
+            pa.float64() if (pa.types.is_float64(t1) or pa.types.is_float64(t2)) else pa.float32()
+        )
     if (pa.types.is_integer(t1) and pa.types.is_floating(t2)) or (
         pa.types.is_floating(t1) and pa.types.is_integer(t2)
     ):
@@ -1026,7 +1058,9 @@ def _merge_fov_deep(df: pd.DataFrame, deep_path: str) -> pd.DataFrame:
     if os.path.exists(deep_path) and len(df) > 0:
         deep_df = pd.read_parquet(deep_path)
         if len(deep_df) > 0 and len(deep_df.columns) > 1:
-            new_cols = [c for c in deep_df.columns if c == "METADATA__OutlineIdx" or c not in df.columns]
+            new_cols = [
+                c for c in deep_df.columns if c == "METADATA__OutlineIdx" or c not in df.columns
+            ]
             df = df.merge(deep_df[new_cols], on="METADATA__OutlineIdx", how="left", validate="1:1")
     return df
 
@@ -1065,15 +1099,19 @@ def run_quality_control(
         return os.path.basename(path)[: -len(suffix)] in fov_prefixes
 
     cell_pq_paths = sorted(
-        p for p in glob.glob(os.path.join(output_dir, "*_cells.parquet"))
-        if not p.endswith(("all_cells.parquet", "plate_cells.parquet")) and _keep(p, "_cells.parquet")
+        p
+        for p in glob.glob(os.path.join(output_dir, "*_cells.parquet"))
+        if not p.endswith(("all_cells.parquet", "plate_cells.parquet"))
+        and _keep(p, "_cells.parquet")
     )
     cell_csv_paths = sorted(
-        p for p in glob.glob(os.path.join(output_dir, "*_cells.csv"))
+        p
+        for p in glob.glob(os.path.join(output_dir, "*_cells.csv"))
         if not p.endswith(("all_cells.csv", "plate_cells.csv")) and _keep(p, "_cells.csv")
     )
     deep_pq_paths = sorted(
-        p for p in glob.glob(os.path.join(output_dir, "*_deep.parquet"))
+        p
+        for p in glob.glob(os.path.join(output_dir, "*_deep.parquet"))
         if _keep(p, "_deep.parquet")
     )
     name_prefix = f"{output_tag}_" if output_tag else ""
@@ -1094,7 +1132,9 @@ def run_quality_control(
         logger = get_paralogger()
         existing_all = os.path.join(output_dir, f"{name_prefix}all_cells.parquet")
         if read_parquet_meta_safe(existing_all) is not None:
-            logger.info("Quality control output %s already exists; skipping re-aggregation.", existing_all)
+            logger.info(
+                "Quality control output %s already exists; skipping re-aggregation.", existing_all
+            )
         else:
             logger.warning("No per-FOV cell tables found during quality control.")
         return
@@ -1123,7 +1163,9 @@ def run_quality_control(
             except pd.errors.EmptyDataError:
                 tmp_df = pd.DataFrame()
             if len(tmp_df.columns) > 0:
-                _register_schema(pa.Schema.from_pandas(tmp_df, preserve_index=False), skip_existing=False)
+                _register_schema(
+                    pa.Schema.from_pandas(tmp_df, preserve_index=False), skip_existing=False
+                )
         deep_path = os.path.join(output_dir, f"{prefix}_deep.parquet")
         if os.path.exists(deep_path):
             d_schema = pq.read_schema(deep_path)
@@ -1157,13 +1199,21 @@ def run_quality_control(
         nonlocal summary_feat_cols
         if len(fov_part) == 0:
             return
-        meta_keys = ("METADATA__FOV_Prefix", "METADATA__Cell_Count", "METADATA__Cell_Count_Filtered")
+        meta_keys = (
+            "METADATA__FOV_Prefix",
+            "METADATA__Cell_Count",
+            "METADATA__Cell_Count_Filtered",
+        )
         part_feat_cols = [c for c in fov_part.columns if c not in meta_keys]
         if summary_feat_cols is None:
             summary_feat_cols = part_feat_cols
         elif part_feat_cols != summary_feat_cols:
             fov_part = fov_part.reindex(columns=[*meta_keys, *summary_feat_cols])
-        vals = fov_part[summary_feat_cols].to_numpy(dtype=np.float64, copy=True) if summary_feat_cols else np.empty((len(fov_part), 0), dtype=np.float64)
+        vals = (
+            fov_part[summary_feat_cols].to_numpy(dtype=np.float64, copy=True)
+            if summary_feat_cols
+            else np.empty((len(fov_part), 0), dtype=np.float64)
+        )
         prefs = fov_part["METADATA__FOV_Prefix"].tolist()
         cnts = fov_part["METADATA__Cell_Count"].to_numpy(dtype=np.int64).tolist()
         cnts_f = fov_part["METADATA__Cell_Count_Filtered"].to_numpy(dtype=np.float64).tolist()
@@ -1191,7 +1241,11 @@ def run_quality_control(
         nonlocal rg_rows
         if not rg_tables:
             return
-        combined = rg_tables[0] if len(rg_tables) == 1 else pa.concat_tables(rg_tables, promote_options="none")
+        combined = (
+            rg_tables[0]
+            if len(rg_tables) == 1
+            else pa.concat_tables(rg_tables, promote_options="none")
+        )
         writer.write_table(combined)
         rg_tables.clear()
         rg_rows = 0
@@ -1234,11 +1288,17 @@ def run_quality_control(
             for field in unified_fields:
                 if field.name not in df.columns:
                     if pa.types.is_string(field.type) or pa.types.is_large_string(field.type):
-                        missing[field.name] = pd.Series([None] * len(df), index=df.index, dtype="object")
+                        missing[field.name] = pd.Series(
+                            [None] * len(df), index=df.index, dtype="object"
+                        )
                     elif pa.types.is_boolean(field.type):
-                        missing[field.name] = pd.Series([pd.NA] * len(df), index=df.index, dtype="boolean")
+                        missing[field.name] = pd.Series(
+                            [pd.NA] * len(df), index=df.index, dtype="boolean"
+                        )
                     elif pa.types.is_integer(field.type):
-                        missing[field.name] = pd.Series([pd.NA] * len(df), index=df.index, dtype="Int64")
+                        missing[field.name] = pd.Series(
+                            [pd.NA] * len(df), index=df.index, dtype="Int64"
+                        )
                     elif pa.types.is_float32(field.type):
                         missing[field.name] = np.full(len(df), np.nan, dtype=np.float32)
                     else:
@@ -1247,7 +1307,9 @@ def run_quality_control(
                 df = pd.concat([df, pd.DataFrame(missing, index=df.index)], axis=1)
             df = df[col_order]
 
-            table = pa.Table.from_pandas(df, schema=unified_schema, preserve_index=False, safe=False)
+            table = pa.Table.from_pandas(
+                df, schema=unified_schema, preserve_index=False, safe=False
+            )
             fov_part = aggregate_fov_cells(df, backend="pandas")
             _record_fov_summary(fov_part)
             del df, fov_part
@@ -1275,7 +1337,11 @@ def run_quality_control(
 
     if summary_prefixes:
         feat_cols = summary_feat_cols or []
-        feat_mat = np.vstack(summary_feat_rows) if feat_cols else np.empty((len(summary_prefixes), 0), dtype=np.float64)
+        feat_mat = (
+            np.vstack(summary_feat_rows)
+            if feat_cols
+            else np.empty((len(summary_prefixes), 0), dtype=np.float64)
+        )
         summary_feat_rows.clear()
         cf_np = np.asarray(summary_counts_filt, dtype=np.float64)
         cf_col = cf_np if np.isnan(cf_np).any() else cf_np.astype(np.int64)
@@ -1325,7 +1391,11 @@ def run_quality_control(
         )
     else:
         fov_cells = pd.DataFrame(
-            columns=["METADATA__FOV_Prefix", "METADATA__Cell_Count", "METADATA__Cell_Count_Filtered"]
+            columns=[
+                "METADATA__FOV_Prefix",
+                "METADATA__Cell_Count",
+                "METADATA__Cell_Count_Filtered",
+            ]
         )
     atomic_write_parquet(fov_cells, plate_cells_path, compression="snappy")
     os.replace(all_cells_tmp, all_cells_path)
@@ -1358,8 +1428,7 @@ def run_analysis(config: AnalysisPipelineConfig):
     logger = get_paralogger()
     logger.handlers.clear()
     add_default_paralog_handlers(
-        logger,
-        save_path=os.path.join(config.output_dir, f"{file_prefix}pipeline.log")
+        logger, save_path=os.path.join(config.output_dir, f"{file_prefix}pipeline.log")
     )
 
     if config.channels is None:
@@ -1374,7 +1443,7 @@ def run_analysis(config: AnalysisPipelineConfig):
         config.image_dir,
         config.output_dir,
         channels,
-        config.n_workers
+        config.n_workers,
     )
 
     plate = create_plate(
@@ -1383,12 +1452,14 @@ def run_analysis(config: AnalysisPipelineConfig):
         config.output_dir,
         config.plate_type,
         channels,
-        config.save_analysis_mode == "overwrite"
+        config.save_analysis_mode == "overwrite",
     )
 
     logger.info(
         "Plate name %s, number of wells: %d, number of FOVs: %d",
-        plate.name, len(plate.wells), sum([len(well.fovs) for well in plate.wells])
+        plate.name,
+        len(plate.wells),
+        sum([len(well.fovs) for well in plate.wells]),
     )
 
     # This is for pseudolabelling which passes in the
@@ -1398,8 +1469,7 @@ def run_analysis(config: AnalysisPipelineConfig):
         analyses = [
             feature_extractor()
             for feature_extractor in get_cell_analysis_classes(
-                [vision, dfe, backbones],
-                config.analyses
+                [vision, dfe, backbones], config.analyses
             )
         ]
 
@@ -1417,7 +1487,9 @@ def run_analysis(config: AnalysisPipelineConfig):
     fov_output_path = os.path.join(config.output_dir, f"{file_prefix}fov_embeddings.parquet")
     logger.info(
         "Embedding mode: %s (fov_tile_grid=%d, virtual_staining=%s)",
-        embedding_mode, fov_tile_grid, vs_enabled,
+        embedding_mode,
+        fov_tile_grid,
+        vs_enabled,
     )
 
     wells = plate.wells[slice(*config.well_range)]
@@ -1461,7 +1533,9 @@ def run_analysis(config: AnalysisPipelineConfig):
             if skip_prefixes:
                 logger.info(
                     "Resume (FOV mode): skipping %d/%d already-embedded FOVs; %d remaining.",
-                    len(skip_prefixes), len(shard_fov_wells), len(shard_fov_wells) - len(skip_prefixes),
+                    len(skip_prefixes),
+                    len(shard_fov_wells),
+                    len(shard_fov_wells) - len(skip_prefixes),
                 )
 
         dataset = FOVTorchDataset(
@@ -1496,11 +1570,23 @@ def run_analysis(config: AnalysisPipelineConfig):
                 if vs_translator is not None:
                     vs_translator.deallocate_model()
         else:
-            logger.info("All %d FOV embeddings already completed on disk; skipping extraction.", len(shard_fov_wells))
+            logger.info(
+                "All %d FOV embeddings already completed on disk; skipping extraction.",
+                len(shard_fov_wells),
+            )
 
-        plate.to_json(os.path.join(config.output_dir, f"{file_prefix}plate.json" if is_sharded else "plate.json"))
+        plate.to_json(
+            os.path.join(
+                config.output_dir, f"{file_prefix}plate.json" if is_sharded else "plate.json"
+            )
+        )
         t_end = datetime.datetime.now()
-        logger.info("Total time elapsed: %s. Started at %s and ended at %s.", t_end - t_start, t_start, t_end)
+        logger.info(
+            "Total time elapsed: %s. Started at %s and ended at %s.",
+            t_end - t_start,
+            t_start,
+            t_end,
+        )
         return
 
     fov_extractors = (
@@ -1510,9 +1596,13 @@ def run_analysis(config: AnalysisPipelineConfig):
     )
 
     if can_resume:
-        fov_done_ok = (embedding_mode != "both") or set(shard_prefix_list).issubset(existing_fov_prefixes)
-        if config.quality_control and fov_done_ok and _is_qc_output_complete(
-            config.output_dir, tag, req_all_prefixes, shard_prefix_list
+        fov_done_ok = (embedding_mode != "both") or set(shard_prefix_list).issubset(
+            existing_fov_prefixes
+        )
+        if (
+            config.quality_control
+            and fov_done_ok
+            and _is_qc_output_complete(config.output_dir, tag, req_all_prefixes, shard_prefix_list)
         ):
             logger.info(
                 "Resume: shard already aggregated at %s; skipping extraction and QC.",
@@ -1533,7 +1623,9 @@ def run_analysis(config: AnalysisPipelineConfig):
         if skip_prefixes:
             logger.info(
                 "Resume: skipping %d/%d already-completed FOVs; %d remaining.",
-                len(skip_prefixes), len(shard_fov_wells), len(shard_fov_wells) - len(skip_prefixes),
+                len(skip_prefixes),
+                len(shard_fov_wells),
+                len(shard_fov_wells) - len(skip_prefixes),
             )
 
     # Autoload all channels for remaining FOVs only (zero TIFF reads for resumed FOVs).
@@ -1546,8 +1638,12 @@ def run_analysis(config: AnalysisPipelineConfig):
     if is_sharded:
         logger.info(
             "Shard %d of %d: processing %d of %d FOVs (total assigned=%d, resumed=%d)",
-            shard_idx, num_shards, len(dataset), len(flat_fov_wells),
-            len(shard_fov_wells), len(skip_prefixes),
+            shard_idx,
+            num_shards,
+            len(dataset),
+            len(flat_fov_wells),
+            len(shard_fov_wells),
+            len(skip_prefixes),
         )
     # TODO: we need better FOV abstraction in the future.
     if config.plate_type == "chao_lab" and config.channels is not None:
@@ -1564,7 +1660,7 @@ def run_analysis(config: AnalysisPipelineConfig):
             batch_size=config.segmentation_config.batch_size,
             num_workers=config.segmentation_config.load_workers,
             shuffle=False,
-            collate_fn=collate_fovs
+            collate_fn=collate_fovs,
         )
 
         # Segment and analyze wells (always deallocate segmentor so subprocess bridges release GPU VRAM).
@@ -1587,25 +1683,27 @@ def run_analysis(config: AnalysisPipelineConfig):
             if vs_translator is not None:
                 vs_translator.deallocate_model()
     else:
-        logger.info("All %d FOVs already completed on disk; skipping model load & extraction.", len(shard_fov_wells))
+        logger.info(
+            "All %d FOVs already completed on disk; skipping model load & extraction.",
+            len(shard_fov_wells),
+        )
 
     # A sharded plate only holds this shard's FOV metadata, so it must not overwrite
     # the (shared) full plate.json written at startup.
-    plate.to_json(os.path.join(config.output_dir, f"{file_prefix}plate.json" if is_sharded else "plate.json"))
+    plate.to_json(
+        os.path.join(config.output_dir, f"{file_prefix}plate.json" if is_sharded else "plate.json")
+    )
 
     t_end = datetime.datetime.now()
     logger.info(
-        "Total time elapsed: %s. Started at %s and ended at %s.",
-        t_end - t_start, t_start, t_end
+        "Total time elapsed: %s. Started at %s and ended at %s.", t_end - t_start, t_start, t_end
     )
 
     if config.quality_control:
         logger.info("Quality control enabled. Aggregating cell statistics...")
         if is_sharded:
             run_quality_control(
-                config.output_dir,
-                fov_prefixes=set(dataset.shard_fov_prefixes),
-                output_tag=tag
+                config.output_dir, fov_prefixes=set(dataset.shard_fov_prefixes), output_tag=tag
             )
         else:
             run_quality_control(config.output_dir)

@@ -1,4 +1,5 @@
 """Strict numerical parity tests for vectorized vision.py kernels against mahotas & skimage."""
+
 import mahotas.features as mhf
 import numpy as np
 import pytest
@@ -31,7 +32,9 @@ def test_fast_haralick_edge_cases():
 
     # Sparse gradient crop (realistic fluorescence cell)
     yy, xx = np.mgrid[:64, :64]
-    blob = np.clip(255 * np.exp(-((yy - 30) ** 2 + (xx - 34) ** 2) / 140.0), 0, 255).astype(np.uint8)
+    blob = np.clip(255 * np.exp(-((yy - 30) ** 2 + (xx - 34) ** 2) / 140.0), 0, 255).astype(
+        np.uint8
+    )
     ref = mhf.haralick(blob, return_mean=True)
     got = fast_haralick_mean(blob)
     np.testing.assert_allclose(got, ref, rtol=1e-11, atol=1e-11)

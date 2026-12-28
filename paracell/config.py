@@ -4,7 +4,9 @@ Data classes and utility for Paracell analysis and pseudolabelling config.
 
 from dataclasses import dataclass, field, fields, is_dataclass
 from typing import Any, List, Literal, Optional, Tuple, Union
+
 from omegaconf import OmegaConf, dictconfig, listconfig
+
 from paracell.feature_extraction.analysis import CellAnalysisMixin
 
 PlateType = Literal["chao_lab", "cell_painting"]
@@ -45,12 +47,8 @@ class VirtualStainingConfig:
     hf_repo_id: Optional[str] = None
     hf_filename: Optional[str] = None
     encoder_name: str = "resnet34"
-    input_channels: List[str] = field(
-        default_factory=lambda: ["HighZBF", "Brightfield", "LowZBF"]
-    )
-    output_channels: List[str] = field(
-        default_factory=lambda: ["Mito", "AGP", "RNA", "ER", "DNA"]
-    )
+    input_channels: List[str] = field(default_factory=lambda: ["HighZBF", "Brightfield", "LowZBF"])
+    output_channels: List[str] = field(default_factory=lambda: ["Mito", "AGP", "RNA", "ER", "DNA"])
     use_tie_dpc: bool = True
     tile_mode: Literal["quadrant", "tiled_blend", "full"] = "tiled_blend"
     tile_size: int = 256
@@ -114,6 +112,7 @@ class AnalysisPipelineConfig:
 
     def __post_init__(self):
         from paracell.utils.sharding import validate_shard
+
         validate_shard(int(self.shard_idx), int(self.num_shards))
         if self.embedding_mode not in ("single_cell", "fov", "both"):
             raise ValueError(
@@ -134,7 +133,7 @@ class AnalysisPipelineConfig:
 
 def clean_dataclass_export(obj: Any) -> Any:
     """Recursively converts dataclass to plain dict
-    
+
     This is designed to convert configs loaded with omegaconf
     into plain dicts.
     """
@@ -143,11 +142,11 @@ def clean_dataclass_export(obj: Any) -> Any:
 
     if is_dataclass(obj):
         result = {}
-        for field in fields(obj):
-            value = getattr(obj, field.name)
+        for dc_field in fields(obj):
+            value = getattr(obj, dc_field.name)
             # Skip private/internal fields and None values
-            if not field.name.startswith('_') and value is not None:
-                result[field.name] = clean_dataclass_export(value)
+            if not dc_field.name.startswith("_") and value is not None:
+                result[dc_field.name] = clean_dataclass_export(value)
         return result
     elif isinstance(obj, (list, tuple, listconfig.ListConfig)):
         return [clean_dataclass_export(item) for item in obj]

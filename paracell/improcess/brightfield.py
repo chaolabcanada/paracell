@@ -158,7 +158,9 @@ def extract_bf_planes_from_fov(
     if len(chans) == 1:
         name = chans[0]
         if name not in fov.channels:
-            raise KeyError(f"Brightfield channel {name!r} not found in FOV {fov.prefix!r} ({list(fov.channels)})")
+            raise KeyError(
+                f"Brightfield channel {name!r} not found in FOV {fov.prefix!r} ({list(fov.channels)})"
+            )
         plane = np.asarray(fov.get_channel(name), dtype=np.float32)
         return plane, plane, plane
     if len(chans) == 3:

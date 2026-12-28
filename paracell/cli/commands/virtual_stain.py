@@ -19,8 +19,12 @@ def train_cmd(
         ...,
         help="Path to paired training .npz containing 'inputs' (N,C_in,H,W) and 'targets' (N,C_out,H,W).",
     ),
-    output_dir: str = typer.Argument(..., help="Directory to write checkpoints and train_summary.json."),
-    val_npz: Optional[str] = typer.Option(None, "--val-npz", help="Optional paired validation .npz archive."),
+    output_dir: str = typer.Argument(
+        ..., help="Directory to write checkpoints and train_summary.json."
+    ),
+    val_npz: Optional[str] = typer.Option(
+        None, "--val-npz", help="Optional paired validation .npz archive."
+    ),
     encoder_name: str = typer.Option("resnet34", "--encoder", help="timm encoder backbone name."),
     in_chans: int = typer.Option(5, "--in-chans", help="Input brightfield/DPC channel count."),
     out_chans: int = typer.Option(5, "--out-chans", help="Output fluorescence stain count."),
@@ -70,17 +74,32 @@ def train_cmd(
 @app.command("predict")
 def predict_cmd(
     checkpoint: List[str] = typer.Option(
-        ..., "--checkpoint", "-c", help="Checkpoint path(s) (.pt/.safetensors); pass multiple to ensemble."
+        ...,
+        "--checkpoint",
+        "-c",
+        help="Checkpoint path(s) (.pt/.safetensors); pass multiple to ensemble.",
     ),
     high_z: str = typer.Option(..., "--high-z", help="Path to High-Z brightfield TIFF."),
-    brightfield: str = typer.Option(..., "--brightfield", help="Path to in-focus brightfield TIFF."),
+    brightfield: str = typer.Option(
+        ..., "--brightfield", help="Path to in-focus brightfield TIFF."
+    ),
     low_z: str = typer.Option(..., "--low-z", help="Path to Low-Z brightfield TIFF."),
-    output_dir: str = typer.Option(..., "--output-dir", "-o", help="Directory to write virtual stain TIFFs."),
+    output_dir: str = typer.Option(
+        ..., "--output-dir", "-o", help="Directory to write virtual stain TIFFs."
+    ),
     prefix: str = typer.Option("fov", "--prefix", help="Output filename prefix."),
-    encoder_name: str = typer.Option("resnet34", "--encoder", help="timm encoder backbone matching checkpoint."),
-    tile_mode: str = typer.Option("tiled_blend", "--tile-mode", help="quadrant, tiled_blend, or full."),
-    work_size: Optional[int] = typer.Option(None, "--work-size", help="Optional working square resolution."),
-    use_tie_dpc: bool = typer.Option(True, "--tie-dpc/--no-tie-dpc", help="Include TIE-DPC channels."),
+    encoder_name: str = typer.Option(
+        "resnet34", "--encoder", help="timm encoder backbone matching checkpoint."
+    ),
+    tile_mode: str = typer.Option(
+        "tiled_blend", "--tile-mode", help="quadrant, tiled_blend, or full."
+    ),
+    work_size: Optional[int] = typer.Option(
+        None, "--work-size", help="Optional working square resolution."
+    ),
+    use_tie_dpc: bool = typer.Option(
+        True, "--tie-dpc/--no-tie-dpc", help="Include TIE-DPC channels."
+    ),
 ):
     """Synthesize 5-channel Virtual Cell Painting TIFFs from a brightfield Z-triplet."""
     import cv2
@@ -111,4 +130,6 @@ def predict_cmd(
     finally:
         translator.deallocate_model()
 
-    typer.echo(f"Wrote {len(written)} virtual channels ({', '.join(written.keys())}) to {output_dir}")
+    typer.echo(
+        f"Wrote {len(written)} virtual channels ({', '.join(written.keys())}) to {output_dir}"
+    )

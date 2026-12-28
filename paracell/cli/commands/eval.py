@@ -1,21 +1,20 @@
 cmd_name = "eval"
 
+
 def export_cmd(config_path: str, model_path: str):
     """Evaluate a saved Cellpose model using a provided config file."""
+    import json
     import logging
     import os
-    import json
+
     from torch.utils.data import DataLoader
     from torch.utils.tensorboard import SummaryWriter
 
     from paracell.segmentation.config import get_training_config
     from paracell.segmentation.dataset import CellposeDataset
-    from paracell.segmentation.utils import (
-        gather_image_mask_paths,
-        collate_fn
-    )
     from paracell.segmentation.engine import eval_checkpoint_model
     from paracell.segmentation.eval import cellpose_dataset_to_coco
+    from paracell.segmentation.utils import collate_fn, gather_image_mask_paths
 
     # 1) Logger
     logger = logging.getLogger("cellpose_eval")
@@ -34,21 +33,21 @@ def export_cmd(config_path: str, model_path: str):
         config.paths.validation_dir,
         config.paths.validation_dir,
         config.paths.image_suffix,
-        config.paths.mask_suffix
+        config.paths.mask_suffix,
     )
     val_dataset = CellposeDataset(
         val_imgs,
         val_masks,
         resize=config.training.resize,
         normalize=config.training.normalize,
-        test_mode=True
+        test_mode=True,
     )
     val_loader = DataLoader(
         val_dataset,
         batch_size=config.training.batch_size,
         num_workers=config.training.n_workers,
         shuffle=False,
-        collate_fn=collate_fn
+        collate_fn=collate_fn,
     )
 
     # 4) Build COCO index once
@@ -56,11 +55,10 @@ def export_cmd(config_path: str, model_path: str):
 
     # 5) from training
     from cellpose.models import CellposeModel
-    device_gpu = (config.training.device.lower().startswith("cuda"))
+
+    device_gpu = config.training.device.lower().startswith("cuda")
     cp_model = CellposeModel(
-        gpu=device_gpu,
-        pretrained_model=model_path,
-        nchan=getattr(config.model, "nchan", 3)
+        gpu=device_gpu, pretrained_model=model_path, nchan=getattr(config.model, "nchan", 3)
     )
 
     # 6) required by eval_checkpoint_model
@@ -74,7 +72,7 @@ def export_cmd(config_path: str, model_path: str):
         coco_ds=coco_ds,
         learning_rate=config.training.learning_rate,
         writer=writer,
-        epoch=0
+        epoch=0,
     )
     writer.close()
 

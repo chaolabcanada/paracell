@@ -6,6 +6,7 @@
 - PyTorch 2.x SDPA monkey-patch mathematical equivalence on Attention blocks
 - Direct Parquet per-FOV write + run_quality_control merge with *_deep.parquet
 """
+
 from __future__ import annotations
 
 import logging
@@ -13,7 +14,6 @@ import os
 
 import numpy as np
 import pandas as pd
-import pytest
 import torch
 import torch.nn as nn
 
@@ -59,7 +59,9 @@ class _MockAttention(nn.Module):
 
     def forward(self, x: torch.Tensor, attn_bias=None) -> torch.Tensor:
         B, N, C = x.shape
-        qkv = self.qkv(x).reshape(B, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+        qkv = (
+            self.qkv(x).reshape(B, N, 3, self.num_heads, C // self.num_heads).permute(2, 0, 3, 1, 4)
+        )
         q, k, v = qkv.unbind(0)
         attn = (q * self.scale) @ k.transpose(-2, -1)
         attn = attn.softmax(dim=-1)
@@ -113,7 +115,9 @@ def test_rgbdinov2_distinct_five_channel_colours():
     chao_vals = list(ext.chao_lab_colour_dict.values())
     cp_vals = list(ext.cell_painting_colour_dict.values())
     assert len(set(chao_vals)) == 5, f"Duplicate Chao Lab colours: {ext.chao_lab_colour_dict}"
-    assert len(set(cp_vals)) == 5, f"Duplicate Cell Painting colours: {ext.cell_painting_colour_dict}"
+    assert len(set(cp_vals)) == 5, (
+        f"Duplicate Cell Painting colours: {ext.cell_painting_colour_dict}"
+    )
     assert ext.chao_lab_colour_dict["FITC"] != ext.chao_lab_colour_dict["Cy3"]
 
 
@@ -191,11 +195,13 @@ def test_direct_parquet_and_qc_deep_merge(tmp_path):
     fov.to_parquet(cell_pq)
     assert os.path.exists(cell_pq)
 
-    deep_df = pd.DataFrame({
-        "METADATA__OutlineIdx": [1, 2, 3],
-        "DINO__DAPI_Feature_1": np.array([0.1, 0.2, 0.3], dtype=np.float32),
-        "RGBDINO__Feature_1": np.array([1.1, 1.2, 1.3], dtype=np.float32),
-    })
+    deep_df = pd.DataFrame(
+        {
+            "METADATA__OutlineIdx": [1, 2, 3],
+            "DINO__DAPI_Feature_1": np.array([0.1, 0.2, 0.3], dtype=np.float32),
+            "RGBDINO__Feature_1": np.array([1.1, 1.2, 1.3], dtype=np.float32),
+        }
+    )
     deep_pq = os.path.join(tmp_path, f"{fov.prefix}_deep.parquet")
     deep_df.to_parquet(deep_pq, index=False)
 
@@ -212,4 +218,6 @@ def test_direct_parquet_and_qc_deep_merge(tmp_path):
     assert "BASIC_SHAPE__Area" in df_all.columns
     assert "DINO__DAPI_Feature_1" in df_all.columns
     assert "RGBDINO__Feature_1" in df_all.columns
-    np.testing.assert_allclose(df_all["DINO__DAPI_Feature_1"].to_numpy(), [0.1, 0.2, 0.3], atol=1e-6)
+    np.testing.assert_allclose(
+        df_all["DINO__DAPI_Feature_1"].to_numpy(), [0.1, 0.2, 0.3], atol=1e-6
+    )

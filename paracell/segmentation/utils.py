@@ -1,15 +1,17 @@
-import os
 import glob
-from typing import Tuple, List, Optional
-import numpy as np
+import os
+from typing import List, Optional, Tuple
+
 import cv2
+import matplotlib
+import numpy as np
 import torch
 from torch import nn, optim
-import matplotlib
 
-matplotlib.use('Agg')
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from torch.optim.lr_scheduler import LinearLR, CosineAnnealingLR, SequentialLR
+from torch.optim.lr_scheduler import CosineAnnealingLR, LinearLR, SequentialLR
+
 try:
     from cellpose.transforms import normalize99
 except ImportError:
@@ -37,12 +39,12 @@ def _loss_fn_seg(lbl: torch.Tensor, y: torch.Tensor, device: torch.device):
     lbl = lbl.to(device)
 
     flows_target = 5.0 * lbl[:, 1:]  # channels [flowY, flowX]
-    flows_pred = y[:, :2]           # predicted [flowY, flowX]
+    flows_pred = y[:, :2]  # predicted [flowY, flowX]
     loss_flows = criterion_flow(flows_pred, flows_target) / 2.0
 
     # cellprob => shape (B, H, W), threshold at 0.5
     cellprob_target = (lbl[:, 0] > 0.5).float()  # channel 0 is cellprob
-    cellprob_pred = y[:, 2]                     # predicted cellprob is channel 2
+    cellprob_pred = y[:, 2]  # predicted cellprob is channel 2
     loss_cellprob = criterion_cellprob(cellprob_pred, cellprob_target)
 
     return loss_flows + loss_cellprob
@@ -69,15 +71,15 @@ def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
         batch_size = len(images)
 
         for b in range(batch_size):
-            image = images[b]   # shape: (C, H, W)
-            target = targets[b] # dict with e.g. {"mask":..., "flows":...}
+            image = images[b]  # shape: (C, H, W)
+            target = targets[b]  # dict with e.g. {"mask":..., "flows":...}
 
             # Convert image to NumPy for plotting => (H, W, C)
             img_np = image.permute(1, 2, 0).cpu().numpy()
 
             # Extract mask and flows from the target
             mask_tensor = target["mask"]  # shape (H, W)
-            flows_tensor = target["flows"] # shape (3, H, W)
+            flows_tensor = target["flows"]  # shape (3, H, W)
 
             # Convert these to NumPy
             mask_np = mask_tensor
@@ -109,7 +111,7 @@ def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
                 plt.axis("off")
 
             save_path = os.path.join(output_dir, f"sample_{sample_count}.png")
-            plt.savefig(save_path, dpi=150, bbox_inches='tight')
+            plt.savefig(save_path, dpi=150, bbox_inches="tight")
             plt.close()
             print(f"Saved sample {sample_count} to {save_path}")
 
@@ -118,7 +120,7 @@ def save_sample_images(dataloader, output_dir="sample_outputs", max_samples=2):
                 return  # stop after max_samples
 
 
-def get_lr_scheduler( optimizer: optim.Optimizer, epochs: int, steps_per_epoch: int) -> SequentialLR:
+def get_lr_scheduler(optimizer: optim.Optimizer, epochs: int, steps_per_epoch: int) -> SequentialLR:
     """Creates a cosine annealing scheduler with linear warmup.
 
     The warm up period is the first 10 epochs, or less if the total
@@ -143,11 +145,15 @@ def get_lr_scheduler( optimizer: optim.Optimizer, epochs: int, steps_per_epoch: 
     main_steps = total_steps - warmup_steps
     main_scheduler = CosineAnnealingLR(optimizer, T_max=main_steps)
 
-    scheduler = SequentialLR(optimizer, [warmup_scheduler, main_scheduler], milestones=[warmup_steps])
+    scheduler = SequentialLR(
+        optimizer, [warmup_scheduler, main_scheduler], milestones=[warmup_steps]
+    )
     return scheduler
 
 
-def gather_image_mask_paths( image_dir: str, mask_dir: str, image_ext: str = ".tif", mask_suffix: str = "_seg.npy") -> Tuple[list, list]:
+def gather_image_mask_paths(
+    image_dir: str, mask_dir: str, image_ext: str = ".tif", mask_suffix: str = "_seg.npy"
+) -> Tuple[list, list]:
     """
     Gathers all image paths in `image_dir` that match `image_ext`.
     For each image named e.g. "foo.tif", expects a corresponding mask
@@ -168,9 +174,7 @@ def gather_image_mask_paths( image_dir: str, mask_dir: str, image_ext: str = ".t
         # Construct the expected mask name => "foo_seg.npy"
         mask_path = os.path.join(mask_dir, f"{basename_noext}{mask_suffix}")
         if not os.path.exists(mask_path):
-            raise FileNotFoundError(
-                f"Could not find mask file for {img_path} at {mask_path}"
-            )
+            raise FileNotFoundError(f"Could not find mask file for {img_path} at {mask_path}")
         mask_paths.append(mask_path)
 
     return image_paths, mask_paths
@@ -258,16 +262,16 @@ def get_cell_probabilities(masks: np.ndarray, cellprob: np.ndarray) -> np.ndarra
     prob_sums = np.bincount(flattened_masks, weights=flattened_probs, minlength=mask_count + 1)
     cell_px_counts = np.bincount(flattened_masks, minlength=mask_count + 1)
     prob_averages = np.divide(
-        prob_sums, cell_px_counts,
-        out=np.zeros_like(prob_sums),
-        where=cell_px_counts != 0
+        prob_sums, cell_px_counts, out=np.zeros_like(prob_sums), where=cell_px_counts != 0
     )
 
     # Remove the background.
     return prob_averages[1:]
 
 
-def cellpose_flows_to_save_flows(flows: List[np.ndarray], Ly: Optional[int] = None, Lx: Optional[int] = None) -> List[np.ndarray]:
+def cellpose_flows_to_save_flows(
+    flows: List[np.ndarray], Ly: Optional[int] = None, Lx: Optional[int] = None
+) -> List[np.ndarray]:
     """Converts cellpose flows from eval to save format.
 
     The code is taken from cellpose.io.masks_to_flows.
@@ -282,21 +286,19 @@ def cellpose_flows_to_save_flows(flows: List[np.ndarray], Ly: Optional[int] = No
         if Ly is None or Lx is None:
             Ly, Lx = flows[0].shape[-2:]
         flowi.append(
-            cv2.resize(flows[0], (Lx, Ly), interpolation=cv2.INTER_NEAREST)[np.newaxis,
-                                                                            ...])
+            cv2.resize(flows[0], (Lx, Ly), interpolation=cv2.INTER_NEAREST)[np.newaxis, ...]
+        )
     else:
         flowi.append(flows[0])
 
     if flows[0].ndim == 3:
-        cellprob = (np.clip(normalize99(flows[2]), 0, 1) * 255).astype(
-            np.uint8)
+        cellprob = (np.clip(normalize99(flows[2]), 0, 1) * 255).astype(np.uint8)
         cellprob = cv2.resize(cellprob, (Lx, Ly), interpolation=cv2.INTER_NEAREST)
         flowi.append(cellprob[np.newaxis, ...])
         flowi.append(np.zeros(flows[0].shape, dtype=np.uint8))
         flowi[-1] = flowi[-1][np.newaxis, ...]
     else:
-        flowi.append(
-            (np.clip(normalize99(flows[2]), 0, 1) * 255).astype(np.uint8))
+        flowi.append((np.clip(normalize99(flows[2]), 0, 1) * 255).astype(np.uint8))
         flowi.append((flows[1][0] / 10 * 127 + 127).astype(np.uint8))
     if len(flows) > 2:
         if len(flows) > 3:

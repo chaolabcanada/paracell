@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 
 from paracell.feature_extraction.analysis import CellAnalysisMixin
-from paracell.paradata import Cell, FOV
 from paracell.improcess.ops import cropped_img
+from paracell.paradata import FOV, Cell
 
 
 def create_red_mask(hsv_image: np.ndarray):
@@ -47,8 +47,8 @@ class PseudolabelIntensityAnalysis(CellAnalysisMixin):
     def analyze_cell(cls, cell: Cell, fov: FOV):
         """Adds pseudolabelling related stats.
 
-            More specifically, FITC mean intensity with and
-            without cyan subtraction and the red percentage.
+        More specifically, FITC mean intensity with and
+        without cyan subtraction and the red percentage.
         """
 
         # Absolute subtraction to remove Cyan bleedthrough.
@@ -61,26 +61,24 @@ class PseudolabelIntensityAnalysis(CellAnalysisMixin):
 
         # Count the red cells.
         if not fov.is_processed_channel("red_mask", "FITC"):
-            image = np.dstack([
-                fov.get_channel("FITC"),
-                fov.get_channel("Cyan"),
-                fov.get_channel("DAPI")
-            ])
-            image = cv2.convertScaleAbs(image, alpha=1/256)
+            image = np.dstack(
+                [fov.get_channel("FITC"), fov.get_channel("Cyan"), fov.get_channel("DAPI")]
+            )
+            image = cv2.convertScaleAbs(image, alpha=1 / 256)
             image = cv2.cvtColor(image, cv2.COLOR_RGB2HSV)
             red_mask = create_red_mask(image)
             fov.add_processed_channel("red_mask", "FITC", red_mask)
 
         cell.add_statistic(
             f"{cls.prefix}__FITC_Mean_Intensity",
-            cls.get_fitc_average(cell, fov.get_channel("FITC"))
+            cls.get_fitc_average(cell, fov.get_channel("FITC")),
         )
         cell.add_statistic(
             f"{cls.prefix}__Cyan_Sub_Mean_Intensity",
-            cls.get_fitc_average(cell, fov.get_processed_channel("no_bleedthrough", "FITC"))
+            cls.get_fitc_average(cell, fov.get_processed_channel("no_bleedthrough", "FITC")),
         )
 
         cell.add_statistic(
             f"{cls.prefix}__Red_Percentage",
-            cls.get_fitc_average(cell, fov.get_processed_channel("red_mask", "FITC"))
+            cls.get_fitc_average(cell, fov.get_processed_channel("red_mask", "FITC")),
         )

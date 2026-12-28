@@ -15,6 +15,7 @@ Protocol (one JSON object per line; payload arrays travel through ``.npz`` files
 
 stdout carries *only* protocol lines; anything the libraries print is redirected to stderr.
 """
+
 import os
 import sys
 
@@ -87,7 +88,13 @@ def main() -> int:
             except Exception:
                 pass
     except Exception as exc:  # noqa: BLE001
-        send({"ready": False, "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()})
+        send(
+            {
+                "ready": False,
+                "error": f"{type(exc).__name__}: {exc}",
+                "traceback": traceback.format_exc(),
+            }
+        )
         return 1
     try:
         from importlib.metadata import version as _pkg_version
@@ -110,7 +117,13 @@ def main() -> int:
                 raise ValueError(f"unknown cmd {cmd!r}")
             send(_segment(model, req, args.batch_size, eval_params))
         except Exception as exc:  # noqa: BLE001
-            send({"ok": False, "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()})
+            send(
+                {
+                    "ok": False,
+                    "error": f"{type(exc).__name__}: {exc}",
+                    "traceback": traceback.format_exc(),
+                }
+            )
     return 0
 
 

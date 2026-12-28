@@ -2,15 +2,16 @@
 File consisting of helper functions for previewing
 classification results in the `variants_clustering` notebook.
 """
-from typing import Union, Dict, Optional
-import pandas as pd
 
+from typing import Dict, Optional, Union
+
+import pandas as pd
 
 CLINICAL_SIGNIFICANCE_COLOURS = {
     "Benign": "#00ff00",
     "WT": "blue",
     "Pathogenic": "red",
-    "NC": "#eb9605"
+    "NC": "#eb9605",
 }
 
 
@@ -41,9 +42,7 @@ def preview_well_data(data: Union[pd.Series, Dict], title: Optional[str] = None)
     max_number = int(max(index, key=lambda x: int(x[1]))[1])
 
     # Create a dataframe of index letters and column numbers
-    df_index = [
-        chr(i) for i in range(ord("A"), ord(max_letter) + 1)
-    ]
+    df_index = [chr(i) for i in range(ord("A"), ord(max_letter) + 1)]
     df_data = {}
     for i in range(1, int(max_number) + 1):
         vals = []

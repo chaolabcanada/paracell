@@ -3,20 +3,22 @@ Manage plate configurations prior to data extraction.
 
 Author: @floppase
 """
-import os
-import glob
+
 import datetime
-from typing import List, Optional
 import fnmatch
-import numpy as np
+import glob
+import os
+from typing import List, Optional
+
 import cv2
+import numpy as np
 from scipy import ndimage as ndi
 
-from paracell.paradata import Cell, FOV, Well, Plate
+import paracell.feature_extraction.analysis as analysis
+from paracell.paradata import FOV, Cell, Plate, Well
 from paracell.paralog import get_paralogger
 from paracell.segmentation.segmentors import CellposeLoadSegmentor
-import paracell.improcess.manipulation as manip
-import paracell.feature_extraction.analysis as analysis
+
 
 class FOVManager:
     @staticmethod
@@ -70,7 +72,7 @@ class FOVManager:
     @staticmethod
     def construct_cells(fov: FOV, mask_probabilities: Optional[np.ndarray] = None) -> None:
         """Adds the cells from the masks as cell objects to the FOV.
-        
+
         Args:
             fov (FOV): FOV to update cells of.\
                 Previous cells are overwritten!
@@ -132,10 +134,11 @@ class FOVManager:
         fov.set_parent(well)
 
         return fov
-    
+
     @staticmethod
-    def fov_from_image(image_path: str, channel_order: Optional[List[str]] =
-                       ["FITC", "Cyan", "DAPI"]) -> FOV:
+    def fov_from_image(
+        image_path: str, channel_order: Optional[List[str]] = ["FITC", "Cyan", "DAPI"]
+    ) -> FOV:
         """Loads an FOV directly from an image file.
 
         Args:
@@ -176,7 +179,7 @@ class FOVManager:
 
         Returns:
             FOV: FOV with channels and cells loaded.
-        
+
         Raises:
             FileNotFoundError: If there is no _seg.npy or _seg.npz file\
                 corresponding to the fov in the seg_dir.
@@ -187,7 +190,9 @@ class FOVManager:
         elif os.path.exists(seg_path + ".npz"):
             seg_path += ".npz"
         else:
-            raise FileNotFoundError(f"Segmentation file not found for {fov_prefix_name} in {seg_dir}.")
+            raise FileNotFoundError(
+                f"Segmentation file not found for {fov_prefix_name} in {seg_dir}."
+            )
 
         fov = FOV(fov_prefix_name)
         fov.set_parent_path(raw_image_dir)
@@ -231,12 +236,14 @@ class WellManager:
             return False
 
     @classmethod
-    def create_fov_from_folder_paths(cls, well: Well, parent_path: str, pattern: str, folder_content: List[str]) -> bool:
+    def create_fov_from_folder_paths(
+        cls, well: Well, parent_path: str, pattern: str, folder_content: List[str]
+    ) -> bool:
         """Creates FOVs for a well from paths to files inside a folder.
 
         Note: This requires less IO than `create_fovs` if you need to call many times,
               but it's not recursive.
-        
+
         Args:
             well (Well): Well to add FOVs to.
             parent_path (str): Parent directory containing the raw images of FOVs.
@@ -280,7 +287,15 @@ class WellManager:
             fov.set_parent_path(parent_path)
             well.add_fov(fov)
 
-    def analyze_fov(well: Well, fov: FOV, analyses: List[analysis.CellAnalysisMixin], test_dir: str, channels: List[str], output_dir: str, output_files: bool = True) -> dict:
+    def analyze_fov(
+        well: Well,
+        fov: FOV,
+        analyses: List[analysis.CellAnalysisMixin],
+        test_dir: str,
+        channels: List[str],
+        output_dir: str,
+        output_files: bool = True,
+    ) -> dict:
         """Analyze a single FOV.
 
         Args:
@@ -296,12 +311,8 @@ class WellManager:
             dict: Metadata dictionary for the FOV - can be appended to the well's metadata.
         """
         tstart = datetime.datetime.now()
-        
-        fov.load_channels(
-            parent_path=test_dir,
-            divider="--3D Decon_",
-            suffixes=channels
-        )
+
+        fov.load_channels(parent_path=test_dir, divider="--3D Decon_", suffixes=channels)
 
         if fov.masks is None:
             CellposeLoadSegmentor().segment_fov(fov, update_fov=True)
@@ -312,18 +323,23 @@ class WellManager:
             cell: Cell
             # Load cell image
             cell.update_seg(cell._outline_idx)
-            
+
             for curr_analysis in analyses:
                 curr_analysis.analyze_cell(cell, fov)
             # cell.deallocate()
-        
+
         tdelta = datetime.datetime.now() - tstart
-        get_paralogger().debug("Completed analysis on %d cells in FOV %s (time elapsed: %s).", len(fov.cells), fov.prefix, tdelta)
+        get_paralogger().debug(
+            "Completed analysis on %d cells in FOV %s (time elapsed: %s).",
+            len(fov.cells),
+            fov.prefix,
+            tdelta,
+        )
 
         if output_files:
             fov.to_csv(os.path.join(output_dir, f"{fov.prefix}_cells.csv"))
             fov.to_json(os.path.join(output_dir, f"{fov.prefix}_imdata.json"))
-        
+
         fov_metadata_dict = fov.get_metadata_dict()
         fov.deallocate()
 
@@ -368,7 +384,7 @@ class PlateFactory:
             plate_name (str): Name of the plate.
             path (str): Directory containing all plate images.
             divider (str): Divider between well name and rest of string
-            pattern (str, optional): String pattern that all image files contain. 
+            pattern (str, optional): String pattern that all image files contain.
                 Defaults to "*3D Decon*".
 
         Returns:

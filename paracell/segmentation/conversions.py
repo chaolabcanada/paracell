@@ -1,11 +1,14 @@
 """
 File for converting between different dataset formats.
 """
+
 import os
 from pathlib import Path
 from typing import Optional
-import numpy as np
+
 import cv2
+import numpy as np
+
 from paracell.improcess.manipulation import masks_to_outlines
 from paracell.improcess.maskremover import compute_flows_inplace
 from paracell.segmentation.utils import gather_image_mask_paths
@@ -17,7 +20,7 @@ def get_mask_paths(data_dir: str, mask_ext: str) -> list[str]:
     annotations_dir = os.path.join(data_dir, "annotations")
     if os.path.exists(annotations_dir):
         data_dir = annotations_dir
-    
+
     files = sorted(os.listdir(data_dir))
     masks = []
     for file in files:
@@ -37,12 +40,12 @@ def get_mask_path_and_prefixes(data_dir: str, mask_ext: str) -> list[tuple[str, 
         if not os.path.isdir(os.path.join(data_dir, folder)):
             continue
         files = [
-            (folder, file_path) for file_path in
-            get_mask_paths(os.path.join(data_dir, folder), mask_ext)
+            (folder, file_path)
+            for file_path in get_mask_paths(os.path.join(data_dir, folder), mask_ext)
         ]
         mask_prefix_and_paths.extend(files)
     return mask_prefix_and_paths
-    
+
 
 def gfp_channel_augmentation(image: np.ndarray) -> np.ndarray:
     """Augmentation which adds noisy cyan(green) channel to the
@@ -65,11 +68,7 @@ def gfp_channel_augmentation(image: np.ndarray) -> np.ndarray:
     return image
 
 
-def image_mask_to_seg_mask(
-    image_mask_path: str,
-    output_dir: str,
-    compute_cl_flows: bool = True
-):
+def image_mask_to_seg_mask(image_mask_path: str, output_dir: str, compute_cl_flows: bool = True):
     """Converts an image mask, usually png, to a _seg.npy
     formatted mask. This mask is saved in the output directory.
 
@@ -89,7 +88,7 @@ def image_mask_to_seg_mask(
         "chan_choose": [2, 3],
         "ismanual": np.zeros(masks.max(), bool),
         "flows": [],
-        "diameter": None
+        "diameter": None,
     }
     if compute_cl_flows:
         compute_flows_inplace(dat=dat)
@@ -106,7 +105,7 @@ def add_cl_flows_to_seg_mask(
     seg_mask_path: str,
     output_dir: str,
     mask_prefix: Optional[str] = None,
-    rescale_factor: Optional[float] = None
+    rescale_factor: Optional[float] = None,
 ):
     """Adds the cl_computed_flows property to a seg file.
 
@@ -119,8 +118,20 @@ def add_cl_flows_to_seg_mask(
     dat = load_seg(seg_mask_path)
 
     if rescale_factor is not None:
-        dat["masks"] = cv2.resize(dat["masks"], None, fx=rescale_factor, fy=rescale_factor, interpolation=cv2.INTER_NEAREST)
-        dat["outlines"] = cv2.resize(dat["outlines"], None, fx=rescale_factor, fy=rescale_factor, interpolation=cv2.INTER_NEAREST)
+        dat["masks"] = cv2.resize(
+            dat["masks"],
+            None,
+            fx=rescale_factor,
+            fy=rescale_factor,
+            interpolation=cv2.INTER_NEAREST,
+        )
+        dat["outlines"] = cv2.resize(
+            dat["outlines"],
+            None,
+            fx=rescale_factor,
+            fy=rescale_factor,
+            interpolation=cv2.INTER_NEAREST,
+        )
         dat["flows"] = []
         if dat["diameter"] is not None:
             dat["diameter"] = int(dat["diameter"] * rescale_factor)
@@ -159,7 +170,7 @@ def copy_folder_images(
     save_ext: str,
     resize_factor: Optional[float] = None,
     prefix: Optional[str] = None,
-    flip_colour_channel: bool = True
+    flip_colour_channel: bool = True,
 ):
     images = os.listdir(image_dir)
     for image_name in images:
@@ -187,10 +198,7 @@ def copy_folder_images(
 
 
 def convert_cyto2_to_seg_format(
-    data_dir: str,
-    output_dir: str,
-    compute_cl_flows: bool = True,
-    copy_images: bool = True
+    data_dir: str, output_dir: str, compute_cl_flows: bool = True, copy_images: bool = True
 ):
     """Converts a train/test dataset in cyto2's png image format
     into the paracell 3ch format with tif and seg masks.
@@ -216,25 +224,17 @@ def convert_cyto2_to_seg_format(
     # Convert the png masks to seg masks.
     for mask_path in mask_paths:
         image_mask_to_seg_mask(
-            image_mask_path=mask_path,
-            output_dir=output_dir,
-            compute_cl_flows=compute_cl_flows
+            image_mask_path=mask_path, output_dir=output_dir, compute_cl_flows=compute_cl_flows
         )
 
     if copy_images:
         copy_folder_images(
-            image_dir=data_dir,
-            output_dir=output_dir,
-            save_ext=".tif",
-            resize_factor=None
+            image_dir=data_dir, output_dir=output_dir, save_ext=".tif", resize_factor=None
         )
 
 
 def convert_seg_to_png_masks(
-    data_dir: str,
-    output_dir: str,
-    annotation_dir: bool = True,
-    copy_images: bool = True
+    data_dir: str, output_dir: str, annotation_dir: bool = True, copy_images: bool = True
 ):
     """Converts seg masks to png image masks.
 
@@ -245,10 +245,7 @@ def convert_seg_to_png_masks(
         copy_images: If the images should be copied to the output directory.
     """
     image_paths, mask_paths = gather_image_mask_paths(
-        image_dir=data_dir,
-        mask_dir=data_dir,
-        image_ext=".tif",
-        mask_suffix="_seg.npy"
+        image_dir=data_dir, mask_dir=data_dir, image_ext=".tif", mask_suffix="_seg.npy"
     )
 
     # Create the output directory.
@@ -260,17 +257,11 @@ def convert_seg_to_png_masks(
 
     # Convert the seg masks to png masks.
     for mask_path in mask_paths:
-        seg_mask_to_image_mask(
-            seg_mask_path=mask_path,
-            output_dir=mask_output_dir
-        )
+        seg_mask_to_image_mask(seg_mask_path=mask_path, output_dir=mask_output_dir)
 
     if copy_images:
         copy_folder_images(
-            image_dir=data_dir,
-            output_dir=output_dir,
-            save_ext="_img.png",
-            resize_factor=None
+            image_dir=data_dir, output_dir=output_dir, save_ext="_img.png", resize_factor=None
         )
 
 
@@ -279,7 +270,7 @@ def add_cl_flows_to_seg_masks(
     output_dir: str,
     rescale_factor: Optional[float] = None,
     copy_images: bool = True,
-    flip_colour_channel: bool = True
+    flip_colour_channel: bool = True,
 ):
     """Adds the cl_computed_flows property to a seg file.
 
@@ -310,5 +301,5 @@ def add_cl_flows_to_seg_masks(
                 save_ext=".tif",
                 resize_factor=rescale_factor,
                 prefix=folder,
-                flip_colour_channel=flip_colour_channel
+                flip_colour_channel=flip_colour_channel,
             )

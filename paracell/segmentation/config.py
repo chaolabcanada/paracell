@@ -1,9 +1,12 @@
-import yaml
-from typing import Optional, Tuple
 from dataclasses import dataclass
+from typing import Optional
+
 import torch
+import yaml
 from omegaconf import OmegaConf
+
 from paracell.config import clean_dataclass_export
+
 
 @dataclass
 class PathsConfig:
@@ -52,8 +55,7 @@ def get_training_config(config_path: str) -> CellposeTrainConfig:
     config = CellposeTrainConfig(**config)
 
     # Default the device to cpu/cuda depending on availability.
-    if (config.training.device is None or
-        config.training.device == "default"):
+    if config.training.device is None or config.training.device == "default":
         default_device = "cuda" if torch.cuda.is_available() else "cpu"
         config.training.device = default_device
 
@@ -63,5 +65,5 @@ def get_training_config(config_path: str) -> CellposeTrainConfig:
 def save_config(config: CellposeTrainConfig, save_path: str):
     """Saves a cellpose training config to a yaml file."""
     config_dict = clean_dataclass_export(config)
-    with open(save_path, 'w') as f:
+    with open(save_path, "w") as f:
         yaml.dump(config_dict, f, default_flow_style=False, sort_keys=False)

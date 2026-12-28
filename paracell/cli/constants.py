@@ -2,12 +2,6 @@
 
 import typer
 
-FORCE_ARGUMENT = typer.Option(
-    False,
-    "--force",
-    help="Skip confirmation"
-)
+FORCE_ARGUMENT = typer.Option(False, "--force", help="Skip confirmation")
 
-DEFAULT_TYPER_ARGUMENTS = {
-  "pretty_exceptions_enable": False
-}
+DEFAULT_TYPER_ARGUMENTS = {"pretty_exceptions_enable": False}

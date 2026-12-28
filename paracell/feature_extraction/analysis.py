@@ -1,10 +1,12 @@
 """
 Abstract class definitions and helper functions for analysis/feature extraction.
 """
+
 import inspect
 from abc import ABC, abstractmethod
 from types import ModuleType
-from typing import List, Type, Optional
+from typing import List, Optional, Type
+
 from paracell.paradata import FOV, Cell
 
 
@@ -34,7 +36,9 @@ class CellAnalysisMixin(ABC):
         When `supports_fov_batch = True`, returns a pandas DataFrame indexed by
         `METADATA__OutlineIdx` containing all features for every cell in `fov`.
         """
-        raise NotImplementedError(f"{self.__class__.__name__} does not implement extract_fov_dataframe")
+        raise NotImplementedError(
+            f"{self.__class__.__name__} does not implement extract_fov_dataframe"
+        )
 
 
 class ImageAnalysisMixin(ABC):
@@ -47,7 +51,9 @@ class AnalysisMixin(CellAnalysisMixin, ImageAnalysisMixin):
     pass
 
 
-def get_cell_analysis_classes(modules: List[ModuleType], names: Optional[List[str]]) -> List[Type[CellAnalysisMixin]]:
+def get_cell_analysis_classes(
+    modules: List[ModuleType], names: Optional[List[str]]
+) -> List[Type[CellAnalysisMixin]]:
     """Gets all feature extraction classes from the specified modules
     with the names from the list.
 
@@ -61,10 +67,12 @@ def get_cell_analysis_classes(modules: List[ModuleType], names: Optional[List[st
     outputs = []
 
     def filter_class(cls):
-        return (inspect.isclass(cls) and
-                issubclass(cls, CellAnalysisMixin) and
-                cls != CellAnalysisMixin and
-                (names is None or cls.name in names))
+        return (
+            inspect.isclass(cls)
+            and issubclass(cls, CellAnalysisMixin)
+            and cls != CellAnalysisMixin
+            and (names is None or cls.name in names)
+        )
 
     for mod in modules:
         filtered_modules = inspect.getmembers(mod, predicate=filter_class)

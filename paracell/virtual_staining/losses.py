@@ -42,7 +42,7 @@ class VirtualCPLoss(nn.Module):
         self.sobel_weight = float(sobel_weight)
 
         coords = torch.arange(win_size, dtype=torch.float32) - win_size // 2
-        g = torch.exp(-(coords ** 2) / (2.0 * 1.5 ** 2))
+        g = torch.exp(-(coords**2) / (2.0 * 1.5**2))
         g = g / g.sum()
         w2d = (g[:, None] * g[None, :]).unsqueeze(0).unsqueeze(0).repeat(self.channels, 1, 1, 1)
         self.register_buffer("ssim_win", w2d)
@@ -65,7 +65,7 @@ class VirtualCPLoss(nn.Module):
         sig_x2 = F.conv2d(x * x, self.ssim_win, padding=pad, groups=self.channels) - mu_x2
         sig_y2 = F.conv2d(y * y, self.ssim_win, padding=pad, groups=self.channels) - mu_y2
         sig_xy = F.conv2d(x * y, self.ssim_win, padding=pad, groups=self.channels) - mu_xy
-        c1, c2 = 0.01 ** 2, 0.03 ** 2
+        c1, c2 = 0.01**2, 0.03**2
         num = (2.0 * mu_xy + c1) * (2.0 * sig_xy + c2)
         den = (mu_x2 + mu_y2 + c1) * (sig_x2.clamp(min=0.0) + sig_y2.clamp(min=0.0) + c2)
         return (num / den.clamp(min=1e-8)).mean(dim=(-2, -1))

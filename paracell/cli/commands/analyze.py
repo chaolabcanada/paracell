@@ -1,4 +1,5 @@
 from typing import Optional
+
 import typer
 
 cmd_name = "analyze"
@@ -7,12 +8,14 @@ cmd_name = "analyze"
 def export_cmd(
     config_path: Optional[str] = typer.Argument(default=None),
     shard_idx: Optional[int] = typer.Option(
-        None, "--shard-idx",
-        help="Process only FOVs with (fov_index % num_shards) == shard_idx. Overrides the config file."
+        None,
+        "--shard-idx",
+        help="Process only FOVs with (fov_index % num_shards) == shard_idx. Overrides the config file.",
     ),
     num_shards: Optional[int] = typer.Option(
-        None, "--num-shards",
-        help="Total number of shards the FOVs are split into. Overrides the config file."
+        None,
+        "--num-shards",
+        help="Total number of shards the FOVs are split into. Overrides the config file.",
     ),
 ):
     """Run analysis using a config file.
@@ -22,11 +25,12 @@ def export_cmd(
         shard_idx (int, optional): Shard to process (0-based). Defaults to the config value (0).
         num_shards (int, optional): Number of shards. Defaults to the config value (1 = unsharded).
     """
-    import sys
-    import os
     import logging
-    from paracell.paralog import get_paralogger
+    import os
+    import sys
+
     from paracell.config import load_analysis_config
+    from paracell.paralog import get_paralogger
     from paracell.pipeline import run_analysis
 
     logger = get_paralogger()
@@ -37,7 +41,9 @@ def export_cmd(
 
     # Check if config file exists
     if not os.path.isfile(config_path):
-        logger.critical("Attempted to run analysis with config file that does not exist. %s", config_path)
+        logger.critical(
+            "Attempted to run analysis with config file that does not exist. %s", config_path
+        )
         sys.exit(1)
 
     # Print config contents
@@ -56,6 +62,7 @@ def export_cmd(
         config.num_shards = num_shards
     if shard_idx is not None or num_shards is not None:
         from paracell.utils.sharding import validate_shard
+
         try:
             validate_shard(int(config.shard_idx), int(config.num_shards))
         except ValueError as e:
