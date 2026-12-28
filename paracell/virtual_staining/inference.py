@@ -129,8 +129,9 @@ class VirtualCPTranslator:
 
     Args:
         checkpoint_path: Local path (or sequence of fold checkpoint paths to average).
-        hf_repo_id: Optional Hugging Face Hub repository ID if downloading weights remotely.
-        hf_filename: Filename inside ``hf_repo_id`` (e.g. ``"virtual_cp_resnet34.pt"``).
+        hf_repo_id: Optional Hugging Face Hub repository ID if downloading weights remotely
+            (e.g. ``"nguyenldavid/paracell-virtual-cp"``).
+        hf_filename: Filename inside ``hf_repo_id`` (default ``"virtual_cp_resnet34.safetensors"``).
         encoder_name: ``timm`` encoder backbone name (default ``"resnet34"``).
         use_tie_dpc: If ``True`` (default), feeds 5-ch ``[LowZBF, BF, HighZBF, DPC_phase,
             DPC_curv]``; if ``False``, feeds 3-ch ``[LowZBF, BF, HighZBF]``.
@@ -200,7 +201,7 @@ class VirtualCPTranslator:
         if self.checkpoint_paths:
             src = "|".join(os.path.abspath(p) for p in self.checkpoint_paths)
         elif self.hf_repo_id:
-            src = f"hf://{self.hf_repo_id}/{self.hf_filename or 'virtual_cp.pt'}"
+            src = f"hf://{self.hf_repo_id}/{self.hf_filename or 'virtual_cp_resnet34.safetensors'}"
         else:
             src = f"uninitialized::{id(self)}"
         return f"virtual_cp::{self.encoder_name}::{self.in_chans}to{self.out_chans}::{src}"
@@ -216,7 +217,7 @@ class VirtualCPTranslator:
                     "huggingface_hub is required to download Virtual CP weights from Hugging Face "
                     "(install via `pip install 'paracell[v3]'`)."
                 ) from exc
-            fname = self.hf_filename or "virtual_cp_resnet34.pt"
+            fname = self.hf_filename or "virtual_cp_resnet34.safetensors"
             local = hf_hub_download(repo_id=self.hf_repo_id, filename=fname)
             return [str(local)]
         raise ValueError(

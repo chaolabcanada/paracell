@@ -41,7 +41,7 @@ Key capabilities:
 - **Instance segmentation:** Cellpose 3 (`cyto3` and custom 3-channel models) and Cellpose-SAM v4 (`cpsam`, native or isolated subprocess bridge) with batched multi-FOV execution.
 - **Classical descriptors (956 features/cell):** Vectorized intensity, compartment, sparse GLCM Haralick texture, degree-8 Zernike shape, Manders/Pearson colocalization, and cell geometry.
 - **Foundation vision backbones:** Batched mixed-precision GPU inference for OpenPhenom (384-D aggregated or 1,920-D channelwise, single-cell and FOV), DINOv2, DINOv2-Reg4, DINOv3-ViT-L, DINOv3-ViT-H+ (Bag-of-Channels or joint 3-plane `rgb_triplet` for brightfield/DPC), and custom `timm` Vision Transformers.
-- **Label-free brightfield & Virtual Cell Painting:** Multi-Z brightfield pseudo-RGB and Transport-of-Intensity Digital Phase Contrast (`paracell.improcess.brightfield`), optical-contrast QC, and a self-contained ResNet34-UNet Virtual Cell Painting translator (`paracell.virtual_staining`, opt-in via `virtual_staining_config`) supporting quadrant and seam-free Hann-blended tiling.
+- **Label-free brightfield & Virtual Cell Painting:** Multi-Z brightfield pseudo-RGB and Transport-of-Intensity Digital Phase Contrast (`paracell.improcess.brightfield`), optical-contrast QC, and a self-contained ResNet34-UNet Virtual Cell Painting translator (`paracell.virtual_staining`, opt-in via `virtual_staining_config`, pretrained U2OS weights on Hugging Face at [`nguyenldavid/paracell-virtual-cp`](https://huggingface.co/nguyenldavid/paracell-virtual-cp)) supporting quadrant and seam-free Hann-blended tiling.
 - **Flexible granularity:** Single-cell (`single_cell`), segmentation-free whole-field/tiled (`fov`), and multiscale (`both`) embedding modes sharing a single GPU backbone cache.
 - **Constant-memory streaming and crash-resume:** Atomic per-FOV Parquet checkpoints, `save_analysis_mode: resume`, buffered Parquet aggregation, Polars acceleration, and deterministic multi-GPU FOV sharding.
 - **Downstream normalization and fusion:** Inductive control-fitted ZCA-cor / analytical Chen–OAS shrinkage (`reg="oas"`), microscope-grouped whitening (`paracell.batch_correction`), and zero-label multi-modal fusion (`paracell.fusion`).
@@ -183,6 +183,19 @@ See `docs/cli.rst` and `docs/config.rst` for full CLI and schema documentation.
 ### Classical Feature Modules (`analyses`)
 
 `Basic Shape Analysis`, `Intensity Analysis`, `Texture Analysis`, `Colocalization Analysis`, `Object Analysis`, `Compartment Analysis` (956 features per cell across 5 channels).
+
+### Virtual Cell Painting (`virtual_staining_config`)
+
+Pretrained 5-fold ResNet34-UNet weights trained on JUMP-CP (`cpg0016`) U2OS brightfield Z-triplets + TIE-DPC (`5 -> 5` Cell Painting channels) are hosted in `.safetensors` format on Hugging Face Hub at [`nguyenldavid/paracell-virtual-cp`](https://huggingface.co/nguyenldavid/paracell-virtual-cp):
+
+```python
+from paracell.virtual_staining import VirtualCPTranslator
+
+translator = VirtualCPTranslator(
+    hf_repo_id="nguyenldavid/paracell-virtual-cp",
+    tile_mode="tiled_blend",
+)
+```
 
 ---
 

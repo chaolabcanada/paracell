@@ -62,7 +62,7 @@ Config Fields
 - ``fov_channel_mode``: ``bag_of_channels`` (default) or ``rgb_triplet`` (joint 3-plane pseudo-RGB for brightfield/DPC Z-stacks).
 - ``fov_rgb_channels``: Optional 3-element channel ordering for ``rgb_triplet`` mode (e.g. ``[LowZBF, Brightfield, HighZBF]``).
 - ``fov_include_global``: Include global FOV view alongside ``fov_tile_grid`` tiles (default ``true``).
-- ``virtual_staining_config``: Optional block (disabled by default) for label-free brightfield to Virtual Cell Painting synthesis (``enabled``, ``checkpoint_path`` / ``hf_repo_id``, ``input_channels``, ``output_channels``, ``use_tie_dpc``, ``tile_mode`` [``quadrant`` | ``tiled_blend`` | ``full``], ``channel_strategy`` [``replace`` | ``append``], ``save_virtual_tiffs``).
+- ``virtual_staining_config``: Optional block (disabled by default) for label-free brightfield to Virtual Cell Painting synthesis (``enabled``, ``checkpoint_path`` / ``hf_repo_id`` such as ``"nguyenldavid/paracell-virtual-cp"``, ``hf_filename`` defaulting to ``"virtual_cp_resnet34.safetensors"``, ``input_channels``, ``output_channels``, ``use_tie_dpc``, ``tile_mode`` [``quadrant`` | ``tiled_blend`` | ``full``], ``channel_strategy`` [``replace`` | ``append``], ``save_virtual_tiffs``).
 - ``shard_idx`` / ``num_shards``: Optional deterministic FOV sharding parameters (default ``0`` / ``1``; typically passed via CLI flags ``--shard-idx`` and ``--num-shards``). See :doc:`hpc_slurm`.
 
 .. _illumination_correction_config:
