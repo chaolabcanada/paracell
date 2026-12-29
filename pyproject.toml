@@ -84,6 +84,9 @@ train = [
 harmony = [
     "harmonypy>=0.0.9",
 ]
+cli = [
+    "questionary>=2.0",
+]
 analysis = [
     "plotly>=5.18",
     "seaborn>=0.13",
@@ -101,11 +104,12 @@ dev = [
     "pre-commit>=3.7",
     "pytest>=8.0",
     "pytest-cov>=5.0",
+    "questionary>=2.0",
     "ruff>=0.6",
     "twine>=5.0",
 ]
 all = [
-    "paracell[v3,illumcor,train,analysis,harmony]",
+    "paracell[v3,illumcor,train,analysis,harmony,cli]",
 ]
 
 [project.scripts]
