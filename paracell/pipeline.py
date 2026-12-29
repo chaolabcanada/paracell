@@ -29,6 +29,7 @@ from paracell.config import (
     SegmentationConfig,
     VirtualStainingConfig,
 )
+from paracell.discovery import create_generic_plate, inspect_image_dir
 from paracell.feature_extraction import backbones, dfe, fov_backbones, vision
 from paracell.feature_extraction.analysis import CellAnalysisMixin, get_cell_analysis_classes
 from paracell.improcess.illumination import BaSiCPyWrapper
@@ -82,8 +83,16 @@ def create_plate(
     plate_json_path = os.path.join(output_dir, "plate.json")
     is_new_plate = overwrite_analysis or not os.path.exists(plate_json_path)
 
-    # Channels is for cell painting only.
-    if plate_type == "chao_lab":
+    resolved_type = plate_type
+    detected_ds = None
+    if plate_type == "auto":
+        detected_ds = inspect_image_dir(image_dir, channels=channels)
+        resolved_type = detected_ds.plate_type
+        if channels is None:
+            channels = detected_ds.channels
+
+    # Channels is for cell painting and generic plates.
+    if resolved_type == "chao_lab":
         # Load plate, either from scratch (dir) or from specified JSON file
         if is_new_plate:
             plate = PlateFactory.from_dir(
@@ -101,11 +110,21 @@ def create_plate(
                 plate = PlateFactory.from_dir(
                     plate_name, image_dir, divider="--", pattern="*3D Decon*.tif"
                 )
-    elif plate_type == "cell_painting":
+    elif resolved_type == "cell_painting":
         # The cell painting project dir is actually the batch's dir.
         plate = create_cell_painting_plate(image_dir, plate_name, channels)
 
         # If it's an existing plate, remap the uuids on the wells/fovs.
+        if not is_new_plate:
+            try:
+                map_to_existing_plate(plate, plate_json_path)
+            except Exception as exc:
+                get_paralogger().warning(
+                    "Failed to remap existing plate.json (%s); continuing with freshly scanned UUIDs.",
+                    exc,
+                )
+    elif resolved_type == "generic":
+        plate = create_generic_plate(image_dir, plate_name, channels=channels, detected=detected_ds)
         if not is_new_plate:
             try:
                 map_to_existing_plate(plate, plate_json_path)
@@ -1544,7 +1563,7 @@ def run_analysis(config: AnalysisPipelineConfig):
             num_shards=num_shards,
             skip_prefixes=skip_prefixes or None,
         )
-        if config.plate_type == "chao_lab" and config.channels is not None:
+        if config.plate_type in ("chao_lab", "auto", "generic") and config.channels is not None:
             dataset._channels = list(config.channels)
 
         if len(dataset) > 0:
@@ -1646,7 +1665,7 @@ def run_analysis(config: AnalysisPipelineConfig):
             len(skip_prefixes),
         )
     # TODO: we need better FOV abstraction in the future.
-    if config.plate_type == "chao_lab" and config.channels is not None:
+    if config.plate_type in ("chao_lab", "auto", "generic") and config.channels is not None:
         dataset._channels = list(config.channels)
 
     if len(dataset) > 0:

@@ -28,6 +28,13 @@ def well_from_fov_prefix(fov_prefix: str, plate_type: PlateType) -> str:
         well = fov_prefix[: fov_prefix.index("--")]
     elif plate_type == "cell_painting":
         well = fov_prefix.rsplit("_", 2)[1]
+    elif plate_type in ("generic", "auto"):
+        if "--" in fov_prefix:
+            well = fov_prefix[: fov_prefix.index("--")]
+        else:
+            from paracell.discovery import _extract_well_name
+
+            well = _extract_well_name(fov_prefix)
     else:
         raise ValueError(f"Invalid plate_type {plate_type} supplied.")
 

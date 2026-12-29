@@ -9,7 +9,7 @@ from omegaconf import OmegaConf, dictconfig, listconfig
 
 from paracell.feature_extraction.analysis import CellAnalysisMixin
 
-PlateType = Literal["chao_lab", "cell_painting"]
+PlateType = Literal["chao_lab", "cell_painting", "generic", "auto"]
 
 
 @dataclass
