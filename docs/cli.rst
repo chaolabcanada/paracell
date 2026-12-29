@@ -1,180 +1,283 @@
 Command Line Interface
 ======================
 
-After installing, Paracell can be run directly through the terminal with the ``paracell`` command. This runs the ``cli.py`` file in the Paracell module.
+After installing Paracell, run ``paracell --help`` in any terminal to view all commands, or ``paracell <command> --help`` for detailed flags.
 
-Paracell will list its commands when running ``paracell`` or the help command (``paracell --help``).
+Paracell supports two workflows that remain 100% compatible with each other:
 
-Run ``paracell <command> --help`` to get more information on a command.
+- **Directory-first workflow**: point ``paracell inspect``, ``paracell init``, ``paracell run``, or ``paracell queue`` at any folder of microscopy images and let Paracell auto-detect wells, FOVs, and channels.
+- **Config-first workflow**: run ``paracell analyze config.yaml`` directly against an explicit YAML file (see :ref:`analysis_pipeline_config`).
 
 .. note::
 
-   Inside the commands, arguments in square brackets are optional and arguments inside angle brackets are required.
+   Arguments in square brackets (``[DIR]``) are optional; arguments in angle brackets (``<config>``) are required.
+   Install ``pip install "paracell[cli]"`` (or ``"paracell[all]"``) for arrow-key interactive prompts via ``questionary``; without it, ``paracell init`` automatically falls back to numbered prompts.
+
+Command Overview
+----------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 72
+   :class: align-left
+
+   * - Command
+     - Purpose
+   * - ``paracell inspect [DIR]``
+     - Auto-detect microscopy format, wells, FOVs, channels, and local hardware/extras
+   * - ``paracell init [DIR]``
+     - Interactive wizard that inspects a folder and writes a runnable ``paracell.yaml``
+   * - ``paracell run [DIR]``
+     - Zero-config runner for any image directory or existing ``paracell.yaml``
+   * - ``paracell queue <subcmd>``
+     - Local SQLite multi-plate job queue, multi-GPU dispatcher, and Slurm array exporter
+   * - ``paracell jobs``
+     - Shortcut for ``paracell queue list``
+   * - ``paracell analyze [config]``
+     - Run segmentation, feature extraction, and QC aggregation from a YAML config
+   * - ``paracell virtual-stain ...``
+     - Train or run label-free brightfield to Virtual Cell Painting translation
+   * - ``paracell train / eval / pseudolabel``
+     - Fine-tune, evaluate, or build pseudolabeled training sets for 3-channel Cellpose models
+   * - ``paracell clear / regenerate``
+     - Clean intermediate files or repair/rename ``plate.json`` and ``_imdata.json`` metadata
+
+.. _inspect_and_init_cli:
+
+Auto-Discovery and Interactive Setup
+------------------------------------
+
+``paracell inspect`` scans a directory and identifies Chao Lab 3D Decon plates, Broad Cell Painting (5-channel and 8-channel CP+brightfield), Opera Phenix (``rXXcYYfZZ-chN``), delimited channel-suffix layouts (``<prefix>_<channel>.tif``), multi-page TIFF / RGB stacks, and flat single-channel folders.
+
+``paracell init`` uses that detection to walk through channel ordering, workflow presets (``classical``, ``v3``, ``fov``, ``virtual_cp``, or ``custom``), vision foundation backbones, and segmentation backends, then writes a standard ``paracell.yaml`` compatible with ``paracell analyze``.
+
+.. raw:: html
+
+   <div class="paracell-cast-frame">
+     <div class="paracell-cast-bar">
+       <span class="paracell-cast-dot paracell-cast-dot--red"></span>
+       <span class="paracell-cast-dot paracell-cast-dot--yellow"></span>
+       <span class="paracell-cast-dot paracell-cast-dot--green"></span>
+       <span class="paracell-cast-title">paracell inspect &amp; paracell init</span>
+     </div>
+     <div class="paracell-cast-player"
+          data-cast-src="_static/casts/inspect-init.cast"
+          data-poster="npt:0:02.8"
+          data-rows="26"></div>
+   </div>
+
+.. code-block:: bash
+
+   # Inspect layout, channels, and local GPU/extras (add --json for scripts)
+   paracell inspect ./plates/plate_01
+   paracell inspect ./plates/plate_01 --json
+
+   # Launch the interactive configuration wizard
+   paracell init ./plates/plate_01
+
+   # Non-interactive config generation from a preset
+   paracell init ./plates/plate_01 --preset v3 --yes
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+   :class: align-left
+
+   * - Flag (``init``)
+     - Description
+   * - ``--preset, -p <name>``
+     - Preset workflow: ``classical``, ``v3``, ``fov``, or ``virtual_cp``
+   * - ``--config-out, -o <path>``
+     - Destination YAML path (defaults to ``<image_dir>/paracell.yaml``)
+   * - ``--output-dir <path>``
+     - Directory where analysis outputs will be written
+   * - ``--yes, -y``
+     - Accept auto-detected defaults without prompting
+   * - ``--run``
+     - Immediately execute the generated config after saving
+   * - ``--plain``
+     - Use plain numbered prompts instead of ``questionary`` arrow-key menus
+
+.. _run_cli:
+
+Zero-Config Directory Execution
+-------------------------------
+
+``paracell run`` runs directly on any image directory without writing a YAML file first. If ``paracell.yaml`` already exists inside the directory (or you pass a YAML file directly), it uses that config and still honors ``--out``, ``--overwrite``, and sharding flags.
+
+.. raw:: html
+
+   <div class="paracell-cast-frame">
+     <div class="paracell-cast-bar">
+       <span class="paracell-cast-dot paracell-cast-dot--red"></span>
+       <span class="paracell-cast-dot paracell-cast-dot--yellow"></span>
+       <span class="paracell-cast-dot paracell-cast-dot--green"></span>
+       <span class="paracell-cast-title">paracell run --dry-run</span>
+     </div>
+     <div class="paracell-cast-player"
+          data-cast-src="_static/casts/run-plate.cast"
+          data-poster="npt:0:04"
+          data-rows="26"></div>
+   </div>
+
+.. code-block:: bash
+
+   # Preview the resolved execution plan without writing files
+   paracell run ./plates/plate_01 --preset fov --backbone DINOv3-ViT-L --dry-run
+
+   # Run immediately without confirmation prompt
+   paracell run ./plates/plate_01 --preset v3 --out ./outputs/plate_01 --yes
+
+   # Override channel names for generic multi-page TIFFs or Opera Phenix exports
+   paracell run ./phenix_plate --channels DNA,ER,RNA,AGP,Mito --yes
+
+   # Run a single deterministic shard on multi-GPU nodes
+   paracell run ./plates/plate_01 --shard-idx 0 --num-shards 4 --yes
+
+.. _queue_cli:
+
+Job Queue and Slurm Export
+--------------------------
+
+For multi-plate screens, ``paracell queue`` maintains a local SQLite queue (default ``~/.paracell/queue/jobs.db``, overridable via ``PARACELL_QUEUE_DIR`` or ``--queue-dir``) with zero external daemons. Jobs can be dispatched locally across multiple GPUs (``CUDA_VISIBLE_DEVICES``) or exported directly into a Slurm job-array ``.sbatch`` script.
+
+.. raw:: html
+
+   <div class="paracell-cast-frame">
+     <div class="paracell-cast-bar">
+       <span class="paracell-cast-dot paracell-cast-dot--red"></span>
+       <span class="paracell-cast-dot paracell-cast-dot--yellow"></span>
+       <span class="paracell-cast-dot paracell-cast-dot--green"></span>
+       <span class="paracell-cast-title">paracell queue &amp; paracell jobs</span>
+     </div>
+     <div class="paracell-cast-player"
+          data-cast-src="_static/casts/queue-jobs.cast"
+          data-poster="npt:0:07"
+          data-rows="26"></div>
+   </div>
+
+.. code-block:: bash
+
+   # Enqueue all matching plates, splitting each into 2 deterministic shards
+   paracell queue add "plates/plate_*" --preset fov --shards 2
+
+   # Check job status and FOV progress
+   paracell jobs
+
+   # Execute queued jobs across GPUs 0 and 1 in parallel
+   paracell queue start --gpus 0,1
+
+   # Inspect logs, retry failures, cancel, or clean history
+   paracell queue logs 1 --follow
+   paracell queue retry --all-failed
+   paracell queue cancel 3
+   paracell queue clear
+
+   # Or export queued jobs to a Slurm job-array script instead of running locally
+   paracell queue slurm --out run_screen.sbatch --partition gpu --gpus-per-task 1
+   sbatch run_screen.sbatch
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+   :class: align-left
+
+   * - Subcommand
+     - Description
+   * - ``queue add <targets...>``
+     - Enqueue one or more directories, YAML configs, or globs (supports ``--preset``, ``--backbone``, ``--mode``, ``--shards``, ``--out-root``)
+   * - ``queue list`` / ``jobs``
+     - Render job status, GPU assignment, completed FOV count, and elapsed time (supports ``--status`` and ``--json``)
+   * - ``queue start``
+     - Dispatch queued jobs across ``--gpus 0,1,...`` or ``--workers N`` with per-job log files
+   * - ``queue logs <id>``
+     - Print trailing log lines for a job (add ``--follow`` to stream a running job)
+   * - ``queue retry [id]``
+     - Re-queue a failed/cancelled job or ``--all-failed``
+   * - ``queue cancel <id>``
+     - Cancel a queued job or send ``SIGTERM`` to a running job
+   * - ``queue clear``
+     - Remove completed/cancelled jobs (add ``--all`` to remove all non-running jobs)
+   * - ``queue slurm``
+     - Export queued jobs into a portable Slurm job-array ``.sbatch`` script
 
 .. _pipeline_cli:
 
-Pipeline
---------
+Pipeline (Config File)
+----------------------
+
 .. code-block:: bash
 
-   paracell analyze [path_to_config]
+   paracell analyze [path_to_config] [--shard-idx 0 --num-shards 4]
 
 .. list-table::
    :header-rows: 1
    :widths: 25 75
    :class: align-left
 
-   * - **Argument**
-     - **Description**
+   * - Argument
+     - Description
    * - ``path_to_config``
-     - | Optional path to the feature extraction/analysis yaml config file.
-       | Defaults to the ``config.yaml`` inside Paracell's code directory.
-       | See :ref:`config <analysis_pipeline_config>` for the format.
+     - | Optional path to the analysis pipeline YAML config file.
+       | Defaults to ``config.yaml`` inside the Paracell package directory.
+       | See :ref:`config <analysis_pipeline_config>` for the schema.
+   * - ``--shard-idx / --num-shards``
+     - Optional 0-based shard index and shard count for deterministic multi-GPU execution.
 
-**Description**:
-
-   This command does illumination correction, segmentation, and feature extraction.
-
-   1. It begins by illumination correcting all images, if enabled.
-   2. It performs segmentation, with specified Cellpose model and channels.
-   3. Runs specified analyses on every segmented cell.
+This command executes illumination correction (if enabled), optional Virtual Cell Painting translation, instance segmentation, single-cell or FOV-level feature extraction, and streaming Parquet QC aggregation.
 
 .. warning::
 
-   If rerunning analysis after modifying the files inside the raw image directory, it's recommended to delete the analysis output folder first.
-
-.. tip::
-
-   As analysis takes a lot of time and compute power, if you need to pause the compute, on Linux, press ``ctrl + Z`` to stop the process. Then run ``fg`` to continue running the process. Note it will still remain in memory, and the computer needs to remain on.
+   If rerunning analysis after modifying the raw image files on disk, delete or recreate the analysis output folder first.
 
 .. _append_vs_overwrite:
 
-Append vs Overwrite Mode
-^^^^^^^^^^^^^^^^^^^^^^^^
+Resume, Append, and Overwrite Modes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When running analysis, there are two modes which determine how the extracted feature csvs are saved.
+``save_analysis_mode`` controls how existing per-FOV checkpoints are handled:
 
-Overwrite Mode
-~~~~~~~~~~~~~~
-
-In overwrite mode, the ``_cells.csv`` files (if they exist) will be replaced with new ones. This will overwrite any previously extracted features. This is the recommended option, unless you are adding analyses.
-
-Append Mode
-~~~~~~~~~~~
-
-In this mode, the ``_cells.csv`` files are loaded into the FOVs as cells, and new features are added to them.
-
-This will add all the analysis specified in the config, which are not already present on the cells. If any of the cell features start with the analysis prefix, that analysis will be skipped.
-
-When loading ``_cells.csv``, if the cell count doesn't match the segmentation or the CSV could not be loaded, new cells will be generated, overwriting the existing cells.
-
-.. tip::
-
-   It's recommended to keep the old analyses in the config, when adding new analyses. This helps ensure all the analyses are there incase of missing/corrupt files.
+- **resume** (recommended): skips FOVs whose segmentation and requested feature columns are already present on disk, resuming cleanly after interruption or preemption.
+- **append**: loads existing per-FOV outputs and computes only newly added analyses while keeping previously extracted feature prefixes.
+- **overwrite**: recomputes segmentation/features for all FOVs and replaces existing outputs.
 
 .. caution::
 
-   ``plate.json`` typically uses absolute paths. If using ``append`` mode, and the folder ``out_dir`` has been moved, you should run the :ref:`regenerate plate json command <regenerate_cli>` after moving.
+   ``plate.json`` stores absolute paths. If you move an output folder before resuming or appending, run :ref:`paracell regenerate plate_json <regenerate_cli>` first.
 
-.. caution::
+.. _virtual_stain_cli:
 
-   It's recommended to turn off ``quality_control`` when running in append mode, as the ``all_cells.parquet`` is not used to extend the features.
+Virtual Cell Painting
+---------------------
 
-Training
---------
 .. code-block:: bash
 
-   paracell train <path_to_config>
+   paracell virtual-stain predict --input-dir ./bf_plate --output-dir ./virtual_cp
+   paracell virtual-stain train --data-dir ./paired_cp_bf --output-dir ./checkpoints
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
+Run ``paracell virtual-stain --help`` for tiling (``tiled_blend``, ``quadrant``, ``full``), Hugging Face weight loading (``nguyenldavid/paracell-virtual-cp``), and training flags.
 
-   * - **Argument**
-     - **Description**
-   * - ``path_to_config``
-     - | Path to the training yaml config.
-       | This is a **different** from the analysis pipeline config.
-       | See :ref:`config <training_script_config>` for format.
+Training, Evaluation, and Pseudolabelling
+-----------------------------------------
 
-**Description**:
-
-   This command trains a three channel Cellpose model with the Paracell training loop.
-
-Evaluation
-----------
 .. code-block:: bash
 
-   paracell eval <path_to_config>
+   paracell train <path_to_seg_config>
+   paracell eval <path_to_seg_config>
+   paracell pseudolabel <path_to_pseudolabel_config>
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
-
-   * - **Argument**
-     - **Description**
-   * - ``path_to_config``
-     - | Path to the training yaml config.
-       | See :ref:`config <training_script_config>` for format.
-
-**Description**:
-
-   This command evaluates an already trained Cellpose model.
-
-Pseudolabelling
----------------
-.. code-block:: bash
-
-   paracell pseudolabel <path_to_config>
-
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
-
-   * - **Argument**
-     - **Description**
-   * - ``path_to_config``
-     - | Path to the pseudolabelling yaml config.
-       | This is **different** from the other configs.
-       | See :ref:`config <pseudolabelling_config>` for format.
-
-**Description**:
-
-   This command creates training data for the training loop.
-   1. Paracell analysis is run, using a custom analysis mixin for extracting pseudolabel related features.
-   2. The images are filtered for only GFP cells, using these features and the threshold specified in the config.
-   3. After filtering, this becomes the training seg data. The training data, along with stacked coloured images, are moved into the train, test, and holdout folder.
+- ``train`` fine-tunes a 3-channel Cellpose segmentation model (see :ref:`training_script_config`).
+- ``eval`` evaluates a trained Cellpose model against ground-truth masks.
+- ``pseudolabel`` extracts pseudolabelling features with ``cyto3``, filters GFP-positive cells, and writes ``train``, ``test``, and ``holdout`` splits (see :ref:`pseudolabelling_config`).
 
 Clearing Temp Files
 -------------------
 
 .. code-block:: bash
 
-   paracell clear-analysis-intermediates <path_to_config> [illumcor] [seg] [outputs]
+   paracell clear <path_to_config> [illumcor] [seg] [outputs]
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
-
-   * - **Argument**
-     - **Description**
-   * - ``path_to_config``
-     - | Path to the analysis pipeline yaml config.
-       | See :ref:`config <analysis_pipeline_config>` for format.
-   * - ``illumcor``
-     - If the illumination correction files should be deleted (``true`` or ``false``).
-   * - ``seg``
-     - If the segmentation files should be deleted (``true`` or ``false``).
-   * - ``outputs``
-     - If the cell analysis data (csvs) and the image data (json) files should be deleted (``true`` or ``false``).
-
-**Description**:
-
-   This command clears the analysis *folder* of intermediate files, depending on which you choose to delete.
+Deletes selected intermediate artifacts (illumination correction models, segmentation masks, or per-FOV outputs) from the configured output directory.
 
 .. _regenerate_cli:
 
@@ -188,33 +291,7 @@ Regenerate Plate JSON
 
    paracell regenerate plate_json [--force] <parent_dir> <plate_type>
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
-
-   * - **Argument**
-     - **Description**
-   * - ``--force``
-     - Add a ``--force`` to skip the confirmation. This is a destructive command as it overwrites the existing ``plate.json``.
-   * - ``parent_dir``
-     - Folder of the :doc:`analysis pipeline output <dataset/pipeline_output>` format, containing the ``plate.json`` file.
-   * - ``plate_type``
-     - Type of the plate. Should be either "chao_lab" or "cell_painting".
-
-**Description**:
-
-   This command regenerates the ``plate.json`` file based on the contents of the ``parent_dir`` folder. It takes a few metadata properties from the old ``plate.json``. Warnings will be logged if UUID mismatch is detected.
-
-   This command is designed for correcting the paths inside ``plate.json`` after the directory has been moved. This ensures append mode of feature extraction works properly.
-
-.. note::
-
-   Certain metadata properties, such as plate name, will be missing if there is no old ``plate.json``.
-
-.. note::
-
-   It's highly recommended to run the regenerate imdata command after this to ensure the ``_imdata.json`` have matching FOV metadata as the ``plate.json``.
+Rebuilds ``plate.json`` from the output files in ``parent_dir`` (``plate_type``: ``chao_lab``, ``cell_painting``, ``generic``, or ``auto``). Use this after moving an output folder so paths remain valid for ``resume`` / ``append`` runs.
 
 Rename Plate
 ^^^^^^^^^^^^
@@ -223,37 +300,7 @@ Rename Plate
 
    paracell regenerate rename_plate [--force] <parent_dir> <plate_type> <new_plate_name>
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
-
-   * - **Argument**
-     - **Description**
-   * - ``--force``
-     - Add a ``--force`` to skip the confirmation. This updates metadata and renames files.
-   * - ``parent_dir``
-     - Folder of the :doc:`analysis pipeline output <dataset/pipeline_output>` format, containing the ``plate.json`` file.
-   * - ``plate_type``
-     - Type of the plate. Should be either "chao_lab" or "cell_painting".
-   * - ``new_plate_name``
-     - New name for the plate (used for ``METADATA__Name`` and cell painting FOV prefixes).
-
-**Description**:
-
-   This command renames the plate in ``plate.json``. For cell painting plates, it also renames the per-FOV
-   output files (``*_seg.npy/.npz``, ``*_cells.csv``, ``*_imdata.json``) and updates ``METADATA__Prefix`` and
-   ``METADATA__FOV_Prefix`` so the outputs remain consistent.
-
-.. note::
-
-   For chao_lab plates, only ``METADATA__Name`` is updated.
-
-.. note::
-
-   The rename command uses the prefixes recorded in ``plate.json`` as the source of truth. It will rename files
-   that match those prefixes. If ``plate.json`` is out of sync with the files on disk (missing or already renamed),
-   the command will warn and still update ``plate.json``, which can leave paths mismatched.
+Updates ``METADATA__Name`` in ``plate.json``. For ``cell_painting`` plates, also renames per-FOV files (``*_seg.npy/.npz``, ``*_cells.csv``, ``*_imdata.json``) and refreshes ``METADATA__Prefix`` / ``METADATA__FOV_Prefix``.
 
 Regenerate Imdata
 ^^^^^^^^^^^^^^^^^
@@ -262,22 +309,4 @@ Regenerate Imdata
 
    paracell regenerate imdata [--force] <parent_dir>
 
-.. list-table::
-   :header-rows: 1
-   :widths: 25 75
-   :class: align-left
-
-   * - **Argument**
-     - **Description**
-   * - ``--force``
-     - Add a ``--force`` to skip the confirmation. This is a destructive command as it overwrites existing ``_imdata.json`` files.
-   * - ``parent_dir``
-     - Folder of the :doc:`analysis pipeline output <dataset/pipeline_output>` format, containing the ``plate.json`` file.
-
-**Description**:
-
-   This command extracts the FOV metadata from the ``plate.json`` file and saves them to the corresponding ``_imdata.json`` files for each FOV.
-
-.. caution::
-
-   A ``plate.json`` file must exist before running this command. It's recommended to run the regenerate plate json command first!
+Rewrites per-FOV ``_imdata.json`` files from ``plate.json``. Run ``paracell regenerate plate_json`` first if ``plate.json`` is missing or out of date.

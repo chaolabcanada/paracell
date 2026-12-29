@@ -54,6 +54,8 @@ autodoc_mock_imports = [
     "polars",
     "pyarrow",
     "pycocotools",
+    "questionary",
+    "rich",
     "safetensors",
     "scipy",
     "skimage",
@@ -77,7 +79,14 @@ html_title = f"Paracell {release}"
 html_favicon = "_static/favicon.svg"
 html_theme = "furo"
 html_static_path = ["_static"]
-html_css_files = ["style.css"]
+html_css_files = [
+    "vendor/asciinema-player.css",
+    "style.css",
+]
+html_js_files = [
+    ("vendor/asciinema-player.min.js", {"defer": "defer"}),
+    ("asciinema-init.js", {"defer": "defer"}),
+]
 
 pygments_style = "friendly"
 pygments_dark_style = "github-dark"
