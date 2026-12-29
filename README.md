@@ -73,6 +73,7 @@ This installs `polars`, `timm`, `huggingface-hub`, and `safetensors` (all MIT/Ap
 | Extra | Command | Purpose |
 | --- | --- | --- |
 | `v3` | `pip install -e ".[v3]"` | OpenPhenom, DINOv2-Reg4, DINOv3 backbones, and Polars Parquet streaming |
+| `cli` | `pip install -e ".[cli]"` | Interactive arrow-key CLI prompts (`questionary`) for `paracell init` |
 | `illumcor` | `pip install -e ".[illumcor]"` | BaSiCPy flat-field illumination correction |
 | `train` | `pip install -e ".[train]"` | Custom 3-channel Cellpose model training and COCO evaluation |
 | `harmony` | `pip install -e ".[harmony]"` | Optional Harmony batch-correction wrapper (`harmonypy`, GPL-3.0-or-later) |
@@ -92,9 +93,34 @@ Paracell keeps `cellpose==3.1.1.1` as its default dependency for backward compat
 
 ## Quick Start
 
-### 1. Create a pipeline configuration
+### 1. Inspect, configure, or run directly on any image folder
 
-Start from [`config.yaml`](./config.yaml) and set `image_dir`, `output_dir`, `plate_type` (`cell_painting` or `chao_lab`), `channels`, and `analyses`:
+Paracell auto-detects Chao Lab, Broad Cell Painting (5-ch / 8-ch), Opera Phenix, delimited channel-suffix layouts, multi-page TIFF / RGB stacks, and flat image folders:
+
+```bash
+# Inspect detected wells, FOVs, channels, and local GPUs/extras
+paracell inspect /path/to/raw/images/
+
+# Launch the interactive configuration wizard (writes paracell.yaml)
+paracell init /path/to/raw/images/
+
+# Or run directly without writing a config first (--dry-run to preview)
+paracell run /path/to/raw/images/ --preset v3 --out /path/to/outputs/example_plate/
+```
+
+For multi-plate screens, enqueue folders or globs and dispatch across local GPUs or export a Slurm array script:
+
+```bash
+paracell queue add "plates/plate_*" --preset fov --shards 2
+paracell jobs
+paracell queue start --gpus 0,1
+# Or generate a Slurm array script:
+paracell queue slurm --out run_screen.sbatch --partition gpu
+```
+
+### 2. Or run from an explicit YAML configuration
+
+Start from [`config.yaml`](./config.yaml) and set `image_dir`, `output_dir`, `plate_type` (`cell_painting`, `chao_lab`, `generic`, or `auto`), `channels`, and `analyses`:
 
 ```yaml
 plate_name: example_plate
@@ -149,13 +175,18 @@ Outputs are written to `output_dir`:
 
 | Command | Purpose |
 | --- | --- |
+| `paracell inspect [DIR]` | Auto-detect plate layout, wells, FOVs, channels, and local hardware/extras |
+| `paracell init [DIR]` | Interactive CLI wizard that generates a runnable `paracell.yaml` |
+| `paracell run [DIR]` | Run directly on any directory of images (or an existing `paracell.yaml`) |
+| `paracell queue <add\|list\|start\|logs\|retry\|cancel\|clear\|slurm>` | Local SQLite multi-plate job queue, multi-GPU runner, and Slurm array exporter |
+| `paracell jobs` | Shortcut for `paracell queue list` |
 | `paracell analyze config.yaml` | Run segmentation, feature extraction, and Parquet QC aggregation |
 | `paracell analyze config.yaml --shard-idx 0 --num-shards 4` | Run one deterministic FOV shard on a multi-GPU node or cluster |
 | `paracell train seg_config.yaml` | Fine-tune a 3-channel Cellpose segmentation model |
 | `paracell virtual-stain train / predict` | Train or apply a label-free brightfield $\to$ Virtual Cell Painting model |
 | `paracell regenerate <output_dir> <image_dir> <plate_type>` | Rebuild `plate.json` or rename a plate directory |
 
-See `docs/cli.rst` and `docs/config.rst` for full CLI and schema documentation.
+See `docs/cli.rst` and `docs/config.rst` for full CLI documentation and interactive asciinema demos.
 
 ---
 
